@@ -36,11 +36,15 @@ const ITEMS = {
   adv_circuit: {n: 'Красная схема', stack: 200}, blue: {n: 'Синяя колба', stack: 200},
   pumpjack: {n: 'Нефтяная вышка', stack: 20}, refinery: {n: 'Нефтезавод', stack: 10}, chem: {n: 'Химзавод', stack: 10}, tank: {n: 'Цистерна', stack: 25},
   electric_furnace: {n: 'Электрическая печь', stack: 50},
+  battery: {n: 'Аккумулятор', stack: 200}, proc_unit: {n: 'Синяя схема', stack: 100}, lds: {n: 'Лёгкая конструкция', stack: 50}, rocket_fuel: {n: 'Ракетное топливо', stack: 20, fuel: 100000},
+  electric_engine: {n: 'Электромотор', stack: 50}, robot_frame: {n: 'Каркас робота', stack: 50}, speed_module: {n: 'Модуль скорости', stack: 50}, prod_module: {n: 'Модуль продуктивности', stack: 50},
+  rail: {n: 'Рельс', stack: 100}, concrete: {n: 'Бетон', stack: 100}, purple: {n: 'Фиолетовая колба', stack: 200}, yellow: {n: 'Жёлтая колба', stack: 200},
+  assembler3: {n: 'Сборочный автомат 3', stack: 50}, silo: {n: 'Ракетная шахта', stack: 1}, rocket_part: {n: 'Часть ракеты', stack: 5},
 };
 
 // Жидкости живут только в трубах, цистернах и машинах
-const FLUIDS = {water: {n: 'Вода', c: '#4fb0c8'}, steam: {n: 'Пар', c: '#e8e8e0'}, crude: {n: 'Сырая нефть', c: '#3a2b3f'}, gas: {n: 'Нефтяной газ', c: '#b36ad6'}, light: {n: 'Лёгкая нефть', c: '#e8ab35'}, heavy: {n: 'Тяжёлая нефть', c: '#c4512a'}};
-const PACKS = ['red', 'green', 'blue'];
+const FLUIDS = {water: {n: 'Вода', c: '#4fb0c8'}, steam: {n: 'Пар', c: '#e8e8e0'}, crude: {n: 'Сырая нефть', c: '#3a2b3f'}, gas: {n: 'Нефтяной газ', c: '#b36ad6'}, light: {n: 'Лёгкая нефть', c: '#e8ab35'}, heavy: {n: 'Тяжёлая нефть', c: '#c4512a'}, acid: {n: 'Серная кислота', c: '#cfe03a'}, lube: {n: 'Смазка', c: '#3f9a4a'}};
+const PACKS = ['red', 'green', 'blue', 'purple', 'yellow'];
 
 // Постройки: размеры для направления 0; kw — потребление; ports — выходы труб [x, y, сторона, жидкость]
 const BUILD = {
@@ -48,7 +52,7 @@ const BUILD = {
   burner_inserter: {w: 1, h: 1, dir: 1, half: .83, kw: 94, burner: 1, d: 'Перекладывает предметы по стрелке. Работает на угле, берёт его сам, если перекладывает уголь.'},
   inserter: {w: 1, h: 1, dir: 1, half: .6, kw: 13, electric: 1, d: 'Перекладывает предметы по стрелке. Нужен ток.'},
   burner_drill: {w: 2, h: 2, dir: 1, area: 0, rate: .25, kw: 150, burner: 1, out: [0, 0], d: 'Копает руду под собой и выдаёт её по стрелке.'},
-  drill: {w: 3, h: 3, dir: 1, area: 1, rate: .5, kw: 90, electric: 1, out: [1, 0], d: 'Копает вдвое быстрее, зона 5 на 5. Нужен ток.'},
+  drill: {w: 3, h: 3, dir: 1, area: 1, rate: .5, kw: 90, electric: 1, mods: 3, out: [1, 0], d: 'Копает вдвое быстрее, зона 5 на 5. Нужен ток.'},
   furnace: {w: 2, h: 2, kw: 90, burner: 1, d: 'Плавит руду в плиты, камень в кирпич.'},
   assembler: {w: 3, h: 3, kw: 75, electric: 1, speed: .5, d: 'Собирает предметы по выбранному рецепту. Нужен ток.'},
   chest: {w: 1, h: 1, slots: 16, d: 'Хранит 16 стопок предметов.'},
@@ -63,18 +67,20 @@ const BUILD = {
   fast_splitter: {kind: 'splitter', w: 2, h: 1, dir: 1, v: 3.75, d: 'Делит поток поровну, вдвое быстрее обычного.'},
   long_inserter: {kind: 'inserter', w: 1, h: 1, dir: 1, half: .42, kw: 18, electric: 1, reach: 2, d: 'Берёт и кладёт через одну клетку. Нужен ток.'},
   fast_inserter: {kind: 'inserter', w: 1, h: 1, dir: 1, half: .216, kw: 46, electric: 1, d: 'Почти втрое быстрее обычного. Нужен ток.'},
-  lab: {w: 3, h: 3, kw: 60, electric: 1, d: 'Изучает технологии и тратит колбы. Чем больше лабораторий, тем быстрее. Манипулятор может передавать колбы из одной в другую.'},
+  lab: {w: 3, h: 3, kw: 60, electric: 1, mods: 2, d: 'Изучает технологии и тратит колбы. Чем больше лабораторий, тем быстрее. Манипулятор может передавать колбы из одной в другую.'},
   iron_chest: {kind: 'chest', w: 1, h: 1, slots: 32, d: 'Хранит 32 стопки предметов.'},
   steel_chest: {kind: 'chest', w: 1, h: 1, slots: 48, d: 'Хранит 48 стопок предметов.'},
   steel_furnace: {kind: 'furnace', w: 2, h: 2, kw: 90, burner: 1, speed: 2, d: 'Плавит вдвое быстрее каменной и ест столько же топлива.'},
-  assembler2: {kind: 'assembler', w: 3, h: 3, kw: 150, electric: 1, speed: .75, d: 'В полтора раза быстрее первого. Можно поставить поверх него, рецепт сохранится.'},
+  assembler2: {kind: 'assembler', w: 3, h: 3, dir: 1, kw: 150, electric: 1, speed: .75, mods: 2, ports: [[1, 0, 0, 'i0']], d: 'В полтора раза быстрее первого и умеет работать с жидкостями. Можно поставить поверх него, рецепт сохранится.'},
+  assembler3: {kind: 'assembler', w: 3, h: 3, dir: 1, kw: 375, electric: 1, speed: 1.25, mods: 4, ports: [[1, 0, 0, 'i0']], d: 'Самый быстрый автомат, четыре места под модули. Можно поставить поверх второго.'},
+  silo: {w: 9, h: 9, kw: 4000, electric: 1, speed: 1, mods: 4, d: 'Собирает ракету из 100 частей. Нужны лёгкие конструкции, синие схемы и ракетное топливо. Ест много тока.'},
   medium_pole: {kind: 'pole', w: 1, h: 1, reach: 9, cover: 3.5, d: 'Питает зону 7 на 7, провод до 9 клеток.'},
   big_pole: {kind: 'pole', w: 2, h: 2, reach: 32, cover: 2, d: 'Для дальних линий: провод до 32 клеток, питает зону 4 на 4.'},
   pipe_under: {w: 1, h: 1, dir: 1, span: 10, ports: [[0, 0, 0, 'p']], d: 'Две такие трубы соединяются под землёй, до 9 клеток между ними.'},
-  electric_furnace: {kind: 'furnace', w: 3, h: 3, kw: 180, electric: 1, speed: 2, d: 'Плавит вдвое быстрее каменной и не ест уголь. Нужен ток.'},
-  pumpjack: {w: 3, h: 3, dir: 1, kw: 90, electric: 1, ports: [[2, 0, 0, 'o0']], d: 'Качает нефть из скважины в трубу. Скважина понемногу слабеет, но не иссякает.'},
-  refinery: {w: 5, h: 5, dir: 1, kw: 420, electric: 1, speed: 1, ports: [[0, 0, 0, 'o0'], [2, 0, 0, 'o1'], [4, 0, 0, 'o2'], [1, 4, 2, 'i0'], [3, 4, 2, 'i1']], d: 'Перерабатывает нефть. Входы снизу, выходы сверху: тяжёлая нефть, лёгкая, газ.'},
-  chem: {w: 3, h: 3, dir: 1, kw: 210, electric: 1, speed: 1, ports: [[0, 0, 0, 'i0'], [2, 0, 0, 'i1'], [0, 2, 2, 'o0'], [2, 2, 2, 'o1']], d: 'Делает пластик, серу и топливо из жидкостей. Годится любой из двух входов и выходов.'},
+  electric_furnace: {kind: 'furnace', w: 3, h: 3, kw: 180, electric: 1, speed: 2, mods: 2, d: 'Плавит вдвое быстрее каменной и не ест уголь. Нужен ток.'},
+  pumpjack: {w: 3, h: 3, dir: 1, kw: 90, electric: 1, mods: 2, ports: [[2, 0, 0, 'o0']], d: 'Качает нефть из скважины в трубу. Скважина понемногу слабеет, но не иссякает.'},
+  refinery: {w: 5, h: 5, dir: 1, kw: 420, electric: 1, speed: 1, mods: 3, ports: [[0, 0, 0, 'o0'], [2, 0, 0, 'o1'], [4, 0, 0, 'o2'], [1, 4, 2, 'i0'], [3, 4, 2, 'i1']], d: 'Перерабатывает нефть. Входы снизу, выходы сверху: тяжёлая нефть, лёгкая, газ.'},
+  chem: {w: 3, h: 3, dir: 1, kw: 210, electric: 1, speed: 1, mods: 3, ports: [[0, 0, 0, 'i0'], [2, 0, 0, 'i1'], [0, 2, 2, 'o0'], [2, 2, 2, 'o1']], d: 'Делает пластик, серу и топливо из жидкостей. Годится любой из двух входов и выходов.'},
   tank: {w: 3, h: 3, dir: 1, ports: [[0, 0, 0, 'p'], [0, 0, 3, 'p'], [2, 2, 1, 'p'], [2, 2, 2, 'p']], d: 'Хранит 25 000 единиц нефти или газа. Трубы подходят к двум противоположным углам.'},
   turret: {w: 2, h: 2, d: 'Сама стреляет по врагам в радиусе 18 клеток. Патроны можно положить рукой или манипулятором.'},
   wall: {w: 1, h: 1, line: 1, d: 'Задерживает жуков. Ведите пальцем, чтобы построить ряд.'},
@@ -114,11 +120,20 @@ const RECIPES = {
   adv_circuit: {t: 6, n: 1, in: {circuit: 2, plastic: 2, cable: 4}}, blue: {t: 24, n: 2, in: {engine_unit: 2, adv_circuit: 3, sulfur: 1}},
   pumpjack: {t: 5, n: 1, in: {steel: 5, gear: 10, circuit: 5, pipe: 10}}, refinery: {t: 8, n: 1, in: {steel: 15, gear: 10, circuit: 10, pipe: 10, brick: 10}},
   chem: {t: 5, n: 1, in: {steel: 5, gear: 5, circuit: 5, pipe: 5}}, tank: {t: 3, n: 1, in: {iron_plate: 20, steel: 5}}, electric_furnace: {t: 5, n: 1, in: {steel: 10, adv_circuit: 5, brick: 10}},
+  lds: {t: 15, n: 1, in: {copper_plate: 20, steel: 2, plastic: 5}}, robot_frame: {t: 20, n: 1, in: {battery: 2, electric_engine: 1, circuit: 3, steel: 1}},
+  speed_module: {t: 15, n: 1, in: {adv_circuit: 5, circuit: 5}}, prod_module: {t: 15, n: 1, in: {adv_circuit: 5, circuit: 5}},
+  rail: {t: .5, n: 2, in: {stone: 1, steel: 1, stick: 1}}, purple: {t: 21, n: 3, in: {rail: 30, electric_furnace: 1, prod_module: 1}}, yellow: {t: 21, n: 3, in: {lds: 3, proc_unit: 2, robot_frame: 1}},
+  assembler3: {t: .5, n: 1, in: {assembler2: 2, speed_module: 4}}, silo: {t: 30, n: 1, in: {steel: 1000, concrete: 1000, pipe: 100, proc_unit: 200, electric_engine: 200}},
   // by — где делают, руками такое не собрать; fin и fout — жидкости; out — что получается, если имя рецепта другое
   engine_unit: {t: 10, n: 1, in: {steel: 1, gear: 1, pipe: 2}, by: 'assembler'},
   plastic: {t: 1, n: 2, in: {coal: 1}, fin: {gas: 20}, by: 'chem'}, sulfur: {t: 1, n: 2, in: {}, fin: {water: 30, gas: 30}, by: 'chem'},
   solid: {t: 1, n: 1, in: {}, fin: {gas: 20}, by: 'chem', n2: 'Топливо из газа'}, solid_light: {t: 1, n: 1, in: {}, fin: {light: 10}, by: 'chem', out: 'solid', n2: 'Топливо из лёгкой нефти'}, solid_heavy: {t: 1, n: 1, in: {}, fin: {heavy: 20}, by: 'chem', out: 'solid', n2: 'Топливо из тяжёлой нефти'},
   crack_heavy: {t: 2, n: 0, in: {}, fin: {heavy: 40, water: 30}, fout: {light: 30}, by: 'chem', out: 'light', n2: 'Тяжёлая нефть в лёгкую'}, crack_light: {t: 2, n: 0, in: {}, fin: {light: 30, water: 30}, fout: {gas: 20}, by: 'chem', out: 'gas', n2: 'Лёгкая нефть в газ'},
+  acid: {t: 1, n: 0, in: {iron_plate: 1, sulfur: 5}, fin: {water: 100}, fout: {acid: 50}, by: 'chem'}, lube: {t: 1, n: 0, in: {}, fin: {heavy: 10}, fout: {lube: 10}, by: 'chem'},
+  battery: {t: 4, n: 1, in: {iron_plate: 1, copper_plate: 1}, fin: {acid: 20}, by: 'chem'},
+  electric_engine: {t: 10, n: 1, in: {engine_unit: 1, circuit: 2}, fin: {lube: 15}, by: 'assembler'}, proc_unit: {t: 10, n: 1, in: {circuit: 20, adv_circuit: 2}, fin: {acid: 5}, by: 'assembler'},
+  rocket_fuel: {t: 15, n: 1, in: {solid: 10}, fin: {light: 10}, by: 'assembler'}, concrete: {t: 10, n: 10, in: {brick: 5, iron_ore: 1}, fin: {water: 100}, by: 'assembler'},
+  rocket_part: {t: 3, n: 0, in: {lds: 10, proc_unit: 10, rocket_fuel: 10}, by: 'silo'},
   basic_oil: {t: 5, n: 0, in: {}, fin: {crude: 100}, fout: {gas: 45}, by: 'refinery', out: 'gas', n2: 'Простая переработка'}, adv_oil: {t: 5, n: 0, in: {}, fin: {crude: 100, water: 50}, fout: {heavy: 25, light: 45, gas: 55}, by: 'refinery', out: 'heavy', n2: 'Полная переработка'},
 };
 // Технологии: n порций, каждая t секунд и по одной колбе каждого цвета. made — открывается сама, когда предмет сделан столько раз
@@ -136,17 +151,33 @@ const TECH = {
   military2: {n: 'Военное дело 2', cost: 20, t: 15, packs: ['red', 'green'], need: ['military', 'steel', 'green'], open: ['pmag', 'grenade']},
   automation2: {n: 'Автоматизация 2', cost: 40, t: 15, packs: ['red', 'green'], need: ['automation', 'steel', 'green'], open: ['assembler2']},
   smelting: {n: 'Улучшенная плавка', cost: 75, t: 30, packs: ['red', 'green'], need: ['steel', 'green'], open: ['steel_furnace']},
-  power: {n: 'Дальние линии', cost: 120, t: 30, packs: ['red', 'green'], need: ['steel', 'green'], open: ['medium_pole', 'big_pole', 'stick']},
+  power: {n: 'Дальние линии', cost: 120, t: 30, packs: ['red', 'green'], need: ['steel', 'green'], open: ['medium_pole', 'big_pole']},
   engines: {n: 'Моторы', cost: 100, t: 15, packs: ['red', 'green'], need: ['steel', 'green'], open: ['engine_unit']},
   fluids: {n: 'Хранение жидкостей', cost: 50, t: 15, packs: ['red', 'green'], need: ['automation2', 'engines'], open: ['tank']},
   oil: {n: 'Добыча нефти', cost: 100, t: 30, packs: ['red', 'green'], need: ['fluids'], open: ['pumpjack']},
   refining: {n: 'Переработка нефти', made: ['crude', 1], need: ['oil'], open: ['refinery', 'chem', 'basic_oil', 'solid']},
   plastics: {n: 'Пластик', cost: 200, t: 30, packs: ['red', 'green'], need: ['refining'], open: ['plastic']},
-  sulfur: {n: 'Сера', cost: 150, t: 30, packs: ['red', 'green'], need: ['refining'], open: ['sulfur']},
+  sulfur: {n: 'Сера', cost: 150, t: 30, packs: ['red', 'green'], need: ['refining'], open: ['sulfur', 'acid']},
   adv_circuit: {n: 'Красные схемы', cost: 200, t: 15, packs: ['red', 'green'], need: ['plastics'], open: ['adv_circuit']},
   blue: {n: 'Синяя наука', cost: 75, t: 10, packs: ['red', 'green'], need: ['adv_circuit', 'sulfur'], open: ['blue']},
   adv_oil: {n: 'Полная переработка нефти', cost: 75, t: 30, packs: ['red', 'green', 'blue'], need: ['blue'], open: ['adv_oil', 'crack_heavy', 'crack_light', 'solid_light', 'solid_heavy']},
   smelting2: {n: 'Электрическая плавка', cost: 250, t: 30, packs: ['red', 'green', 'blue'], need: ['smelting', 'blue'], open: ['electric_furnace']},
+  battery: {n: 'Аккумуляторы', cost: 150, t: 30, packs: ['red', 'green'], need: ['sulfur'], open: ['battery']},
+  concrete: {n: 'Бетон', cost: 250, t: 30, packs: ['red', 'green'], need: ['smelting', 'automation2'], open: ['concrete']},
+  railway: {n: 'Железная дорога', cost: 75, t: 30, packs: ['red', 'green'], need: ['engines', 'logistics2'], open: ['rail']},
+  modules: {n: 'Модули', cost: 100, t: 30, packs: ['red', 'green'], need: ['adv_circuit'], open: [], note: 'Открывает исследования модулей для машин'},
+  speed_module: {n: 'Модуль скорости', cost: 50, t: 30, packs: ['red', 'green'], need: ['modules'], open: ['speed_module']},
+  prod_module: {n: 'Модуль продуктивности', cost: 50, t: 30, packs: ['red', 'green'], need: ['modules'], open: ['prod_module']},
+  lube: {n: 'Смазка', cost: 50, t: 30, packs: ['red', 'green', 'blue'], need: ['adv_oil'], open: ['lube']},
+  electric_engine: {n: 'Электромоторы', cost: 50, t: 30, packs: ['red', 'green', 'blue'], need: ['lube'], open: ['electric_engine']},
+  robotics: {n: 'Робототехника', cost: 75, t: 30, packs: ['red', 'green', 'blue'], need: ['battery', 'electric_engine'], open: ['robot_frame']},
+  lds: {n: 'Лёгкие конструкции', cost: 300, t: 45, packs: ['red', 'green', 'blue'], need: ['smelting', 'blue'], open: ['lds']},
+  proc_unit: {n: 'Синие схемы', cost: 300, t: 30, packs: ['red', 'green', 'blue'], need: ['blue'], open: ['proc_unit']},
+  rocket_fuel: {n: 'Ракетное топливо', cost: 300, t: 45, packs: ['red', 'green', 'blue'], need: ['adv_oil'], open: ['rocket_fuel']},
+  purple: {n: 'Фиолетовая наука', cost: 100, t: 30, packs: ['red', 'green', 'blue'], need: ['smelting2', 'prod_module', 'railway'], open: ['purple']},
+  yellow: {n: 'Жёлтая наука', cost: 100, t: 30, packs: ['red', 'green', 'blue'], need: ['robotics', 'lds', 'proc_unit'], open: ['yellow']},
+  automation3: {n: 'Автоматизация 3', cost: 150, t: 60, packs: ['red', 'green', 'blue', 'purple'], need: ['electric_engine', 'purple', 'speed_module'], open: ['assembler3']},
+  silo: {n: 'Ракетная шахта', cost: 1000, t: 60, packs: ['red', 'green', 'blue', 'purple', 'yellow'], need: ['concrete', 'rocket_fuel', 'purple', 'yellow', 'speed_module'], open: ['silo', 'rocket_part']},
   logistics2: {n: 'Логистика 2', cost: 200, t: 30, packs: ['red', 'green'], need: ['logistics', 'green'], open: ['fast_belt', 'fast_under', 'fast_splitter']},
 };
 const LOCK = {}; for (const t in TECH) for (const i of TECH[t].open) LOCK[i] = t;
@@ -161,6 +192,9 @@ const ORES = [null, 'iron_ore', 'copper_ore', 'coal', 'stone'];
 const STORY = ['Вы учёный с исследовательского корабля «Фабрио». На орбите неизвестной планеты корабль разрушился, и спасательный модуль рухнул сюда.',
   'Связи нет, помощи ждать неоткуда. Зато под ногами железо, медь и уголь, а в модуле уцелели бур и печь.',
   'Постройте завод, который однажды соберёт ракету, и улетите с этой планеты.'];
+const FINALE = ['Ракета прошла облака, и планета стала маленькой. Впервые после крушения вы видите звёзды без атмосферы.',
+  'Из обломков, одного бура и одной печи вы построили завод, который вернул вас в космос. Сигнал спасателям отправлен.',
+  'Завод внизу продолжает работать. Можно вернуться к нему в посадочной капсуле и расширять его дальше.'];
 
 const has = t => S.ents.some(e => KD(e.type) === t);
 const GOALS = [
@@ -192,4 +226,13 @@ const GOALS = [
   ['Сделайте 10 красных схем', () => S.made.adv_circuit >= 10],
   ['Изучите серу и синюю науку, сделайте 10 синих колб', () => S.made.blue >= 10],
   ['Изучите полную переработку нефти', () => S.tech.adv_oil],
+  ['Сделайте серную кислоту и 10 аккумуляторов на химзаводах', () => S.made.battery >= 10],
+  ['Получите смазку и соберите 10 электромоторов в автомате 2: труба подходит сверху', () => S.made.electric_engine >= 10],
+  ['Сделайте модуль и вставьте его в машину', () => S.ents.some(e => e.mods && e.mods.length)],
+  ['Сделайте 10 фиолетовых колб', () => S.made.purple >= 10],
+  ['Сделайте 10 жёлтых колб', () => S.made.yellow >= 10],
+  ['Изучите ракетную шахту', () => S.tech.silo],
+  ['Постройте ракетную шахту', () => has('silo')],
+  ['Соберите ракету: в шахте должно быть 100 частей', () => S.wins > 0 || S.ents.some(e => e.parts >= 100)],
+  ['Подойдите к шахте, откройте её и улетайте с планеты', () => S.wins > 0],
 ];

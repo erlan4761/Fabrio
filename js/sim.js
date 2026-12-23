@@ -162,7 +162,7 @@ function newEnt(type, x, y, d) {
   if (type === 'pumpjack') e.prog = 0;
   if (/drill/.test(type)) { e.out = null; e.prog = 0; }
   if (KD(type) === 'furnace') { e.in = null; e.out = null; e.cur = null; e.prog = 0; }
-  if (isAsm(type)) { e.rec = type === 'refinery' ? 'basic_oil' : null; e.inp = {}; e.out = null; e.cur = false; e.prog = 0; }
+  if (isAsm(type)) { e.rec = type === 'refinery' ? 'basic_oil' : type === 'silo' ? 'rocket_part' : null; e.inp = {}; e.out = null; e.cur = false; e.prog = 0; }
   if (KD(type) === 'chest') e.inv = {};
   return e;
 }
@@ -187,6 +187,7 @@ function place(type, x, y, d) {
     for (const k of [...KEEP, 'l', 'sub']) if (k !== 'type' && k !== 'd' && k !== 'hp' && old[k] !== undefined) e[k] = old[k];
     if (e.sub) for (const s of e.sub) s.outs = null;
     if (KD(type) === 'under') e.d = old.d;
+    while (e.mods && e.mods.length > modSlots(e)) dropMod(e, e.mods.length - 1);
   } else if (old) removeEnt(old);
   attach(e);
   for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) chop(x + i, y + j);
@@ -201,6 +202,8 @@ function contents(e) {
   if (e.cur && isAsm(e.type)) for (const i in RECIPES[e.rec].in) add(i, RECIPES[e.rec].in[i]);
   for (const s of [e.inp, e.inv]) if (s) for (const i in s) add(i, s[i]);
   if (e.hold) add(e.hold, 1);
+  for (const i of e.mods || []) add(i, 1);
+  if (e.parts) for (const i in RECIPES.rocket_part.in) add(i, RECIPES.rocket_part.in[i] * e.parts);      // разобрать ракету обратно
   for (const s of segsOf(e)) for (const l of s.l) for (const o of l) add(o.i, 1);
   return r;
 }
@@ -387,6 +390,8 @@ function rebuild() {
   for (const e of S.ents) {
     const ps = BUILD[e.type].ports; if (!ps) continue;
     e.nodes = {}; e.mask = 0;
+    if (e.wash) { delete e.fl; delete e.wash; }                                      // сменили рецепт
+    if (KD(e.type) === 'assembler' && !(e.rec && RECIPES[e.rec].fin)) { delete e.fl; continue; }      // автомату без жидкостей труба не нужна
     for (const [lx, ly, pd, f] of ps) {
       let n = e.nodes[f]; if (!n) { n = e.nodes[f] = {e, f}; n.p = n; nodes.push(n); }
       const [x, y] = rot(e.type, lx, ly, e.d), d = (pd + e.d) % 4;
@@ -457,7 +462,7 @@ function burn(e, kj) {
 }
 // Доля скорости, доступная сейчас: топливо или ток
 function energy(e) {
-  const b = BUILD[e.type], kj = b.kw * DT;
+  const b = BUILD[e.type], kj = b.kw * DT * modEff(e).kw;
   if (b.burner) return burn(e, kj) ? 1 : 0;
   e.use = kj; return e.net ? e.net.sat : 0;
 }
@@ -490,10 +495,10 @@ function tickDrill(e) {
     e.tgt = o[Math.floor(Math.random() * o.length)];
   }
   const v = energy(e); if (!v) { e.stat = 'power'; return; }
-  e.on = true; e.prog += BUILD[e.type].rate * DT * v;
+  e.on = true; e.prog += BUILD[e.type].rate * DT * v * modEff(e).speed;
   if (e.prog >= 1) {
     if (e.out && ORES[tile(e.tgt[0], e.tgt[1]).ore] !== e.out.i) { e.tgt = null; e.prog = 1; return; }
-    e.prog -= 1; const i = mineTile(e.tgt[0], e.tgt[1]); made(i, 1, 1); addOut(e, i, 1); e.tgt = null;
+    e.prog -= 1; const i = mineTile(e.tgt[0], e.tgt[1]), n = yieldOf(e); made(i, n, 1); addOut(e, i, n); e.tgt = null;
   }
 }
 function tickFurnace(e) {
@@ -507,14 +512,15 @@ function tickFurnace(e) {
     e.cur = s.i; if (!(s.n -= c)) e.in = null; e.prog = 0;
   }
   const v = energy(e); if (!v) { e.stat = 'power'; return; }
-  const R = SMELT[e.cur]; e.on = true; e.prog += DT / R.t * v * (BUILD[e.type].speed || 1);
-  if (e.prog >= 1) { addOut(e, R.out, 1); made(R.out, 1, 1); e.cur = null; e.prog = 0; }
+  const R = SMELT[e.cur]; e.on = true; e.prog += DT / R.t * v * modEff(e).speed * (BUILD[e.type].speed || 1);
+  if (e.prog >= 1) { const n = yieldOf(e); addOut(e, R.out, n); made(R.out, n, 1); e.cur = null; e.prog = 0; }
 }
 function tickAsm(e) {
   e.on = false; e.stat = '';
   if (!e.rec) { e.stat = 'recipe'; return; }
   const R = RECIPES[e.rec];
   if (!e.cur) {
+    if (e.parts >= PARTS) { e.stat = 'ready'; return; }
     if (e.out && e.out.n >= Math.max(10, R.n * 5)) { e.stat = 'full'; return; }
     for (const i in R.in) if ((e.inp[i] || 0) < R.in[i]) { e.stat = 'input'; return; }
     if (R.fin && lacks(e).length) { e.stat = 'fluid'; return; }
@@ -525,10 +531,13 @@ function tickAsm(e) {
   }
   if (e.prog >= 1 && blocked(e).length) { e.stat = 'full'; return; }      // готово, но выход занят
   const v = energy(e); if (!v) { e.stat = 'power'; return; }
-  e.on = true; e.prog += DT * BUILD[e.type].speed * v / R.t;
+  e.on = true; e.prog += DT * BUILD[e.type].speed * modEff(e).speed * v / R.t;
   if (e.prog >= 1) {
     if (R.fout) { if (blocked(e).length) { e.prog = 1; return; } for (const f in R.fout) { addFluid(outNet(e, f, R.fout[f]), f, R.fout[f]); made(f, R.fout[f], 1); } }
-    if (R.n) { const i = R.out || e.rec; addOut(e, i, R.n); made(i, R.n, 1); } e.cur = false; e.prog = 0;
+    const k = yieldOf(e);
+    if (k > 1) for (const f in R.fout || {}) { const s = outNet(e, f, R.fout[f]); if (s) { addFluid(s, f, R.fout[f]); made(f, R.fout[f], 1); } }
+    if (e.type === 'silo') { e.parts = Math.min(PARTS, (e.parts || 0) + k); made('rocket_part', k, 1); }
+    if (R.n) { const i = R.out || e.rec; addOut(e, i, R.n * k); made(i, R.n * k, 1); } e.cur = false; e.prog = 0;
   }
 }
 // ---------- исследования ----------
@@ -545,16 +554,16 @@ function tickLab(e) {
     e.cur = t; e.prog = 0;
   }
   const v = energy(e); if (!v) { e.stat = 'power'; return; }
-  e.on = true; e.prog += DT * v / TECH[e.cur].t;
+  e.on = true; e.prog += DT * v * modEff(e).speed / TECH[e.cur].t;
   if (e.prog >= 1) {
     const c = e.cur; e.cur = null; e.prog = 0;
-    if (!S.tech[c]) { S.rp[c] = (S.rp[c] || 0) + 1; if (S.rp[c] >= TECH[c].cost) learn(c); }
+    if (!S.tech[c]) { S.rp[c] = (S.rp[c] || 0) + yieldOf(e); if (S.rp[c] >= TECH[c].cost) learn(c); }
   }
 }
 function setRecipe(e, r) {
   if (e.rec === r) return;
-  const c = contents(e); for (const i in c) give(i, c[i]);
-  e.rec = r; e.inp = {}; e.out = null; e.cur = false; e.prog = 0;
+  const m = e.mods; delete e.mods; const c = contents(e); if (m) e.mods = m; for (const i in c) give(i, c[i]);
+  e.wash = true; dirty = true; e.rec = r; e.inp = {}; e.out = null; e.cur = false; e.prog = 0;
 }
 function tickInserter(e) {
   const b = BUILD[e.type], back = (e.d + 2) % 4; e.stat = ''; e.on = false;
@@ -591,13 +600,14 @@ function tick() {
       case 'lab': tickLab(e); break;
       case 'burner_drill': case 'drill': tickDrill(e); break;
       case 'furnace': tickFurnace(e); break;
-      case 'assembler': case 'chem': case 'refinery': tickAsm(e); break;
+      case 'assembler': case 'chem': case 'refinery': case 'silo': tickAsm(e); break;
       case 'pumpjack': tickPumpjack(e); break;
       case 'burner_inserter': case 'inserter': tickInserter(e); break;
     }
   }
   tickPower();
   tickWar();
+  if (flight) tickFlight();
   const q = S.queue[0];
   if (q && (q.left -= DT) <= 0) { S.queue.shift(); for (const i in q.get) give(i, q.get[i]); for (const i in q.mk) made(i, q.mk[i]); }
   if (S.t % 15 === 0) for (const t in TECH) { const m = TECH[t].made; if (m && !S.tech[t] && TECH[t].need.every(q => S.tech[q]) && S.made[m[0]] >= m[1]) learn(t); }
@@ -605,12 +615,12 @@ function tick() {
 }
 
 // ---------- новая игра, сохранение, загрузка ----------
-function resetWorld() { grid = new Map(); chunks = new Map(); cells = new Map(); nets = new Map(); steamNets = null; dirty = true; start = startPatches(); }
+function resetWorld() { grid = new Map(); chunks = new Map(); cells = new Map(); nets = new Map(); steamNets = null; flight = null; dirty = true; start = startPatches(); }
 function newGame(seed) {
   S = {seed: seed ?? Math.floor(Math.random() * 1e9), t: 0, ents: [], wires: [], inv: {burner_drill: 1, furnace: 1, iron_plate: 8, wood: 2}, made: {}, auto: {}, queue: [], mined: new Map(), wells: new Map(), goal: 0, tech: {}, rq: [], rp: {}, mode: S?.mode || 1, wreck: true, cam: {x: 0, y: 0, z: 34}};
   nestGrid = new Map(); resetWorld(); warInit({}); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
 }
-const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt', 'hp', 'ammo', 'rounds', 'rk', 'fl'];
+const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt', 'hp', 'ammo', 'rounds', 'rk', 'fl', 'mods', 'bonus', 'parts'];
 function saveData() {
   if (!dirty) syncFluids();
   if (steamNets) for (const n of steamNets) for (const e of n.members) e.st = Math.round(n.pool / n.members.length);
@@ -619,8 +629,8 @@ function saveData() {
     const ls = segsOf(e).flatMap(s => s.l); if (ls.some(l => l.length)) o.l = ls.map(l => l.map(q => [q.i, Math.round(q.p * 1e3) / 1e3]));
     return o;
   });
-  const {seed, t, inv, made, auto, queue, goal, cam, mode, me, wreck, tech, rq, rp} = S;
-  return JSON.stringify({...warSave(), v: 1, at: Date.now(), seed, t, inv, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], wells: [...S.wells], ents});
+  const {seed, t, inv, made, auto, queue, goal, cam, mode, me, wreck, tech, rq, rp, wins, wonAt} = S;
+  return JSON.stringify({...warSave(), v: 1, at: Date.now(), seed, t, inv, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, wins, wonAt, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], wells: [...S.wells], ents});
 }
 function loadData(str) {
   const o = JSON.parse(str); if (o.v !== 1) throw new Error('version');

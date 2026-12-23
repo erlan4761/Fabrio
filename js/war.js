@@ -10,8 +10,8 @@ const FOES = [
 const NEST = {hive: {hp: 350, size: 3, arm: [2, .15]}, worm: {hp: 200, size: 2, arm: [0, 0], range: 16, dmg: 20}};
 const AMMO = {mag: 5, pmag: 8}, MAGSIZE = 10, GUNS = {smg: {rate: 10, range: 18}, pistol: {rate: 4, range: 15}};
 const ARMOR = {heavy_armor: [6, .3], light_armor: [3, .2]};
-const POLLUTE = {burner_drill: 12, drill: 10, furnace: 2, steel_furnace: 4, boiler: 30, assembler: 4, assembler2: 3, pumpjack: 10, refinery: 6, chem: 4, electric_furnace: 1};   // в минуту
-const MAXHP = {burner_drill: 150, drill: 300, furnace: 200, steel_furnace: 300, assembler: 300, assembler2: 350, chest: 100, iron_chest: 200, steel_chest: 350, boiler: 200, engine: 400, turret: 400, wall: 350, splitter: 170, fast_splitter: 180, big_pole: 150, lab: 150, pump: 150, inserter: 150, pumpjack: 200, refinery: 350, chem: 300, tank: 500, electric_furnace: 350};
+const POLLUTE = {burner_drill: 12, drill: 10, furnace: 2, steel_furnace: 4, boiler: 30, assembler: 4, assembler2: 3, pumpjack: 10, refinery: 6, chem: 4, electric_furnace: 1, assembler3: 2};   // в минуту
+const MAXHP = {burner_drill: 150, drill: 300, furnace: 200, steel_furnace: 300, assembler: 300, assembler2: 350, chest: 100, iron_chest: 200, steel_chest: 350, boiler: 200, engine: 400, turret: 400, wall: 350, splitter: 170, fast_splitter: 180, big_pole: 150, lab: 150, pump: 150, inserter: 150, pumpjack: 200, refinery: 350, chem: 300, tank: 500, electric_furnace: 350, assembler3: 400, silo: 5000};
 const maxHp = e => MAXHP[e.type] || 100, HP = 250, SAFE = 130, NCELL = 64;
 Object.assign(events, {shot() {}, boom() {}, lost() {}, hurt() {}, died() {}, found() {}});
 let nestGrid = new Map(), alive = [];
@@ -136,6 +136,7 @@ function hitEnt(e, d) {
   detach(e); S.ents.splice(S.ents.indexOf(e), 1); e.dead = true; events.boom(e.x + e.w / 2, e.y + e.h / 2, e.w * .6, 'fire'); events.lost(e);
 }
 function hitMe(d) {
+  if (flight) return;
   const a = Object.keys(ARMOR).find(i => S.inv[i] > 0); S.hp -= a ? soak(d, ARMOR[a]) : d; S.calm = 0;
   if (S.hp > 0) return;
   while (S.queue.length) cancelCraft(0);

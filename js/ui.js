@@ -45,7 +45,7 @@ const buzz = () => { try { navigator.vibrate?.(8); } catch {} };
 function removeAt(x, y) { const [a, b] = toTile(x, y).map(Math.floor), e = entAt(a, b); if (e && farEnt(e)) { toast(FAR); return; } if (e) { if (ui.sel === e) closeSheet(); removeEnt(e); buzz(); } }
 
 cv.addEventListener('pointerdown', ev => {
-  if (!playing) return; cv.setPointerCapture(ev.pointerId); ptr.set(ev.pointerId, [ev.clientX, ev.clientY]);
+  if (!playing || flight) return; cv.setPointerCapture(ev.pointerId); ptr.set(ev.pointerId, [ev.clientX, ev.clientY]);
   if (ptr.size === 2) { g1 = null; ui.ghost = null; ui.mine = null; const [a, b] = [...ptr.values()]; pinch = {d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: S.cam.z, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]}; return; }
   if (ptr.size > 2) return;
   const x = ev.clientX, y = ev.clientY, [tx, ty] = toTile(x, y).map(Math.floor);
@@ -152,6 +152,7 @@ function nearest(onlyDig) {
 $('act').addEventListener('pointerdown', e => { $('act').setPointerCapture(e.pointerId); const n = nearest(); if (n && n.e) openEnt(n.e); else if (n) ui.act = true; else toast('Рядом ничего нет: подойдите к руде, дереву или постройке'); });
 for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) $('act').addEventListener(t, () => { if (ui.act) { ui.act = false; ui.mine = null; } });
 function moveMe(dt) {
+  if (flight) { const e = flight, k = 1 - Math.exp(-3 * dt); S.cam.x += (e.x + 4.5 - S.cam.x) * k; S.cam.y += (e.y + 2 - Math.min(14, flightY(e.launch)) - S.cam.y) * k; S.me.go = false; return; }
   const k = (...a) => a.some(c => keys.has(c)) ? 1 : 0, m = S.me, lx = S.cam.x - m.x, ly = S.cam.y - m.y;
   let vx = joy.x + k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), vy = joy.y + k('KeyS', 'ArrowDown') - k('KeyW', 'ArrowUp');
   if (vx || vy) { ui.path = null; ui.then = null; }
@@ -184,6 +185,7 @@ for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { mapF
 events.hurt = e => { ui.alarm = {x: e.x, y: e.y, t: performance.now()}; };
 events.lost = e => { if (ui.sel === e) closeSheet(); if (playing) toast('Жуки уничтожили: ' + ITEMS[e.type].n.toLowerCase()); };
 events.died = () => { ui.path = null; ui.mine = null; closeSheet(); setBuild(null); S.cam.x = S.me.x; S.cam.y = S.me.y; toast('Вы погибли и очнулись у обломков. Вещи остались на месте гибели, оно отмечено крестом на карте'); };
+events.win = () => { if (playing) { save(); S.cam.x = S.me.x; S.cam.y = S.me.y; openSheet('win'); } };
 events.found = () => { if (playing) toast('Вы вернули свои вещи'); };
 function combat(dt, now) {
   if (ui.fire || keys.has('Space')) complain(shoot(dt)); else gunCd = Math.max(0, gunCd - dt);
@@ -192,7 +194,7 @@ function combat(dt, now) {
   $('nade').hidden = sh || !(S.inv.grenade > 0); if (ui.alarm && now - ui.alarm.t > 6000) ui.alarm = null; $('alarm').hidden = !ui.alarm; $('toast').classList.toggle('low', !!ui.alarm);
 }
 // ---------- нижняя панель ----------
-const ORDER = ['turret', 'wall', 'belt', 'fast_belt', 'under', 'fast_under', 'splitter', 'fast_splitter', 'burner_inserter', 'inserter', 'long_inserter', 'fast_inserter', 'burner_drill', 'drill', 'pumpjack', 'furnace', 'steel_furnace', 'electric_furnace', 'assembler', 'assembler2', 'refinery', 'chem', 'tank', 'lab', 'chest', 'iron_chest', 'steel_chest', 'pole', 'medium_pole', 'big_pole', 'pump', 'pipe', 'pipe_under', 'boiler', 'engine'];
+const ORDER = ['turret', 'wall', 'belt', 'fast_belt', 'under', 'fast_under', 'splitter', 'fast_splitter', 'burner_inserter', 'inserter', 'long_inserter', 'fast_inserter', 'burner_drill', 'drill', 'pumpjack', 'furnace', 'steel_furnace', 'electric_furnace', 'assembler', 'assembler2', 'assembler3', 'refinery', 'chem', 'tank', 'silo', 'lab', 'chest', 'iron_chest', 'steel_chest', 'pole', 'medium_pole', 'big_pole', 'pump', 'pipe', 'pipe_under', 'boiler', 'engine'];
 function bar() {
   const own = ORDER.filter(i => S.inv[i] > 0 || i === ui.build);
   setHTML($('slots'), own.map(i => `<button data-b="${i}" class="slot${ui.build === i ? ' on' : ''}" aria-label="${ITEMS[i].n}">${img(i)}<b>${num(S.inv[i] || 0)}</b></button>`).join('') || '<p>Постройки, которые вы сделаете, появятся здесь</p>');
@@ -242,6 +244,7 @@ function status(e) {
   if (/^pipe|^tank/.test(e.type) && e.nodes?.p.net.mix) return ['bad', 'Соединились разные жидкости: ' + e.nodes.p.net.mix.map(f => FLUIDS[f].n.toLowerCase()).join(', ') + '. Уберите лишнюю трубу или слейте'];
   if (/^pipe|^tank/.test(e.type) && e.nodes?.p.net.vol > .01) { const s = e.nodes.p.net; return ['ok', `${FLUIDS[s.liq].n}: ${Math.round(s.vol)} из ${s.lcap} во всей линии`]; }
   if (e.type === 'tank') return e.nodes?.p.net.water ? ['ok', 'Подключена вода, её запасать не нужно'] : ['', 'Цистерна пустая'];
+  if (e.type === 'silo') { const n = e.parts || 0; if (n >= PARTS) return ['ok', 'Ракета готова к старту']; if (e.stat === 'input') return ['', `Собрано частей: ${n} из ${PARTS}. Ждёт сырьё`]; if (e.on && e.net.sat > .99) return ['ok', `Собрано частей: ${n} из ${PARTS}`]; }
   if (e.type === 'pumpjack' && e.stat !== 'power') { const w = wellAt(e.x + 1, e.y + 1), y = w ? wellYield(w) : 0; return e.stat === 'full' ? ['bad', e.mask ? 'Некуда качать: труба полна или в ней другая жидкость' : 'Подключите трубу к выходу вышки'] : ['ok', `Качает ${(y / 10).toFixed(1).replace('.', ',')} нефти в секунду, дебит ${Math.round(y)}%`]; }
   if (e.stat === 'fluid') return ['bad', 'Нет жидкости на входе: ' + lacks(e).map(f => FLUIDS[f].n.toLowerCase()).join(', ')];
   if (e.stat === 'full' && e.rec && RECIPES[e.rec].fout) return ['bad', 'Выход занят: ' + blocked(e).map(f => FLUIDS[f].n.toLowerCase()).join(', ') + '. Отведите трубой или в цистерну'];
@@ -271,13 +274,13 @@ function recipeRow(i, attr, count) {
   const R = RECIPES[i];
   return `<div class="rec"><div class="box">${img(i)}</div><div class="t"><strong>${nameOf(i)}${R.n > 1 ? ' ×' + R.n : ''}</strong><div class="ing">${Object.keys(R.in).map(q => `<span class="${count && (S.inv[q] || 0) < R.in[q] ? 'no' : ''}">${img(q)}${R.in[q]}</span>`).join('')}${Object.keys(R.fin || {}).map(f => `<span>${img(f)}${R.fin[f]}</span>`).join('')}${R.fout ? '<span>→</span>' + Object.keys(R.fout).map(f => `<span>${img(f)}${R.fout[f]}</span>`).join('') : ''}</div></div>${attr}</div>`;
 }
-const SECTIONS = [['Детали', ['gear', 'cable', 'circuit', 'stick', 'adv_circuit', 'engine_unit', 'plastic', 'sulfur']], ['Наука', ['red', 'green', 'blue', 'lab']], ['Добыча и плавка', ['burner_drill', 'drill', 'furnace', 'steel_furnace', 'electric_furnace']], ['Логистика', ['belt', 'under', 'splitter', 'fast_belt', 'fast_under', 'fast_splitter', 'burner_inserter', 'inserter', 'long_inserter', 'fast_inserter', 'chest', 'iron_chest', 'steel_chest']], ['Сборка', ['assembler', 'assembler2']], ['Нефть и химия', ['pumpjack', 'refinery', 'chem', 'tank']], ['Оборона', ['mag', 'pmag', 'turret', 'wall', 'repair', 'grenade', 'pistol', 'smg', 'light_armor', 'heavy_armor']], ['Электричество', ['pole', 'medium_pole', 'big_pole', 'pump', 'pipe', 'pipe_under', 'boiler', 'engine']]];
+const SECTIONS = [['Детали', ['gear', 'cable', 'circuit', 'stick', 'adv_circuit', 'engine_unit', 'plastic', 'sulfur', 'battery', 'proc_unit', 'electric_engine', 'robot_frame', 'lds', 'rocket_fuel', 'concrete', 'rail']], ['Наука', ['red', 'green', 'blue', 'purple', 'yellow', 'lab']], ['Модули', ['speed_module', 'prod_module']], ['Добыча и плавка', ['burner_drill', 'drill', 'furnace', 'steel_furnace', 'electric_furnace']], ['Логистика', ['belt', 'under', 'splitter', 'fast_belt', 'fast_under', 'fast_splitter', 'burner_inserter', 'inserter', 'long_inserter', 'fast_inserter', 'chest', 'iron_chest', 'steel_chest']], ['Сборка', ['assembler', 'assembler2', 'assembler3']], ['Ракета', ['silo']], ['Нефть и химия', ['pumpjack', 'refinery', 'chem', 'tank']], ['Оборона', ['mag', 'pmag', 'turret', 'wall', 'repair', 'grenade', 'pistol', 'smg', 'light_armor', 'heavy_armor']], ['Электричество', ['pole', 'medium_pole', 'big_pole', 'pump', 'pipe', 'pipe_under', 'boiler', 'engine']]];
 function drawSheet(force) {
   if (!ui.sheet || (held && !force)) return;
   let t = '', h = ''; const e = ui.sel;
   if (ui.sheet === 'craft') {
     t = 'Крафт';
-    h = SECTIONS.map(([n, l]) => [n, l.filter(unlocked)]).filter(q => q[1].length).map(([n, l]) => `<h3>${n}</h3>` + l.map(i => { if (RECIPES[i].by) return recipeRow(i, `<span class="dim2">${RECIPES[i].by === 'chem' ? 'Химзавод' : 'Автомат'}</span>`, true); const a = !!planCraft(i, 1), b = !!planCraft(i, 5); return recipeRow(i, `<div class="btns"><button data-c="${i}" data-n="1" ${a ? '' : 'disabled'}>+${RECIPES[i].n}</button><button data-c="${i}" data-n="5" ${b ? '' : 'disabled'}>+${RECIPES[i].n * 5}</button></div>`, true); }).join('')).join('') + '<p class="dim2">Новые рецепты открываются в разделе «Наука».</p>';
+    h = SECTIONS.map(([n, l]) => [n, l.filter(unlocked)]).filter(q => q[1].length).map(([n, l]) => `<h3>${n}</h3>` + l.map(i => { if (RECIPES[i].by) return recipeRow(i, `<span class="dim2">${RECIPES[i].by === 'chem' ? 'Химзавод' : RECIPES[i].fin ? 'Автомат 2' : 'Автомат'}</span>`, true); const a = !!planCraft(i, 1), b = !!planCraft(i, 5); return recipeRow(i, `<div class="btns"><button data-c="${i}" data-n="1" ${a ? '' : 'disabled'}>+${RECIPES[i].n}</button><button data-c="${i}" data-n="5" ${b ? '' : 'disabled'}>+${RECIPES[i].n * 5}</button></div>`, true); }).join('')).join('') + '<p class="dim2">Новые рецепты открываются в разделе «Наука».</p>';
   } else if (ui.sheet === 'sci') {
     t = 'Наука'; h = sciHTML();
   } else if (ui.sheet === 'bag') {
@@ -285,6 +288,9 @@ function drawSheet(force) {
     h = l.length ? `<div class="grid">${l.map(i => `<button class="item" data-i="${i}">${img(i)}<b>${num(S.inv[i])}</b><span>${ITEMS[i].n}</span></button>`).join('')}</div>` : '<p>Пусто. Удерживайте палец на руде или дереве, чтобы собрать ресурсы.</p>';
   } else if (ui.sheet === 'map') {
     t = 'Карта'; h = `<canvas id="map"></canvas><div class="row"><button data-z=".7">Дальше</button><button data-z="1.45">Ближе</button></div><p class="legend"><span><i style="background:#fff"></i>вы</span><span><i style="background:#f0562e"></i>обломки</span><span><i style="background:#ff2f5e"></i>гнёзда и жуки</span><span><i style="background:#d82814aa"></i>дым завода</span><span><i style="background:#1a0f1f;box-shadow:0 0 0 2px #c79be0"></i>нефть</span></p><p class="dim2">${S.war ? `Дым притягивает жуков. Развитие жуков: ${Math.round(S.evo * 100)}%, убито ${S.kills}, гнёзд уничтожено ${S.hives}.` : 'Враги выключены в меню.'}</p>`;
+  } else if (ui.sheet === 'win') {
+    const time = s => { const m = Math.floor(s / 60); return m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч ${m % 60} мин`; };
+    t = 'Вы улетели!'; h = FINALE.map(p => `<p>${p}</p>`).join('') + `<h3>Итоги</h3><ul><li>Время до первой ракеты: ${time(S.wonAt / TPS)}</li><li>Запущено ракет: ${S.wins}</li><li>Построек на заводе: ${S.ents.length}</li><li>Убито жуков: ${S.kills}, уничтожено гнёзд: ${S.hives}</li></ul><div class="row"><button data-a="go" class="go">Вернуться к заводу</button></div>`;
   } else if (ui.sheet === 'story') {
     t = 'Крушение'; h = STORY.map(p => `<p>${p}</p>`).join('') + '<div class="row"><button data-a="go" class="go">За работу</button></div>';
   } else if (ui.sheet === 'menu') {
@@ -294,24 +300,26 @@ function drawSheet(force) {
   } else if (e) {
     if (e.dead) return closeSheet();
     const b = BUILD[e.type], [c, s] = status(e); t = ITEMS[e.type].n;
-    if (ui.picking) { t = 'Выберите рецепт'; h = Object.keys(RECIPES).filter(i => unlocked(i) && madeIn(i) === KD(e.type)).map(i => recipeRow(i, `<div class="btns"><button data-r="${i}">Выбрать</button></div>`)).join(''); }
+    if (ui.picking) { t = 'Выберите рецепт'; h = Object.keys(RECIPES).filter(i => unlocked(i) && madeIn(i) === KD(e.type) && (!RECIPES[i].fin || b.ports)).map(i => recipeRow(i, `<div class="btns"><button data-r="${i}">Выбрать</button></div>`)).join(''); }
     else {
       h = `<p class="st ${c}">${s}</p>`; const cells = [];
       if (b.burner) cells.push(slot(e.fuel || (e.burn > 0 ? null : null), 'Топливо'));
       if (e.hp !== undefined && e.hp < maxHp(e)) h += `<p>Прочность ${Math.ceil(e.hp)} из ${maxHp(e)}</p>`;
       if (e.type === 'turret') cells.push(slot(e.ammo, 'Магазины'), `<div class="cell"><span>Патроны</span><div class="box">${e.rounds || 0}</div></div>`);
       if (KD(e.type) === 'furnace') cells.push(slot(e.in, 'Сырьё'));
-      if (e.type === 'lab') for (const i of PACKS) if (i === 'red' || S.tech[i]) cells.push(slot({i, n: e.inp[i] || 0}, {red: 'Красные', green: 'Зелёные', blue: 'Синие'}[i]).replace('<div class="box"></div>', `<div class="box dim">${img(i)}</div>`));
+      if (e.type === 'lab') for (const i of PACKS) if (i === 'red' || S.tech[i]) cells.push(slot({i, n: e.inp[i] || 0}, {red: 'Красные', green: 'Зелёные', blue: 'Синие', purple: 'Фиолетовые', yellow: 'Жёлтые'}[i]).replace('<div class="box"></div>', `<div class="box dim">${img(i)}</div>`));
       if (e.rec && RECIPES[e.rec].fin) h += recipeRow(e.rec, '');
       if (isAsm(e.type) && e.rec) for (const i in RECIPES[e.rec].in) cells.push(slot({i, n: e.inp[i] || 0}, 'Нужно ' + RECIPES[e.rec].in[i]).replace('<div class="box"></div>', `<div class="box dim">${img(i)}</div>`));
       if (KD(e.type) === 'chest') for (const i in e.inv) cells.push(`<button class="cell" data-t="${i}"><span>Забрать</span><div class="box">${img(i)}<b>${num(e.inv[i])}</b></div></button>`);
       else if (/furnace|assembler|drill|chem/.test(e.type) && !(e.rec && !RECIPES[e.rec].n)) cells.push(slot(e.out, 'Готово'));
       if (cells.length) h += `<div class="cells">${cells.join('')}</div>`;
       if (/furnace|assembler|lab|chem|refinery/.test(e.type)) h += `<div class="prog"><i style="width:${Math.round((e.cur ? e.prog : 0) * 100)}%"></i></div>`;
+      if (e.type === 'silo') h += `<div class="prog"><i style="width:${Math.min(100, e.parts || 0)}%"></i></div>`;
+      if (modSlots(e) && (e.mods || bagList(i => MODS[i]).length)) { const m = e.mods || [], f = modEff(e), free = m.length < modSlots(e); h += `<h3>Модули ${m.length} из ${modSlots(e)}</h3><div class="chips">${m.map((i, k) => `<button data-u="${k}" class="on" aria-label="Вынуть: ${ITEMS[i].n}">${img(i)}</button>`).join('')}${free ? bagList(i => MODS[i]).map(i => `<button data-w="${i}" aria-label="Вставить: ${ITEMS[i].n}">${img(i)}<b>+</b></button>`).join('') : ''}</div>${m.length ? `<p class="dim2">Скорость ${Math.round(f.speed * 100)}%, расход тока ${Math.round(f.kw * 100)}%${f.prod ? `, бесплатная продукция ${Math.round(f.prod * 100)}%` : m.includes('prod_module') ? '. На этот рецепт продуктивность не действует' : ''}</p>` : ''}`; }
       const acc = bagList(i => room(e, i, true) > 0);
       if (acc.length) h += `<h3>Положить из инвентаря</h3><div class="chips">${acc.map(i => `<button data-p="${i}">${img(i)}<b>${num(S.inv[i])}</b></button>`).join('')}</div>`;
       else if (b.burner && !e.fuel) h += '<p>В инвентаре нет угля и дерева.</p>';
-      h += '<div class="row">' + (e.out && e.out.n ? '<button data-a="take" class="go">Забрать готовое</button>' : '') + (e.type === 'lab' ? `<button data-a="sci" class="${S.rq.length ? '' : 'go'}">${S.rq.length ? 'Изучается: ' + TECH[S.rq[0]].n.toLowerCase() : 'Выбрать исследование'}</button>` : '') + (/^pipe|^tank/.test(e.type) && (e.nodes?.p.net.mix || e.nodes?.p.net.vol > .01) ? '<button data-a="flush">Слить линию</button>' : '') + (isAsm(e.type) ? `<button data-a="pick" class="${e.rec ? '' : 'go'}">${e.rec ? 'Сменить рецепт' : 'Выбрать рецепт'}</button>` : '') + (e.hp < maxHp(e) ? `<button data-a="fix" ${S.inv.repair > 0 ? '' : 'disabled'}>Починить${S.inv.repair > 0 ? '' : ': нужен ремкомплект'}</button>` : '') + (b.dir ? '<button data-a="rot">Повернуть</button>' : '') + '<button data-a="del">Снести</button></div>' + `<p class="dim2">${b.d}</p>`;
+      h += '<div class="row">' + (e.out && e.out.n ? '<button data-a="take" class="go">Забрать готовое</button>' : '') + (e.type === 'lab' ? `<button data-a="sci" class="${S.rq.length ? '' : 'go'}">${S.rq.length ? 'Изучается: ' + TECH[S.rq[0]].n.toLowerCase() : 'Выбрать исследование'}</button>` : '') + (/^pipe|^tank/.test(e.type) && (e.nodes?.p.net.mix || e.nodes?.p.net.vol > .01) ? '<button data-a="flush">Слить линию</button>' : '') + (e.type === 'silo' && e.parts >= PARTS ? '<button data-a="fly" class="go">Улететь с планеты</button>' : '') + (isAsm(e.type) && e.type !== 'silo' ? `<button data-a="pick" class="${e.rec ? '' : 'go'}">${e.rec ? 'Сменить рецепт' : 'Выбрать рецепт'}</button>` : '') + (e.hp < maxHp(e) ? `<button data-a="fix" ${S.inv.repair > 0 ? '' : 'disabled'}>Починить${S.inv.repair > 0 ? '' : ': нужен ремкомплект'}</button>` : '') + (b.dir ? '<button data-a="rot">Повернуть</button>' : '') + '<button data-a="del">Снести</button></div>' + `<p class="dim2">${b.d}</p>`;
     }
   }
   $('title').textContent = t; setHTML($('body'), h); if (ui.sheet === 'map') drawMap($('map'), ui.mapz, ui.mapx, ui.mapy);
@@ -321,8 +329,11 @@ $('body').addEventListener('click', ev => {
   if (q.m) { S.mode = +q.m; ui.path = null; toast('Управление: ' + MODES[S.mode][0].toLowerCase()); }
   else if (q.c) craft(q.c, +q.n);
   else if (q.i) { if (BUILD[q.i]) return setBuild(q.i); toast(ITEMS[q.i].n + (ARMOR[q.i] ? ': лучшая броня надета сама' : GUNS[q.i] ? ': кнопка огня появится рядом с врагами' : '')); }
+  else if (q.w) addMod(e, q.w);
+  else if (q.u) dropMod(e, +q.u);
+  else if (q.a === 'fly') { if (blastOff(e)) { closeSheet(); setBuild(null); ui.path = null; bar(); return; } }
   else if (q.r) { setRecipe(e, q.r); ui.picking = false; $('body').scrollTop = 0; }
-  else if (q.p) { const n = Math.min(S.inv[q.p] || 0, room(e, q.p, true), KD(e.type) === 'chest' ? 1e9 : FUEL(q.p) && BUILD[e.type].burner ? 5 : 20); if (n > 0) { S.inv[q.p] -= n; put(e, q.p, n); } }
+  else if (q.p) { const n = Math.min(S.inv[q.p] || 0, room(e, q.p, true), KD(e.type) === 'chest' ? 1e9 : FUEL(q.p) && BUILD[e.type].burner ? 5 : Math.max(20, e.rec && RECIPES[e.rec].in[q.p] || 0)); if (n > 0) { S.inv[q.p] -= n; put(e, q.p, n); } }
   else if (q.t) { const n = e.inv[q.t]; if (n) { delete e.inv[q.t]; give(q.t, n); } }
   else if (q.a === 'take') { if (e.out) { give(e.out.i, e.out.n); e.out = null; } }
   else if (q.a === 'pick') { ui.picking = true; $('body').scrollTop = 0; }
@@ -343,11 +354,11 @@ $('body').addEventListener('click', ev => {
 });
 function hud(now) {
   const done = S.goal >= GOALS.length;
-  $('goalt').textContent = done ? 'Завод работает' : `Цель ${S.goal + 1} из ${GOALS.length}`; $('goal').textContent = done ? 'Все ступени пройдены. Ракета появится в следующих обновлениях' : GOALS[S.goal][0];
+  $('goalt').textContent = done ? 'Завод работает' : `Цель ${S.goal + 1} из ${GOALS.length}`; $('goal').textContent = done ? 'Вы улетели с планеты. Завод можно развивать дальше' : GOALS[S.goal][0];
   const q = S.queue[0];
   $('queue').hidden = !q; if (q) { setHTML($('queue'), `${img(q.item)}<span>${S.queue.length > 1 ? 'ещё ' + (S.queue.length - 1) : ''}</span><i></i>`); $('queue').lastChild.style.width = Math.round((1 - q.left / q.time) * 100) + '%'; }
   const r = S.rq[0]; $('study').hidden = !r;
-  if (r) { setHTML($('study'), `${img(TECH[r].open[0])}<span>${TECH[r].n}</span><i></i>`); $('study').lastChild.style.width = studyPct(r) + '%'; }
+  if (r) { setHTML($('study'), `${img(TECH[r].open[0] || 'adv_circuit')}<span>${TECH[r].n}</span><i></i>`); $('study').lastChild.style.width = studyPct(r) + '%'; }
   for (const [i, g] of gains) if (now - g.t > 1800) gains.delete(i);
   setHTML($('gains'), [...gains].slice(-4).map(([i, g]) => `<div>${img(i)}+${num(g.n)}</div>`).join(''));
 }

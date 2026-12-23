@@ -1,6 +1,6 @@
 'use strict';
 // Нефтяные поля, жидкости в трубах, вышка и рецепты с жидкостями. Без рисования и интерфейса.
-const OILCELL = 110, isAsm = t => /^assembler|^chem|^refinery/.test(t), madeIn = i => RECIPES[i].by || 'assembler';
+const OILCELL = 110, isAsm = t => /^assembler|^chem|^refinery|^silo/.test(t), madeIn = i => RECIPES[i].by || 'assembler';
 const nameOf = i => (ITEMS[i] || FLUIDS[i] || RECIPES[i]).n2 || (ITEMS[i] || FLUIDS[i] || RECIPES[i]).n;
 
 // ---------- скважины ----------
@@ -73,6 +73,6 @@ function tickPumpjack(e) {
   const s = e.nodes.o0.net, n = wellYield(w) / 10;
   if (!roomFor(s, 'crude', Math.min(n, 1))) { e.stat = 'full'; return; }
   const v = energy(e); if (!v) { e.stat = 'power'; return; }
-  e.on = true; e.prog += DT * v; if (e.prog < 1) return;
-  e.prog -= 1; const k = K(w.x, w.y), got = Math.min(n, s.lcap - s.vol); S.wells.set(k, (S.wells.get(k) || 0) + 1); addFluid(s, 'crude', got); made('crude', got, 1);
+  e.on = true; e.prog += DT * v * modEff(e).speed; if (e.prog < 1) return;
+  e.prog -= 1; const k = K(w.x, w.y), got = Math.min(n * yieldOf(e), s.lcap - s.vol); S.wells.set(k, (S.wells.get(k) || 0) + 1); addFluid(s, 'crude', got); made('crude', got, 1);
 }
