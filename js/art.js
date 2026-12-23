@@ -46,6 +46,7 @@ function itemIcon(i) {
       g.scale(k, k); g.translate(-w / 2, -h / 2); const s = KD(i) === 'belt' ? beltSprite(1, 1, 0, tierOf(i)) : entSprite(i, d, i === 'pipe' ? 10 : KD(i) === 'under' ? 'in' : 0);
       g.drawImage(s, -.5, -.5, w + 1, h + 1);
       if (KD(i) === 'assembler' || KD(i) === 'burner_drill' || i === 'drill') { gearPath(g, w / 2, h / 2, h * .27, 8, .2); g.fillStyle = '#c9d3cc'; g.fill(); circ(g, w / 2, h / 2, h * .12, '#2f3e39'); }
+      if (i === 'turret') { g.save(); g.translate(1, .95); g.rotate(-.7); for (const y of [-.17, .09]) rr(g, .3, y, .8, .13, .04, '#22291f'); rr(g, -.5, -.42, .95, .84, .22, '#2c3428'); rr(g, -.45, -.38, .85, .7, .2, '#a9b79d'); rr(g, -.38, -.14, .3, .24, .06, '#f0562e'); g.restore(); }
       if (/inserter/.test(i)) drawArm(g, {type: i, x: 0, y: 0, d: 1, a: .8, hold: null, short: true});
       return;
     }
