@@ -104,6 +104,18 @@ function drawOre(g, c) {
   }
   L.sort((a, b) => a[1] - b[1]); for (const [x, y, q, a, col] of L) lump(g, x, y, q, col, a);
 }
+// Руда поверх покрытия: отдельный слой куска карты, в нём оставлены только покрытые клетки.
+// c.over: null - пересчитать, false - показывать нечего; холст c.overCv остаётся для следующей перерисовки
+function oreOver(c) {
+  if (c.over != null) return c.over; const X = c.cx * CH, Y = c.cy * CH, bare = []; let ore = false;
+  for (let j = 0; j < CH; j++) for (let i = 0; i < CH; i++) if (!floorAt(X + i, Y + j)) bare.push([i, j]);
+  if (bare.length < CH * CH) for (let j = -1; j <= CH && !ore; j++) for (let i = -1; i <= CH; i++) if (tile(X + i, Y + j).ore) { ore = true; break; }
+  if (!ore) { dropOver(c); return c.over = false; }
+  const cv = c.overCv || (c.overCv = canvas(CH * GP, CH * GP)), g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.scale(GP, GP); drawOre(g, c);
+  for (const [i, j] of bare) g.clearRect(i, j, 1, 1);
+  return c.over = cv;
+}
+function dropOver(c) { if (c.overCv) c.overCv.width = 0; c.over = c.overCv = null; }
 // Блики на воде медленно плывут и гаснут
 function drawWaves(g, x0, y0, x1, y1, z, now) {
   if (NAT.on) return drawGlints(g, x0, y0, x1, y1, z, now);

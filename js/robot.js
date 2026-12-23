@@ -4,7 +4,7 @@ const LOGI = 25, CONS = 55, BOTS = ['build_bot', 'logi_bot'], LOGCHEST = /^(prov
 let ports = [], botNets = [];
 
 // ---------- чертежи ----------
-const SETS = ['type', 'd', 'rec', 'io', 'con', 'req', 'po', 'pi', 'flt', 'lim', 'only', 'not', 'cc', 'pw', 'will'];
+const SETS = ['type', 'd', 'rec', 'io', 'con', 'req', 'po', 'pi', 'flt', 'lim', 'only', 'not', 'cc', 'pw', 'will', 'name', 'tmax'];
 const pick = (o, x, y) => { const r = {x, y}; for (const k of SETS) if (o[k] !== undefined && o[k] !== null) r[k] = o[k]; return JSON.parse(JSON.stringify(r)); };
 function normal(l) {      // сдвинуть к нулю; с рельсами только на чётное число клеток
   const rails = l.some(e => e.type === 'rail' || e.type === 'station'); let a = Math.min(...l.map(e => e.x)), b = Math.min(...l.map(e => e.y)); if (rails) { a = Math.floor(a / 2) * 2; b = Math.floor(b / 2) * 2; }
@@ -100,12 +100,29 @@ function giveJobs(n) {                  // раз в полсекунды раз
     let miss = S.wants[i] - (S.inv[i] || 0); for (const b of S.bots) if (b.job && b.job.t === 'me') miss -= b.hold[i] || 0;
     while (miss > 0 && left-- > 0) { const p = portFor(n, 'logi_bot', S.me.x, S.me.y, 1e9), s = p && grab(all, i, Math.min(cm, miss), S.me.x, S.me.y); if (!s) break; miss -= s.n; flyOut(p, 'logi_bot', {t: 'me'}, {[i]: s.n}, [at(s.c), [S.me.x, S.me.y]]); }
   }
+  // Лишнее сверх нормы забирают у игрока. Вещи уходят из инвентаря сразу, поэтому второй робот за ними не полетит
+  if (S.tech.logistic_bots && !S.creative && n.ports.some(p => within(p, S.me.x, S.me.y, LOGI))) for (const i in S.tops) {
+    let over = (S.inv[i] || 0) - topOf(i);
+    while (over > 0 && left > 0) {
+      const to = storeFor(n, i, S.me.x, S.me.y), p = to && portFor(n, 'logi_bot', S.me.x, S.me.y, 1e9); if (!p) break;
+      const k = Math.min(cm, over, room(to, i)); left--; over -= k; S.inv[i] -= k; flyOut(p, 'logi_bot', {t: 'toss', to}, {[i]: k}, [[S.me.x, S.me.y], at(to)]);
+    }
+  }
   // Сундук выгрузки опустошается в ближайшие хранилища
   for (const c of n.chests) if (c.type === 'active') for (const i in c.inv) while (left > 0 && c.inv[i] > 0) {
-    const to = n.chests.filter(q => q.type === 'storage' && room(q, i) >= cm).sort((p, q) => Math.hypot(p.x - c.x, p.y - c.y) - Math.hypot(q.x - c.x, q.y - c.y))[0], p = to && portFor(n, 'logi_bot', c.x, c.y, 1e9); if (!p) break;
+    const to = storeFor(n, i, c.x, c.y, cm), p = to && portFor(n, 'logi_bot', c.x, c.y, 1e9); if (!p) break;
     const k = Math.min(cm, c.inv[i]); left--; if (!(c.inv[i] -= k)) delete c.inv[i]; flyOut(p, 'logi_bot', {t: 'bring', to}, {[i]: k}, [at(c), at(to)]);
   }
 }
+
+// Куда сложить предмет: сначала хранилище с таким фильтром, потом то, где он уже лежит, потом ближайшее. Чужой фильтр не пускает
+const storeRank = (c, i) => c.flt === i ? 0 : c.inv[i] > 0 ? 1 : 2;
+function storeFor(n, i, x, y, need = 1) {
+  let r = null, best = 1e9; for (const c of n.chests) { if (c.type !== 'storage' || (c.flt && c.flt !== i) || room(c, i) < need) continue; const d = storeRank(c, i) * 1e5 + Math.hypot(c.x - x, c.y - y); if (d < best) { best = d; r = c; } }
+  return r;
+}
+// Больше этого роботы уносят. Норма не бывает ниже того, что они же приносят
+const topOf = i => Math.max(S.tops[i], S.wants[i] || 0);
 
 // ---------- роботы ----------
 const loaded = b => { for (const i in b.hold) return true; return false; };
@@ -120,7 +137,7 @@ function arrive(b) {                 // долетел до последней �
   else if (j && j.t === 'me') { for (const i in b.hold) { const n = Math.min(b.hold[i], bagRoom(i)); if (n > 0) { give(i, n); if (!(b.hold[i] -= n)) delete b.hold[i]; } } }
   else if (j) { const c = j.to; if (!c.dead) for (const i in b.hold) { const n = Math.min(b.hold[i], room(c, i)); if (n > 0) { c.inv[i] = (c.inv[i] || 0) + n; if (!(b.hold[i] -= n)) delete b.hold[i]; } } }
   if (loaded(b) && !b.own) {                   // лишнее отнести в хранилище, а если его нет, отдать игроку
-    const n = homeOf(b)?.bn, i = Object.keys(b.hold)[0], c = !b.gave && n && n.chests.filter(q => q.type === 'storage' && room(q, i) > 0).sort((p, q) => Math.hypot(p.x - b.x, p.y - b.y) - Math.hypot(q.x - b.x, q.y - b.y))[0];
+    const n = homeOf(b)?.bn, i = Object.keys(b.hold)[0], c = !b.gave && n && storeFor(n, i, b.x, b.y);
     if (c) { b.gave = Object.keys(b.hold).length > 1 ? 0 : 1; b.job = {t: 'store', to: c}; b.way = [[c.x + .5, c.y + .5]]; return; }
     for (const q in b.hold) give(q, b.hold[q]); b.hold = {};
   }
@@ -128,7 +145,7 @@ function arrive(b) {                 // долетел до последней �
 }
 function tickBot(b) {
   if (!b.way.length) return arrive(b); if (b.back) homeward(b);
-  if (b.job && b.job.t === 'me' && b.way.length === 1) b.way[0] = [S.me.x, S.me.y];
+  if (b.job && b.job.t === 'me' && b.way.length === 1 || b.job && b.job.t === 'toss' && b.way.length === 2) b.way[0] = [S.me.x, S.me.y];
   const [x, y] = b.way[0], dx = x - b.x, dy = y - b.y, d = Math.hypot(dx, dy), st = botSpeed(b) * (b.own ? 2.5 : 1) * DT; b.far += Math.min(d, st); b.a = Math.atan2(dy, dx);
   if (d > st) { b.x += dx / d * st; b.y += dy / d * st; return; }
   if (b.back) { landBot(b); return; } b.x = x; b.y = y; b.way.shift(); if (b.way.length) return;
@@ -146,5 +163,5 @@ function tickBots() {
 const botsAt = (x, y) => { if (selfCovers(x, y)) return true; const n = covered(x, y); return !!n && (n.ports.some(p => p.bag.build_bot) || S.bots.some(b => b.k === 'build_bot')); };
 function markFar(e) { if (!botsAt(...midE(e))) return false; e.mark = !e.mark; if (!e.mark) delete e.mark; return true; }
 const botCount = (n, k) => n.ports.reduce((a, p) => a + (p.bag[k] || 0), 0);
-const robotSave = () => ({base: S.base || undefined, prints: S.prints, razers: S.razers, fell: [...S.fell.values()].map(f => f.g ? [f.x, f.y, 1] : [f.x, f.y]), wants: S.wants, ghosts: [...S.ghosts.values()].map(({bot, free, ...g}) => g), bots: S.bots.map(b => ({k: b.k, x: +b.x.toFixed(2), y: +b.y.toFixed(2), hold: b.hold, px: b.px, py: b.py, own: b.own}))});
-function robotInit(o) { S.prints = o.prints || []; S.razers = o.razers || []; S.fell = new Map((o.fell || []).map(([x, y, g]) => [K(x, y), {x, y, ...(g ? {g: 1} : {})}])); S.wants = o.wants || {}; S.base = o.base || null; S.ghosts = new Map((o.ghosts || []).filter(g => BUILD[g.type]).map(g => [ghostKey(g), g])); S.bots = (o.bots || []).map(b => ({...b, job: null, way: [], far: 0})); ports = []; botNets = []; }
+const robotSave = () => ({base: S.base || undefined, prints: S.prints, razers: S.razers, fell: [...S.fell.values()].map(f => f.g ? [f.x, f.y, 1] : [f.x, f.y]), wants: S.wants, tops: S.tops, ghosts: [...S.ghosts.values()].map(({bot, free, ...g}) => g), bots: S.bots.map(b => ({k: b.k, x: +b.x.toFixed(2), y: +b.y.toFixed(2), hold: b.hold, px: b.px, py: b.py, own: b.own}))});
+function robotInit(o) { S.prints = o.prints || []; S.razers = o.razers || []; S.fell = new Map((o.fell || []).map(([x, y, g]) => [K(x, y), {x, y, ...(g ? {g: 1} : {})}])); S.wants = o.wants || {}; S.tops = o.tops || {}; S.base = o.base || null; S.ghosts = new Map((o.ghosts || []).filter(g => BUILD[g.type]).map(g => [ghostKey(g), g])); S.bots = (o.bots || []).map(b => ({...b, job: null, way: [], far: 0})); ports = []; botNets = []; }

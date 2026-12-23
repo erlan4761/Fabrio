@@ -654,18 +654,25 @@ function drawWorld(g, W, H, dpr, now, ui) {
   const ox = Math.round(-x0 * k), oy = Math.round(-y0 * k);
   for (let j = Math.floor(y0 / CH); j <= Math.floor(y1 / CH); j++) for (let i = Math.floor(x0 / CH); i <= Math.floor(x1 / CH); i++) {
     const c = chunkAt(i, j), px = ox + Math.round(i * CH * k), py = oy + Math.round(j * CH * k), pw = ox + Math.round((i + 1) * CH * k) - px, ph = oy + Math.round((j + 1) * CH * k) - py;
+    if (!c.painted) c.over = null;
     if (!c.painted && budget > 0) { budget--; paintChunk(c); }
     if (c.cv) { g.drawImage(c.cv, px, py, pw, ph); c.seen = now; if (!used.includes(c)) used.push(c); } else { g.fillStyle = '#a58c58'; g.fillRect(px, py, pw, ph); }
   }
-  if (used.length > 32) { used.sort((a, b) => b.seen - a.seen); for (const c of used.splice(28)) { c.cv.width = 0; c.cv = null; c.painted = false; } }
+  if (used.length > 32) { used.sort((a, b) => b.seen - a.seen); for (const c of used.splice(28)) { c.cv.width = 0; c.cv = null; c.painted = false; dropOver(c); } }
   g.setTransform(k, 0, 0, k, ox, oy);
+  // Покрытие лежит прямо на земле, под рельсами и постройками, а руда и скважины видны поверх него
+  if (S.floor.size) for (let y = Math.floor(y0); y <= y1; y++) for (let x = Math.floor(x0); x <= x1; x++) { const t = floorAt(x, y); if (t) g.drawImage(floorSprite(t, mod(x, 4), mod(y, 4)), 32, 32, 64, 64, x, y, 1.02, 1.02); }
+  if (S.floor.size) {
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    for (let j = Math.floor(y0 / CH); j <= Math.floor(y1 / CH); j++) for (let i = Math.floor(x0 / CH); i <= Math.floor(x1 / CH); i++) { const l = oreOver(chunkAt(i, j)), px = ox + Math.round(i * CH * k), py = oy + Math.round(j * CH * k); if (l) g.drawImage(l, px, py, ox + Math.round((i + 1) * CH * k) - px, oy + Math.round((j + 1) * CH * k) - py); }
+    g.setTransform(k, 0, 0, k, ox, oy);
+  }
   const vis = S.ents.filter(e => e.x + e.w > x0 - 1 && e.x < x1 + 1 && e.y + e.h > y0 - 1 && e.y < y1 + 1);
   for (let j = Math.floor(y0 / CH); j <= Math.floor(y1 / CH); j++) for (let i = Math.floor(x0 / CH); i <= Math.floor(x1 / CH); i++) for (const w of chunkAt(i, j).wells) g.drawImage(wellSprite(), w.x - .5, w.y - .5, 2, 2);
   drawFish(g, x0, y0, x1, y1, now); drawWaves(g, x0, y0, x1, y1, z, now);
   const stops = S.ents.filter(e => e.type === 'station' && e.rail && e.x > x0 - 6 && e.x < x1 + 4 && e.y > y0 - 6 && e.y < y1 + 5), atStop = f => { for (const e of stops) { g.save(); g.translate(e.x, e.y); f(e); g.restore(); } };
   atStop(e => LOOK.stop.pad(g, e.d));
   for (const e of vis) if (e.type === 'rail') g.drawImage(entSprite('rail', 0, e.lk ?? links(e)), e.x - .5, e.y - .5, 3, 3);
-  if (S.floor.size) for (let y = Math.floor(y0); y <= y1; y++) for (let x = Math.floor(x0); x <= x1; x++) { const t = floorAt(x, y); if (t) g.drawImage(floorSprite(t, mod(x, 4), mod(y, 4)), 32, 32, 64, 64, x, y, 1.02, 1.02); }
   if (S.ground.size) for (const [k, i] of S.ground) { const [x, y] = unK(k); if (x > x0 - 1 && x < x1 && y > y0 - 1 && y < y1) g.drawImage(itemIcon(i), x + .2, y + .2, .6, .6); }
   const belts = vis.filter(isLane), rest = vis.filter(e => !isLane(e) && e.type !== 'rail').sort((a, b) => a.y + a.h - b.y - b.h), phase = v => Math.floor(S.t * DT * v * 16) % 8;
   const tilesOf = e => e.sub ? e.sub.map((s, i) => { const [a, b] = rot(e.type, i, 0, e.d); return [s, e.x + a, e.y + b]; }) : [[e, e.x, e.y]];

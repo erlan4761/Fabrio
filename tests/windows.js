@@ -15,7 +15,7 @@ const {chromium} = require('playwright');
       const e = newEnt(t, O, 0, 0); attach(e); S.ents.push(e);
       for (const rec of [null, ...(isAsm(t) ? Object.keys(RECIPES).filter(r => canMake(t, r)) : [])]) try {
         if (rec) setRecipe(e, rec); for (const st of [null, 'input', 'power', 'full', '']) { tick(); if (st !== null) e.stat = st; openEnt(e); n++; if ($('sheet').hidden || !$('body').textContent.trim() || $('title').textContent !== ITEMS[t].n) out.push(`${name}: ${t} ${rec || ''} ${st}: окно пустое`); }
-        for (const pg of e.type === 'splitter' || /^inf|_inf$/.test(t) ? ['filter'] : /inserter/.test(t) ? ['only'] : []) { ui.page = pg; drawSheet(true); n++; ui.page = ''; }
+        for (const pg of e.type === 'splitter' || /^inf|_inf$/.test(t) ? ['filter'] : t === 'storage' ? ['filter'] : t === 'station' ? ['stname'] : /inserter/.test(t) ? ['only'] : []) { ui.page = pg; drawSheet(true); n++; ui.page = ''; }
       } catch (x) { out.push(`${name}: ${t} ${rec || ''}: ${x.message}`); }
       if (logicOf(e)) try {      // окна логической сети: соединить со столбом и открыть все страницы
         const L = logicOf(e), q = newEnt('pole', O + 7, 3, 0); attach(q); S.ents.push(q); S.wires = []; doLink('r', e, 0, q, 0); if (L.two) doLink('g', e, 1, q, 0); tick();
