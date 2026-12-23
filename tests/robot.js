@@ -27,6 +27,13 @@ S.war=true;hitEnt(E(3,12),9999);ok(S.ghosts.has(K(O+3,12)),'разбитое ж�
 delete q.inv.iron_plate;const t1=all();run(3);removeEnt(p);run(1);ok(!S.bots.length&&all()===t1,'станцию снесли: роботы и груз вернулись игроку')}
 // доставка игроку
 {const {p,c}=base();c.inv.iron_plate=100;S.inv.iron_plate=0;S.wants={iron_plate:20};S.me.x=O+12;S.me.y=6;run(60);ok(S.inv.iron_plate===20&&c.inv.iron_plate===80&&!S.bots.length,'роботы принесли игроку 20: '+S.inv.iron_plate);const o=saveData();loadData(o);ok(S.wants.iron_plate===20,'заказ сохранён')}
+// лишнее из инвентаря и фильтр хранилища
+{const {p,s}=base();const s2=P('storage',9,2);run(.1);s2.flt='iron_plate';S.inv.iron_plate=150;S.inv.wood=60;S.tops={iron_plate:100,wood:50};S.wants={};S.me.x=O+12;S.me.y=6;const t0=all();run(60);
+ok(S.inv.iron_plate===100&&s2.inv.iron_plate===50&&!s.inv.iron_plate,'лишнее железо в хранилище с фильтром: '+JSON.stringify([S.inv.iron_plate,s2.inv]));ok(S.inv.wood===50&&s.inv.wood===10&&!s2.inv.wood,'дерево в обычном');ok(!S.bots.length&&all()===t0,'ничего не потеряно');
+S.wants={wood:80};ok(topOf('wood')===80,'норма не ниже заказа');run(60);ok(S.inv.wood===60&&!s.inv.wood,'принесли и не унесли обратно: '+S.inv.wood);S.wants={};S.inv.iron_plate=300;run(.6);const sv=saveData(),t1=all();ok(S.bots.length>0,'в полёте');loadData(sv);ok(all()===t1&&S.tops.iron_plate===100,'сохранение');run(60);ok(S.inv.iron_plate===100&&all()===t1,'после загрузки унесли');
+S.me.x=O-300;S.inv.iron_plate=200;run(20);ok(S.inv.iron_plate===200,'вне зоны не трогают');
+E(9,1).flt=E(9,2).flt='wood';S.me.x=O+12;S.inv.iron_plate=200;run(20);ok(S.inv.iron_plate===200,'некуда нести: остаётся у игрока')}
+{fresh();S.pins=[];ok(pin('belt')===null&&pin('iron_plate')!==null&&S.pins.join()==='belt','закрепление');loadData(saveData());ok(S.pins.join()==='belt','панель сохраняется');pin('belt');ok(!S.pins.length,'открепление')}
 // сети
 {base();P('roboport',50,0);P('requester',55,3);run(.1);ok(botNets.length===1&&botNets[0].ports.length===2&&botNets[0].chests.length===3,'две станции в одной сети')}
 {fresh();const o=JSON.parse(saveData());for(const k of ['prints','ghosts','bots','trains'])delete o[k];loadData(JSON.stringify(o));run(1);ok(S.ghosts.size===0&&!S.bots.length,'старое сохранение открывается')}

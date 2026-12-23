@@ -28,5 +28,9 @@ function upgrade(list) {
   }
   return r;
 }
-const packSave = () => ({ups: S.ups});
-function packInit(o) { S.ups = o.ups || {}; }
+// ---------- быстрая панель ----------
+// S.pins: закреплённые постройки. Они стоят первыми и не пропадают с панели, даже когда закончились
+const MAXPINS = 12, pinnable = i => !!(BUILD[i] || WIRE[i]);
+function pin(i) { const k = S.pins.indexOf(i); if (k >= 0) { S.pins.splice(k, 1); return null; } if (!pinnable(i)) return 'На панель ставят только постройки'; if (S.pins.length >= MAXPINS) return 'Закрепить можно не больше ' + MAXPINS; S.pins.push(i); return null; }
+const packSave = () => ({ups: S.ups, pins: S.pins});
+function packInit(o) { S.ups = o.ups || {}; S.pins = (o.pins || []).filter(pinnable); }
