@@ -650,7 +650,7 @@ function hud(now) {
   const rc = S.ride ? null : driven() || nearCar(4); $('ride').hidden = !rc || (!S.drive && !!ui.build); if (rc) $('ride').textContent = S.drive ? rc.k === 'car' ? 'Выйти из машины' : 'Выйти из танка' : rc.k === 'car' ? 'Сесть в машину' : 'Сесть в танк';
   const q = S.queue[0];
   $('queue').hidden = !q; if (q) { setHTML($('queue'), `${img(q.item)}<span>${S.queue.length > 1 ? 'ещё ' + (S.queue.length - 1) : ''}</span><i></i>`); $('queue').lastChild.style.width = Math.round((1 - q.left / q.time) * 100) + '%'; }
-  const r = S.rq[0]; $('study').hidden = !r;
+  const r = S.rq[0]; $('study').hidden = !r; $('sci').classList.toggle('hint', !r && has('lab') && ui.sheet !== 'sci');      // лаборатория простаивает: кнопка подсвечена
   if (r) { setHTML($('study'), `${img(techIcon(r))}<span>${TECH[r].n}</span><i></i>`); $('study').lastChild.style.width = studyPct(r) + '%'; }
   const rn = S.ghosts.size ? reachable() : 0; $('raise').hidden = !rn; if (rn) $('raise').textContent = `Построить: ${rn}`;
   for (const [i, g] of gains) if (now - g.t > 1800) gains.delete(i);
