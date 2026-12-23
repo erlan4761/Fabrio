@@ -521,29 +521,6 @@ function drawWreck(g, now) {
   const {x, y, w, h} = WRECK; g.drawImage(wreckSprite(), x - .5, y - .5, w + 1, h + 1);
   for (let k = 0; k < 5; k++) { const q = (now / 3600 + k / 5) % 1; g.globalAlpha = (1 - q) * .4; circ(g, x + 1.75 + q * .9 + Math.sin(k * 2 + q * 4) * .1, y + 1.5 - q * 2.4, .13 + q * .42, '#4a423a'); } g.globalAlpha = 1;
 }
-function drawMe(g, m, now, dig) {
-  const sw = m.go ? Math.sin(m.step) : 0, bob = m.go ? Math.abs(Math.cos(m.step)) * .05 : Math.sin(now / 500) * .012, fx = m.fx, up = m.fy < -.5;
-  g.save(); g.translate(m.x, m.y + .1);
-  g.fillStyle = 'rgba(20,14,8,.35)'; g.beginPath(); g.ellipse(.08, .06, .36, .16, 0, 0, TAU); g.fill();
-  for (const s of [-1, 1]) { const o = sw * s; rr(g, s * .12 - .085 + fx * o * .14, -.3 - Math.max(0, o) * .1, .17, .36, .07, '#8c9a94'); rr(g, s * .12 - .1 + fx * o * .14, -.04 - Math.max(0, o) * .1, .2, .12, .05, '#3a2415'); }
-  g.translate(0, -bob);
-  const pack = () => { rr(g, -.2 - fx * .2, -.74, .4, .42, .1, '#4b5a5c'); rr(g, -.17 - fx * .2, -.72, .34, .3, .08, '#8fa0a0'); };
-  if (!up) pack();
-  rr(g, -.27, -.76, .54, .54, .16, '#6d7f82'); rr(g, -.24, -.75, .48, .47, .14, grad(g, 0, -.75, 0, -.25, '#f4f1e6', '#b9c2b4')); rr(g, -.24, -.42, .48, .09, .02, '#f0562e');
-  if (up) pack();
-  const hand = (s, a) => { g.strokeStyle = '#a3aea6'; g.lineWidth = .16; g.lineCap = 'round'; g.beginPath(); g.moveTo(s * .25, -.62); g.lineTo(s * .3 + Math.cos(a) * .1, -.4 + Math.sin(a) * .1); g.stroke(); circ(g, s * .3 + Math.cos(a) * .1, -.38 + Math.sin(a) * .1, .075, '#f0562e'); g.lineCap = 'butt'; };
-  hand(-1, 1.5 + sw * .8);
-  if (dig) {
-    const s = dig.x + .5 >= m.x ? 1 : -1, a = -.9 + Math.abs(Math.sin(now / 130)) * 1.7;
-    g.save(); g.translate(s * .28, -.45); g.scale(s, 1); g.rotate(a); rr(g, 0, -.04, .62, .08, .03, '#8d5a2a'); g.strokeStyle = '#4e5d64'; g.lineWidth = .11; g.beginPath(); g.arc(.32, 0, .3, -.85, .85); g.stroke(); g.strokeStyle = '#dfe8eb'; g.lineWidth = .05; g.stroke(); g.restore(); circ(g, s * .3, -.44, .08, '#f0562e');
-  } else hand(1, 1.5 - sw * .8);
-  // круглый шлем скафандра
-  circ(g, 0, -.97, .3, '#6d7f82'); circ(g, 0, -.98, .275, '#f4f1e6');
-  if (!up) { const ex = fx * .07; rr(g, -.2 + ex, -1.1, .4, .27, .12, '#1b3c46'); rr(g, -.18 + ex, -1.09, .36, .22, .1, grad(g, 0, -1.1, 0, -.85, '#8fe0e6', '#2f8c9c')); rr(g, -.13 + ex, -1.06, .12, .06, .03, '#ffffffcc'); }
-  else rr(g, -.12, -1.06, .24, .12, .05, '#c9cfc6');
-  rr(g, .2, -1.32, .035, .2, .01, '#6d7f82'); circ(g, .217, -1.33, .045, '#f0562e');
-  g.restore();
-}
 
 // ---------- земля ----------
 const lerp = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
@@ -585,38 +562,18 @@ const treeSprite = k => sprite('t' + k, 2, 2, g => {
 
 // ---------- жуки, гнёзда, выстрелы ----------
 const wallMask = e => { let m = 0; for (let q = 0; q < 4; q++) { const o = entAt(e.x + DX[q], e.y + DY[q]); if (o && (o.type === 'wall' || o.type === 'gate')) m |= 1 << q; } return m; };
-const SHELL = [['#c98a4a', '#7d4a1e', '#3c200a'], ['#c0503a', '#742313', '#330c05'], ['#4f7fb5', '#274a75', '#0d1f36'], ['#5da35a', '#2c5f2c', '#0f2a10']];
-function foeSprite(k, f) {          // смотрит вправо, две позы ног
-  const spit = k > 3, c = spit ? [['#b7c95a', '#67762a', '#2c3410'], ['#d9a05a', '#8f5a22', '#3a220a'], ['#6f9fd8', '#33598c', '#0f2038'], ['#7fc46a', '#33702a', '#0f2a0c']][k - 4] : SHELL[k];
-  return sprite(`f${k}${f}`, 1, 1, g => {
-    g.translate(.5, .5); g.scale(.62, .62); g.lineCap = 'round';
-    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const x = .3 - i * .34, o = ((i + f + (s > 0 ? 1 : 0)) % 2 ? .13 : -.13); g.strokeStyle = c[2]; g.lineWidth = .11; g.beginPath(); g.moveTo(x, s * .28); g.lineTo(x + o, s * .62); g.lineTo(x + o * 2 + .08, s * .86); g.stroke(); }
-    g.fillStyle = 'rgba(20,14,8,.3)'; g.beginPath(); g.ellipse(-.05, .1, .75, .5, 0, 0, TAU); g.fill();
-    if (spit) { circ(g, -.36, 0, .47, c[2]); circ(g, -.36, 0, .4, '#d8f06a'); circ(g, -.46, -.14, .12, '#f6ffc0'); } else { g.fillStyle = c[2]; g.beginPath(); g.ellipse(-.2, 0, .66, .5, 0, 0, TAU); g.fill(); g.fillStyle = grad(g, 0, -.5, 0, .5, c[0], c[1]); g.beginPath(); g.ellipse(-.2, -.03, .58, .42, 0, 0, TAU); g.fill(); g.strokeStyle = c[2]; g.lineWidth = .05; for (const x of [-.45, -.15, .12]) { g.beginPath(); g.moveTo(x, -.36); g.quadraticCurveTo(x + .1, 0, x, .34); g.stroke(); } }
-    circ(g, .47, 0, .31, c[2]); circ(g, .46, -.02, .25, c[0]); for (const s of [-1, 1]) { g.strokeStyle = '#f3e7cc'; g.lineWidth = .09; g.beginPath(); g.moveTo(.66, s * .16); g.quadraticCurveTo(.98, s * (.3 - f * .1), .96, s * (.05 + f * .03)); g.stroke(); circ(g, .54, s * .13, .055, '#ffe04a'); }
-  });
-}
-const nestSprite = () => sprite('nest', 3, 3, g => {
-  g.fillStyle = 'rgba(30,14,10,.35)'; g.beginPath(); g.ellipse(1.6, 1.8, 1.75, 1.35, 0, 0, TAU); g.fill();
-  for (const [x, y, r] of [[.65, 1.9, .62], [2.4, 1.85, .66], [1.5, 2.25, .75], [.8, 1, .6], [2.25, .95, .58], [1.5, 1.4, 1.15]]) { circ(g, x, y, r + .07, '#3a1520'); g.fillStyle = grad(g, x, y - r, x, y + r, '#b5607a', '#6d2a42'); circ(g, x, y, r); g.fill(); circ(g, x - r * .3, y - r * .4, r * .22, '#e39ab0aa'); }
-  circ(g, 1.5, 1.35, .62, '#3a1520'); circ(g, 1.5, 1.38, .5, '#14060a'); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; g.fillStyle = '#f3e7cc'; g.beginPath(); g.moveTo(1.5 + Math.cos(a - .16) * .6, 1.35 + Math.sin(a - .16) * .6); g.lineTo(1.5 + Math.cos(a) * .34, 1.38 + Math.sin(a) * .34); g.lineTo(1.5 + Math.cos(a + .16) * .6, 1.35 + Math.sin(a + .16) * .6); g.fill(); }
-});
 const bar2 = (g, x, y, w, q) => { rr(g, x - .04, y - .04, w + .08, .2, .05, '#1c1410'); rr(g, x, y, Math.max(.02, w * q), .12, .03, q > .5 ? '#8fd66a' : q > .25 ? '#ffd34d' : '#f0562e'); };
 function drawFoes(g, x0, y0, x1, y1, now) {
-  for (const c of S.corpses) { circ(g, c.x, c.y, .5, 'rgba(20,14,8,.3)'); rr(g, c.x - .4, c.y - .3, .8, .6, .1, '#4b5a5c'); rr(g, c.x - .36, c.y - .28, .72, .46, .08, '#f4f1e6'); rr(g, c.x - .08, c.y - .28, .16, .46, .02, '#f0562e'); }
+  for (const c of S.corpses) drawFallen(g, c);
   for (const n of S.nests) {
     const z = NEST[n.k].size; if (n.x + z < x0 - 1 || n.x > x1 + 1 || n.y + z < y0 - 1 || n.y > y1 + 1) continue;
     if (n.k === 'hive') { const p = 1 + .02 * Math.sin(now / 400 + n.x); g.drawImage(nestSprite(), n.x + 1.5 - 2 * p, n.y + 1.5 - 2 * p, 4 * p, 4 * p); }
-    else {
-      const lv = +n.k.slice(4) || 1, m = [1, 1.15, 1.35, 1.6][lv - 1], [c1, c2] = [['#c9718a', '#a14c66'], ['#d8925a', '#a85f2c'], ['#6f9fd8', '#3f659b'], ['#7fc46a', '#3f7f35']][lv - 1]; g.save(); g.translate(n.x + 1, n.y + 1.2); g.scale(m, m);
-      const x = 0, y = 0, a = n.a ?? 1, sw = Math.sin(now / 500 + n.x) * .12; circ(g, x, y, .85, '#5a3a22'); circ(g, x, y, .6, '#24130a');
-      for (let i = 0; i < 6; i++) { const q = i / 5, px = x + (Math.cos(a) * .55 + sw) * q * q, py = y - q * 1.3 + Math.sin(a) * .3 * q; circ(g, px, py, .48 - q * .1, '#3a1520'); circ(g, px, py - .03, .41 - q * .1, i % 2 ? c1 : c2); if (i === 5) circ(g, px + Math.cos(a) * .14, py + Math.sin(a) * .14, .17, '#d8f06a'); } g.restore();
-    }
+    else drawWorm(g, n, now);
     if (n.hp < NEST[n.k].hp - 1) bar2(g, n.x + .2, n.y - .5, z - .4, n.hp / NEST[n.k].hp);
   }
   for (const f of S.foes) {
     if (f.x < x0 - 2 || f.x > x1 + 2 || f.y < y0 - 2 || f.y > y1 + 2) continue;
-    const s = FOES[f.k].r * 2.9, l = f.bite > 0 ? (f.bite--, .18) : 0; g.save(); g.translate(f.x + Math.cos(f.a) * l, f.y + Math.sin(f.a) * l); g.rotate(f.a || 0); g.drawImage(foeSprite(f.k, f.go ? Math.floor(now / 90 + f.hx) % 2 : 0), -s, -s, s * 2, s * 2); g.restore();
+    const s = FOES[f.k].r * 2.9, l = f.bite > 0 ? (f.bite--, .18) : 0; g.save(); g.translate(f.x + Math.cos(f.a) * l, f.y + Math.sin(f.a) * l); g.rotate(f.a || 0); g.drawImage(foeSprite(f.k, f.go ? Math.floor(now / 55 + f.hx * 3) % GAIT : 0), -s, -s, s * 2, s * 2); g.restore();
     if (f.fire > 0 || f.slow > 0) drawPlight(g, f, now);
     if (f.hp < FOES[f.k].hp) bar2(g, f.x - .4, f.y - s * .6, .8, f.hp / FOES[f.k].hp);
   }
