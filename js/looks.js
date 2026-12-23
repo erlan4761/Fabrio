@@ -85,21 +85,36 @@ const LOOK = (() => {
   // Стрелка выдачи на лотке
   function chute(g, m, x, y, c) { const [a, b] = m.P(x + .5, y), d = m.d, h = d & 1; g.save(); g.translate(a, b); rr(g, h ? -.3 : -.36, h ? -.36 : -.3, h ? .6 : .72, h ? .72 : .6, .08, K); rr(g, h ? -.25 : -.31, h ? -.31 : -.25, h ? .5 : .62, h ? .62 : .5, .05, c[1]); g.rotate(d * Math.PI / 2); rr(g, -.22, -.26, .44, .5, .03, '#2a2e2c'); arrow(g, 0, .02, .14, '#ffd34d'); g.restore(); }
   const item = (g, i, x, y, s) => { circ(g, x, y, s * .56, K); circ(g, x, y, s * .56 - .05, '#39423f'); g.drawImage(itemIcon(i), x - s / 2, y - s / 2, s, s); };
+  // Плита любой формы: pts — нижний контур, z — высота, r — скругление углов
+  const ngon = (x, y, r, n, a = 0, k = 1) => Array.from({length: n}, (_, i) => [x + Math.cos(a + i / n * TAU) * r, y + Math.sin(a + i / n * TAU) * r * k]);
+  function slab(g, pts, z, c, r = .14, shade = true) {
+    const n = pts.length, path = (dx, dy) => { const m = i => [(pts[i % n][0] + pts[(i + 1) % n][0]) / 2 + dx, (pts[i % n][1] + pts[(i + 1) % n][1]) / 2 + dy]; g.beginPath(); g.moveTo(...m(n - 1)); for (let i = 0; i < n; i++) g.arcTo(pts[i][0] + dx, pts[i][1] + dy, ...m(i), r); g.closePath(); };
+    const ys = pts.map(q => q[1]), top = Math.min(...ys), low = Math.max(...ys); if (shade) { path(.11, .15); g.fillStyle = SH; g.fill(); }
+    for (let q = 0; q <= z; q += .03) { path(0, -q); out(g, .11); } g.fillStyle = grad(g, 0, low - z - .1, 0, low, c[1], c[2]); for (let q = 0; q <= z; q += .03) { path(0, -q); g.fill(); }
+    path(0, -z + .035); g.fillStyle = K; g.fill(); path(0, -z); g.fillStyle = grad(g, 0, top - z, 0, low - z, c[0], c[1]); g.fill(); g.save(); g.clip(); path(.02, .03 - z); g.strokeStyle = c[3]; g.lineWidth = .05; g.globalAlpha = .75; g.stroke(); g.restore();
+  }
+  // Опора станка: лапа от корпуса и круглая пятка на земле
+  function foot(g, x, y, p, q, c) { circ(g, p + .09, q + .12, .25, SH); circ(g, p, q + .05, .25, K); circ(g, p, q + .03, .2, C.dark[2]); circ(g, p, q - .02, .2, C.dark[0]); limb(g, x, y, p, q - .04, .24, .14, K); limb(g, x, y, p, q - .04, .185, .09, c[1]); limb(g, x - .02, y - .05, p - .02, q - .08, .08, .04, c[0]); bolt(g, p, q - .04, .05); }
+  // Стеклянная колба с крышкой
+  function flask(g, x, y, r, z, col) { cyl(g, x, y, r, z, [col, col, K, '#ffffffc0']); rr(g, x - r * .6, y - z, r * .3, z, r * .14, 'rgba(255,255,255,.55)'); circ(g, x, y - z, r + .03, K); disc(g, x, y - z, r - .02, C.steel); }
   const L = {};
 
   // ---------- производство ----------
+  // Круглый барабан на лапах: сбоку баки и мотор, спереди пульт. Чем выше уровень, тем больше навешано.
   const asm = (type, c, n) => L[type] = {
     still(g, m) {
-      box(g, .1, .12, 2.8, 2.78, .3, .28, C.dark); for (const [x, y] of [[.14, .16], [2.46, .16], [.14, 2.2], [2.46, 2.2]]) { rr(g, x, y, .4, .4, .12, K); rr(g, x + .04, y + .04, .32, .32, .09, c[1]); rr(g, x + .06, y + .05, .24, .2, .07, c[0]); bolt(g, x + .2, y + .19, .06); }
-      box(g, .36, .3, 2.28, 2.24, .2, .5, c, false); hole(g, 1.5, 1.34, .97, '#2b3432'); circ(g, 1.5, 1.38, .8, '#39443f');
-      vent(g, .72, 2.65, .5, .17, 2); led(g, 1.98, 2.74, '#6fe07a'); led(g, 2.2, 2.74, '#ffd34d'); 
-      if (n > 1) for (const s of [0, 1]) { const x = s ? 2.62 : .1; barrel(g, x, .9, .28, .95, true, C.steel, .12); hoop(g, x, 1.28, .28, .14, true, c); }
-      if (n > 2) { hazard(g, .95, .12, 1.1, .15); g.strokeStyle = '#ffe48a'; g.lineWidth = .04; circ(g, 1.5, 1.34, .9); g.stroke(); }
+      for (const [x, y, p, q] of [[.8, .8, .3, .38], [2.2, .8, 2.7, .38], [.75, 2.1, .3, 2.6], [2.25, 2.1, 2.7, 2.6]]) foot(g, x, y, p, q, c);
+      slab(g, ngon(1.5, 1.62, 1.27, 10, .1), .16, C.dark, .1); barrel(g, .06, .98, .42, 1, true, C.steel, .2); for (const y of [1.16, 1.68]) hoop(g, .06, y, .42, .12, true, c); tube(g, [[.27, 1.02], [.27, .74], [.72, .6]], .15, C.copper);
+      if (n > 1) { cyl(g, 2.7, 1.42, .23, .4, C.steel); cyl(g, 2.66, 1.95, .27, .46, c); tube(g, [[2.7, .98], [2.5, .7], [2.2, .55]], .13, C.copper); } else { box(g, 2.46, 1.1, .46, .78, .1, .16, c); vent(g, 2.55, 1.2, .28, .4, 4); }
+      if (n > 2) { cyl(g, 1.05, .42, .2, .42, C.dark); cyl(g, 1.95, .42, .2, .42, C.dark); for (const x of [1.05, 1.95]) circ(g, x, 0, .11, '#0d0a08'); }
+      cyl(g, 1.5, 1.72, 1.06, .38, c, false); for (let k = 0; k < 14; k++) { const a = k / 14 * TAU + .1; bolt(g, 1.5 + Math.cos(a) * .97, 1.34 + Math.sin(a) * .97, .035); } hole(g, 1.5, 1.34, .87, '#2b3432'); circ(g, 1.5, 1.38, .78, '#39443f');
+      slab(g, [[.86, 2.92], [1.04, 2.4], [1.96, 2.4], [2.14, 2.92]], .12, C.dark, .08); rr(g, 1.13, 2.4, .36, .22, .04, K); rr(g, 1.16, 2.43, .3, .16, .03, '#7fe0c8'); led(g, 1.66, 2.52, '#6fe07a', .05); led(g, 1.84, 2.52, '#ffd34d', .05); if (n > 2) hazard(g, 1.08, 2.67, .84, .11);
     },
     live(g, e, now, m, s) {
       const on = e.on; if (e.rec && BUILD[type].ports && !e.flat) { if (RECIPES[e.rec].fin) stub(g, m, 1, 0, 0, C.pipe, .1); if (RECIPES[e.rec].fout) stub(g, m, 1, 2, 2, C.pipe, .1); }
-      gear(g, 1.5, 1.34, .76, 12, s * .5, C.steel); circ(g, 1.5, 1.34, .47, K); circ(g, 1.5, 1.36, .42, '#2b3432'); if (e.rec) g.drawImage(itemIcon(e.rec), 1.06, .88, .88, .88);
-      const A = [[.62, .56, 1], [2.38, 2.02, 1], [2.38, .56, -1], [.62, 2.02, -1]].slice(0, n + 1); A.forEach(([x, y, b], k) => { const t = s + k * 2, tx = 1.5 + (x < 1.5 ? -1 : 1) * (.42 + .1 * Math.sin(t)), ty = 1.34 + (y < 1.5 ? -1 : 1) * (.32 + .1 * Math.cos(t * 2)); arm(g, x, y, tx, ty, .78, c, b * .8); if (on && Math.sin(t * 2) > .1) { shine(g, tx, ty, .24, '#fff3b0'); circ(g, tx, ty, .055, '#fff'); } });
+      gear(g, 1.5, 1.34, .7, 12, s * .5, C.steel); circ(g, 1.5, 1.34, .47, K); circ(g, 1.5, 1.36, .42, '#2b3432'); if (e.rec) g.drawImage(itemIcon(e.rec), 1.06, .88, .88, .88);
+      const A = [[.76, .62, 1], [2.24, 2.04, 1], [2.24, .62, -1], [.76, 2.04, -1]].slice(0, n + 1); A.forEach(([x, y, b], k) => { const t = s + k * 2, tx = 1.5 + (x < 1.5 ? -1 : 1) * (.4 + .1 * Math.sin(t)), ty = 1.34 + (y < 1.5 ? -1 : 1) * (.3 + .1 * Math.cos(t * 2)); arm(g, x, y, tx, ty, .78, n > 2 ? C.orange : n > 1 ? C.steel : C.yellow, b * .8); if (on && Math.sin(t * 2) > .1) { shine(g, tx, ty, .24, '#fff3b0'); circ(g, tx, ty, .055, '#fff'); } });
+      if (n > 2 && on) for (const x of [1.05, 1.95]) smoke(g, x, -.05, now + x * 700, 2, '#d8d0c4', .7);
     }
   };
   asm('assembler', C.sage, 1); asm('assembler2', C.blue, 2); asm('assembler3', C.yellow, 3);
@@ -111,13 +126,14 @@ const LOOK = (() => {
   }
   L.drill = {
     still(g, m, x) {
-      if (x) ports(g, m, 'drill', C.green); for (const [a, b] of [[.08, .1], [2.32, .1], [.08, 2.28], [2.32, 2.28]]) box(g, a, b, .6, .62, .16, .14, C.dark);
-      box(g, .22, .2, 2.56, 2.5, .28, .42, C.teal); bolts4(g, .3 + .1, .4, 2.2, 1.9, .06); hazard(g, .8, 2.5, 1.4, .15); chute(g, m, 1, .06, C.steel);
-      hole(g, 1.5, 1.38, 1.02, '#17120d');
+      if (x) ports(g, m, 'drill', C.green); for (const [a, b, p, q] of [[.8, .75, .3, .3], [2.2, .75, 2.7, .3], [.75, 2, .3, 2.62], [2.25, 2, 2.7, 2.62]]) foot(g, a, b, p, q, C.yellow);
+      chute(g, m, 1, .06, C.steel); barrel(g, .08, 1.02, .5, .86, true, C.teal, .2); hoop(g, .08, 1.36, .5, .14, true, C.yellow); tube(g, [[.32, 1.06], [.36, .72], [.8, .5]], .13, C.black); cyl(g, 2.66, 1.72, .22, .42, C.steel);
+      cyl(g, 1.5, 1.72, 1.1, .34, C.teal, false); hazard(g, 1.05, 2.56, .9, .13); for (let k = 0; k < 12; k++) { const a = k / 12 * TAU + .13; bolt(g, 1.5 + Math.cos(a) * 1.03, 1.38 + Math.sin(a) * 1.03, .035); }
+      hole(g, 1.5, 1.38, .96, '#17120d');
     },
     live(g, e, now, m, s) {
-      bit(g, 1.5, 1.38, .8, s, C.yellow); const t = .06 * Math.sin(s * 3);
-      for (const q of [-1, 1]) { const x = 1.5 + q * 1.06; limb(g, x, 2.02, x - q * (.42 + t), 1.5, .13, .1, K); limb(g, x, 2.02, x - q * (.42 + t), 1.5, .08, .055, C.steel[0]); limb(g, x, 2.02, x - q * .16, 1.82, .15, .15, K); limb(g, x, 2.02, x - q * .16, 1.82, .1, .1, C.yellow[0]); joint(g, x, 2.02, .11, C.yellow); }
+      bit(g, 1.5, 1.38, .76, s, C.yellow); const t = .06 * Math.sin(s * 3);
+      for (const q of [-1, 1]) { const x = 1.5 + q * .98; limb(g, x, 2.02, x - q * (.42 + t), 1.5, .13, .1, K); limb(g, x, 2.02, x - q * (.42 + t), 1.5, .08, .055, C.steel[0]); limb(g, x, 2.02, x - q * .16, 1.82, .15, .15, K); limb(g, x, 2.02, x - q * .16, 1.82, .1, .1, C.yellow[0]); joint(g, x, 2.02, .11, C.yellow); }
       led(g, 2.42, .78, e.on ? '#6fe07a' : '#f0562e'); if (e.on) smoke(g, 2.3, .7, now, 3, '#d8c8ac', .8);
     }
   };
@@ -144,17 +160,27 @@ const LOOK = (() => {
     },
     live(g, e, now) { if (!e.on) return; shine(g, 1, .6, .26, '#ff8a2b', .85 + .15 * Math.sin(now / 90)); fire(g, 1, 1.76, .35, .48, now); smoke(g, 1, .5, now, 4); }
   };
+  // Круглая печь: медные катушки по кругу, три электрода и трансформатор
   L.electric_furnace = {
     still(g) {
-      box(g, .1, .12, 2.8, 2.78, .34, .3, C.white); for (const x of [.16, 2.5]) { rr(g, x, .5, .34, 1.7, .1, K); for (let k = 0; k < 6; k++) rr(g, x + .045, .55 + k * .27, .25, .19, .05, k & 1 ? C.copper[1] : C.copper[0]); }
-      box(g, .68, .38, 1.64, 1.86, .1, .35, C.dark, false); pit(g, .82, .5, 1.36, 1.5, .25, '#1d1512'); vent(g, .5, 2.64, .6, .18, 2); led(g, 2.1, 2.73, '#58b8ff'); led(g, 2.34, 2.73, '#f0562e'); bolts4(g, .33, .33, 2.34, 2.02, .05);
+      slab(g, ngon(1.5, 1.68, 1.36, 8, TAU / 16), .12, C.dark, .16); for (const [x, y, c] of [[.3, 2.5, C.copper], [2.7, 2.5, C.copper]]) { cyl(g, x, y, .24, .42, C.white); circ(g, x, y - .42, .12, K); circ(g, x, y - .44, .08, c[0]); }
+      tube(g, [[.3, 2.1], [.5, 2.62], [1.1, 2.72]], .11, C.black); tube(g, [[2.7, 2.1], [2.5, 2.62], [1.9, 2.72]], .11, C.black);
+      cyl(g, 1.5, 1.74, 1.18, .46, C.white, false); for (let k = 0; k < 18; k++) { const a = k / 18 * TAU + .17; g.save(); g.translate(1.5 + Math.cos(a) * .98, 1.28 + Math.sin(a) * .98); g.rotate(a); rr(g, -.15, -.1, .3, .2, .06, K); rr(g, -.11, -.065, .22, .13, .04, k & 1 ? C.copper[1] : C.copper[0]); g.restore(); }
+      hole(g, 1.5, 1.28, .8, '#1d1512'); slab(g, [[1, 2.94], [1.12, 2.5], [1.88, 2.5], [2, 2.94]], .12, C.dark, .08); led(g, 1.3, 2.6, '#58b8ff'); led(g, 1.7, 2.6, '#f0562e'); vent(g, 1.42, 2.55, .16, .12, 2);
     },
-    live(g, e, now) { const f = e.on ? .75 + .25 * Math.sin(now / 160) : 0; if (e.on) shine(g, 1.5, 1.25, 1.1, 'rgba(255,130,40,.75)', f); for (let k = 0; k < 4; k++) { const y = .72 + k * .34; g.beginPath(); for (let i = 0; i <= 12; i++) g.lineTo(.98 + i * 1.04 / 12, y + (i & 1 ? .07 : -.07)); g.lineJoin = 'round'; g.strokeStyle = K; g.lineWidth = .15; g.stroke(); g.strokeStyle = e.on ? '#ff7a2b' : '#7a5a4a'; g.lineWidth = .08; g.stroke(); if (e.on) { g.strokeStyle = '#ffe9a8'; g.lineWidth = .03; g.stroke(); } } }
+    live(g, e, now) {
+      const x = 1.5, y = 1.28, f = e.on ? .75 + .25 * Math.sin(now / 160) : 0; if (e.on) shine(g, x, y, .95, 'rgba(255,130,40,.85)', f);
+      for (const r of [.62, .4, .18]) { circ(g, x, y, r); g.strokeStyle = K; g.lineWidth = .14; g.stroke(); g.strokeStyle = e.on ? '#ff7a2b' : '#7a5a4a'; g.lineWidth = .08; g.stroke(); if (e.on) { g.strokeStyle = '#ffe9a8'; g.lineWidth = .03; g.stroke(); } }
+      for (let k = 0; k < 3; k++) { const a = -Math.PI / 2 + k * TAU / 3, c = Math.cos(a), d = Math.sin(a); limb(g, x + c * 1.02, y + d * 1.02, x + c * .5, y + d * .5, .13, .08, K); limb(g, x + c * 1.02, y + d * 1.02, x + c * .5, y + d * .5, .08, .035, C.steel[0]); joint(g, x + c * 1.02, y + d * 1.02, .13, C.blue); }
+    }
   };
+  // Обсерватория: стеклянный купол, колбы сбоку и антенна
   L.lab = {
     still(g) {
-      box(g, .1, .14, 2.8, 2.76, .34, .5, C.white); bolts4(g, .42, .42, 2.16, 1.8, .05); cyl(g, 1.5, 1.42, 1.02, .12, C.steel, false); hole(g, 1.5, 1.3, .9, '#143240');
-      [['#d8351c', .55], ['#43a52e', .85], ['#2f7fd8', 1.15]].forEach(([c, x]) => { rr(g, x - .11, 2.58, .22, .28, .05, K); rr(g, x - .075, 2.61, .15, .22, .04, c); rr(g, x - .055, 2.63, .04, .12, .02, '#fff9'); }); vent(g, 1.75, 2.64, .6, .18, 2);
+      slab(g, ngon(1.5, 1.72, 1.34, 6, 0, .98), .2, C.dark, .2); cyl(g, 2.52, .86, .3, .34, C.white); limb(g, 2.52, .5, 2.7, .02, .07, .05, K); limb(g, 2.52, .5, 2.7, .02, .03, .02, C.steel[0]); circ(g, 2.7, 0, .11, K); circ(g, 2.7, 0, .07, '#f0562e');
+      barrel(g, .16, .56, .5, .8, true, C.white, .22); hoop(g, .16, .9, .5, .13, true, C.blue); tube(g, [[.4, 1.3], [.36, 1.7], [.62, 1.95]], .13, C.copper);
+      cyl(g, 1.5, 1.66, 1.08, .36, C.white, false); for (let k = 0; k < 12; k++) { const a = k / 12 * TAU + .13; bolt(g, 1.5 + Math.cos(a) * .99, 1.3 + Math.sin(a) * .99, .035); } hole(g, 1.5, 1.3, .9, '#143240');
+      [['#d8351c', .5, 2.52], ['#43a52e', .86, 2.76], ['#2f7fd8', 1.24, 2.86]].forEach(([c, x, y]) => flask(g, x, y, .16, .3, c)); slab(g, [[1.62, 2.86], [1.72, 2.5], [2.3, 2.4], [2.46, 2.7]], .1, C.white, .08); rr(g, 1.8, 2.46, .42, .2, .04, K); rr(g, 1.83, 2.49, .36, .14, .03, '#7fe0f0');
     },
     live(g, e, now, m, s) {
       const x = 1.5, y = 1.3; if (e.on) shine(g, x, y, .84, 'rgba(100,225,240,.85)', .75 + .25 * Math.sin(now / 250)); else circ(g, x, y, .78, '#1d4556');
