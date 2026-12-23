@@ -24,6 +24,8 @@ const {chromium} = require('playwright');
   const at = await p.evaluate(() => { newGame(5); S.war = false; let O; for (let r = 12; !O; r++) { let g = 1; for (let y = -4; y < 8 && g; y++) for (let x = -4; x < 8; x++) { const t = tile(r + x, y); if (t.water || t.ore) { g = 0; break; } } if (g) O = r; } S.me.x = O - 2; S.me.y = 1; S.inv.lab = 1; S.inv.red = 7; place('lab', O, 0, 0); S.cam.x = O; S.cam.y = 2; S.cam.z = 40; window.LAB = entAt(O, 0); return new Promise(q => setTimeout(() => q([(O + 1.5 - S.cam.x) * S.cam.z + W / 2, (1.5 - S.cam.y) * S.cam.z + H / 2]), 400)); });
   await p.touchscreen.tap(...at); await p.waitForTimeout(300); const open = await p.evaluate(() => !$('sheet').hidden && $('title').textContent); if (!/лаборатор/i.test(open)) { bad++; console.log('FAIL лаборатория не открылась касанием:', open); }
   await p.tap('[data-p=red]'); await p.waitForTimeout(200); const red = await p.evaluate(() => LAB.inp.red); if (!(red > 0)) { bad++; console.log('FAIL колба не положилась'); }
+  // ошибка в окне не должна останавливать игру
+  const go = await p.evaluate(async () => { const f = status, t0 = S.t; status = () => { throw new Error('проверка'); }; await new Promise(q => setTimeout(q, 900)); const t1 = S.t; await new Promise(q => setTimeout(q, 500)); status = f; return [t1 - t0, S.t - t1]; }); if (!(go[1] > 5)) { bad++; console.log('FAIL игра застыла после ошибки в окне', go); }
   if (process.env.SHOT) await p.screenshot({path: process.env.SHOT});
   console.log(bad ? 'есть ошибки: ' + bad : `ok   окон открыто ${r[0]}, колб в лаборатории ${red}`); process.exitCode = bad ? 1 : 0; await b.close();
 })();

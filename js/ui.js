@@ -713,13 +713,15 @@ function demo() {
   S.inv = inv; Object.assign(S.me, freeSpot(x + 4.5, y + 3), {fx: -.6, fy: .8}); S.cam = {x: x + 3, y: y + 1.5, z: Math.max(30, Math.min(52, W / 11))}; for (let i = 0; i < 900; i++) tick();
 }
 let last = performance.now(), acc = 0, uiT = 0;
+// Следующий кадр заказан заранее: если что-то упадёт, игра не застынет
+let oops = 0;
 function frame(now) {
+  requestAnimationFrame(frame);
   const dt = Math.min(.25, (now - last) / 1000); last = now; acc += dt;
   for (let i = 0; acc >= DT && i < 8; i++) { tick(); acc -= DT; }
   if (playing) { moveMe(dt); digging(dt); combat(dt, now); }
   if (dirty) rebuild();
   drawWorld(G, W, H, dpr, now, ui);
-  if (playing && now - uiT > 200) { uiT = now; hud(now); hum(true); bar(); drawSheet(); }
-  requestAnimationFrame(frame);
+  if (playing && now - uiT > 200) { uiT = now; hud(now); hum(true); bar(); try { drawSheet(); } catch (e) { console.error(e); closeSheet(); if (now - oops > 5000) { oops = now; toast('Окно не открылось из-за ошибки в игре. Остальное работает'); } } }
 }
 requestAnimationFrame(frame);
