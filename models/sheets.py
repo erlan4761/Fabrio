@@ -76,8 +76,9 @@ SHEETS = {
     'inserter_base': (1, 1, 5, [lambda n=n: W.inserter_base(COLS[n], n == 'burner_inserter') for n in COLS]),
     'arm_long': (3, 3, 6, [lambda k=k: W.inserter_arm(COLS['long_inserter'], 1.72, k / 24 * math.tau, 1.05) for k in range(24)]),
 }
+SHEETS['ports'] = (3, 3, 2, [lambda q=q, p=p: W.assembler(q, 0, p) for q in (2, 3) for p in ((), (0, 1, 2, 3))])      # патрубки автоматов 2 и 3
 for n in COLS: SHEETS['arm_' + (n if n != 'long_inserter' else 'short')] = (1.2, 1.2, 6, [lambda k=k, n=n: W.inserter_arm(COLS[n], .74, k / 24 * math.tau, 1.3 if n == 'bulk_inserter' else 1.) for k in range(24)])
-for q in (1, 2, 3): SHEETS[f'assembler{q}'] = (3, 3, 6, [lambda k=k, q=q: W.assembler(q, k / 16) for k in range(16)] + ([lambda q=q: W.assembler(q, 0, (0, 1, 2, 3))] if q > 1 else []))
+for q in (1, 2, 3): SHEETS[f'assembler{q}'] = (3, 3, 6, [lambda k=k, q=q: W.assembler(q, k / 16) for k in range(16)])
 for q in range(3): SHEETS[f'belt{q}'] = (1, 1, 12, [lambda f=f, d=d, k=k, q=q: lane(f, d, k / 8, q) for k in range(8) for f, d in LANES])
 
 
@@ -135,7 +136,10 @@ def pack(out):
     for n in SHEETS:
         if n[:4] == 'arm_' and have(n) or n == 'turret_head' and have(n): to(row(cells(n), 6), n)
         if n[:9] == 'assembler' and have(n):
-            L = cells(n); to(row([L[0]] + ([over(L[0], L[16])] if len(L) > 16 else [])), n); moving(n + '-run', L[0], L[:16], 4)
+            L = cells(n); q = int(n[9:]); R = [L[0]]
+            if q > 1:                              # без теней: патрубок рисуется поверх готовой картинки
+                p = cells('ports')[q * 2 - 4:][:2]; o = over(*p); a = np.asarray(o).copy(); a[np.asarray(p[1])[..., 3] < 240] = 0; R.append(Image.fromarray(a))
+            to(row(R), n); moving(n + '-run', L[0], L[:16], 4)
         if n[:4] == 'belt' and have(n): to(row(cells(n), 12), n, 88)
     print(json.dumps(info))
 

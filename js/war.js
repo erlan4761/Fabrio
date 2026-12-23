@@ -157,7 +157,7 @@ function hitFoe(o, d, raw) {
   if (o.dead) return; const nest = o.k in NEST; o.hp -= raw ? d : soak(d, nest ? NEST[o.k].arm : FOES[o.k].arm); o.mad = 300;
   if (nest) for (const f of S.foes) if (f.m === 'i' && Math.hypot(f.x - o.x, f.y - o.y) < 25) f.mad = 300;
   if (o.hp > 0) return;
-  o.dead = true; const [x, y] = mid(o); events.boom(x, y, nest ? 1.8 : FOES[o.k].r, 'goo');
+  o.dead = true; const [x, y] = mid(o); events.boom(x, y, nest ? 1.8 : FOES[o.k].r, 'goo'); events.bug('die', o);
   if (nest) { S.nests.splice(S.nests.indexOf(o), 1); nestTiles(o, false); if (o.k === 'hive') { evolve(.002); S.hives++; } } else S.kills++;
 }
 function hitEnt(e, d) {
@@ -250,7 +250,7 @@ function tickFoe(f) {
     const d = me ? Math.hypot(t.x - f.x, t.y - f.y) - .25 - meSize() : distEnt(f, t);
     if (d < (F.range || F.r + .45)) {
       f.go = false; const x = me ? t.x : t.x + t.w / 2, y = me ? t.y : t.y + t.h / 2; f.a = Math.atan2(y - f.y, x - f.x); f.jam = 0;
-      if (f.cd <= 0) { f.cd = F.range ? 1.6 : .6; f.bite = 6; if (F.range) events.shot(f.x, f.y, x, y, 'acid'); if (me) hitMe(F.dmg, !!F.range); else hitEnt(t, F.dmg); }
+      if (f.cd <= 0) { f.cd = F.range ? 1.6 : .6; f.bite = 6; events.bug(F.range ? 'spit' : 'bite', f); if (F.range) events.shot(f.x, f.y, x, y, 'acid'); if (me) hitMe(F.dmg, !!F.range); else hitEnt(t, F.dmg); }
       return;
     }
     gx = me ? t.x : Math.max(t.x, Math.min(f.x, t.x + t.w)); gy = me ? t.y : Math.max(t.y, Math.min(f.y, t.y + t.h));
@@ -274,7 +274,7 @@ function tickNests() {
     if (n.k !== 'hive') {
       n.cd = (n.cd || 0) - .2; if (n.cd > 0) continue; let t = d < NEST[n.k].range ? S.me : null;
       if (!t) for (const e of S.ents) if (e.type !== 'rail' && e.type !== 'landmine' && distEnt({x, y}, e) < NEST[n.k].range) { t = e; break; }
-      if (t) { const p = t === S.me ? t.x : t.x + t.w / 2, q = t === S.me ? t.y : t.y + t.h / 2; n.a = Math.atan2(q - y, p - x); n.cd = 2; events.shot(x, y - .8, p, q, 'acid'); if (t === S.me) hitMe(NEST[n.k].dmg, true); else hitEnt(t, NEST[n.k].dmg); }
+      if (t) { const p = t === S.me ? t.x : t.x + t.w / 2, q = t === S.me ? t.y : t.y + t.h / 2; n.a = Math.atan2(q - y, p - x); n.cd = 2; events.bug('spit', n); events.shot(x, y - .8, p, q, 'acid'); if (t === S.me) hitMe(NEST[n.k].dmg, true); else hitEnt(t, NEST[n.k].dmg); }
     } else if (d < 50) {
       n.cd = (n.cd ?? 1) - .2; if (n.cd > 0) continue; n.cd = 6 - 3.5 * S.evo;
       if (S.foes.length < 120 && S.foes.filter(f => f.m === 'i' && f.hx === x && f.hy === y).length < 5) spawn(pickFoe(), n, 'i');
