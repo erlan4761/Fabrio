@@ -50,9 +50,9 @@ def lane(frm, d, ph, tier):
         p = (k + ph) / 2 - .02
         if not -.3 < p < 1.3: continue
         pts = [at(p + dp, o)[0].xy for dp, o in [(.13, 0), (-.03, .25), (-.15, .25), (.01, 0), (-.15, -.25), (-.03, -.25)]]; poly([tuple(q) for q in pts], .006, plain(TIERS[tier], .7), -.006, 0)
-    for s in (-1, 1):
-        lo, hi = sorted((s * .39, s * .465)); strip(lo, hi, -.1, .145, st, bev=.018)
-        for k in (0, .5, 1): p = at(k + (.25 if frm == d else 0), s * .428)[0]; cyl((p.x, p.y, .045), (p.x, p.y, .06), .02, IRON(), n=6, bev=.003)
+    for e in (-1, 1):
+        lo, hi = sorted((e * .39, e * .465)); strip(lo, hi, -.1, .145, st, bev=.018)
+        for k in (0, .5, 1): p = at(k + (.25 if frm == d else 0), e * .428)[0]; cyl((p.x, p.y, .045), (p.x, p.y, .06), .02, IRON(), n=6, bev=.003)
 
 
 TOP = {'electric_furnace': .25, 'burner_drill': .25, 'boiler_h': .25, 'boiler_v': .25}      # запас сверху для высоких труб
