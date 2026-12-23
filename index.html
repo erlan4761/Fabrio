@@ -12,6 +12,8 @@
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:#a58c58;color:var(--ink);font:16px/1.4 'Exo 2',system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+/* Игра на боку: телефон стоит вертикально, а картинка повёрнута. Вырез и полоса «домой» тоже меняются местами */
+html.turned{--t:env(safe-area-inset-right,0px);--b:env(safe-area-inset-left,0px);--l:max(10px,env(safe-area-inset-top,0px));--r:max(10px,env(safe-area-inset-bottom,0px))}html.turned body{position:fixed;left:100%;top:0;width:100vh;height:100vw;transform-origin:0 0;transform:rotate(90deg)}
 canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
 button{font:600 15px/1.2 'Exo 2',system-ui,sans-serif;color:#161516;background:var(--p2);border:0;border-radius:2px;min-height:44px;padding:8px 14px;box-shadow:var(--bt);touch-action:manipulation;cursor:pointer}
 button:active{transform:translateY(1px)}button:disabled{opacity:.38}button:focus-visible{outline:3px solid #fff}
@@ -65,10 +67,10 @@ i.red{background:#e04a32}i.green{background:#5cc944}i.blue{background:#4a9be8}i.
 #toast{position:fixed;left:50%;top:calc(var(--t) + 104px);transform:translateX(-50%);background:#242324;color:#fff;padding:10px 14px;border-radius:2px;box-shadow:var(--fr);max-width:min(340px,86vw);width:max-content;font-size:15px;opacity:0;pointer-events:none;transition:opacity .15s;z-index:5;text-align:center}#toast.on{opacity:1}
 #intro{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;padding:calc(var(--t) + 12px) 16px calc(var(--b) + 12px);background:#0005}
 #intro h1{font-size:clamp(52px,17vw,92px);line-height:1;font-weight:700;text-transform:uppercase;letter-spacing:.01em;color:#f6a23c;text-shadow:0 2px #7d4210,0 4px #4a2508,0 8px 18px #000c}
-#intro section{width:min(340px,86vw);background:var(--p);box-shadow:var(--fr);border-radius:3px;padding:8px}#intro section p{margin:4px 6px 8px;color:var(--tt);line-height:1.35}#wait{min-height:0}#wait:empty{display:none}
-@media(max-height:480px){#bottom{display:flex;gap:10px;align-items:center}#slots{flex:1}#acts{margin:0;display:flex}#acts button{padding:8px 12px}#sheet,#sheet.sci{max-height:86%}#intro{gap:8px}#intro h1{font-size:44px}#toast{top:70px}#side{top:calc(var(--t) + 88px);display:flex;gap:6px;align-items:flex-start}}
-@media(max-height:519px) and (min-width:701px){#sheet.bag,#sheet.craft,#sheet.sci{max-width:min(960px,calc(100% - 20px));max-height:94%;height:94%}#sheet.sci #body{display:grid;grid-template-columns:minmax(260px,2fr) 3fr;grid-template-rows:auto 1fr;gap:0 10px;align-items:start}.sci .techs{grid-column:2;grid-row:1/3;margin-top:6px}.switch{display:none}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}.two .off{display:block}}
-@media(max-width:350px){#acts{gap:4px}#acts button{font-size:12.5px;padding:8px 1px}}
+#intro section{width:min(340px,86vw);background:var(--p);box-shadow:var(--fr);border-radius:3px;padding:8px}#intro section p{margin:4px 6px 8px;color:var(--tt);line-height:1.35}#flip{width:100%;margin-top:8px}#wait{min-height:0}#wait:empty{display:none}
+html.short #bottom{display:flex;gap:10px;align-items:center}html.short #slots{flex:1}html.short #acts{margin:0;display:flex}html.short #acts button{padding:8px 12px}html.short #sheet,html.short #sheet.sci{max-height:86%}html.short #intro{gap:8px}html.short #intro h1{font-size:44px}html.short #toast{top:70px}html.short #side{top:calc(var(--t) + 88px);display:flex;gap:6px;align-items:flex-start}
+html.wide #sheet.bag,html.wide #sheet.craft,html.wide #sheet.sci{max-width:min(960px,calc(100% - 20px));max-height:94%;height:94%}html.wide #sheet.sci #body{display:grid;grid-template-columns:minmax(260px,2fr) 3fr;grid-template-rows:auto 1fr;gap:0 10px;align-items:start}html.wide .sci .techs{grid-column:2;grid-row:1/3;margin-top:6px}html.wide .switch{display:none}html.wide .two{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}html.wide .two .off{display:block}
+html.slim #acts{gap:4px}html.slim #acts button{font-size:12.5px;padding:8px 1px}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
 </style>
 </head>
@@ -92,7 +94,7 @@ i.red{background:#e04a32}i.green{background:#5cc944}i.blue{background:#4a9be8}i.
   </div>
   <section id="sheet" hidden><header><h2 id="title"></h2><i></i><button id="close" class="ic" aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><div id="body" class="scroll"></div></section>
 </div>
-<div id="intro"><h1>Фабрио</h1><section><p>Корабль разбился. Постройте завод и улетите с планеты.</p><div id="start" class="mlist"><button id="play" class="go" disabled>Загрузка</button><button id="fresh" hidden>Новая игра</button></div><div id="sure" class="mlist" hidden><p>Сохранённый завод будет удалён. Начать заново?</p><button id="no">Назад</button><button id="yes" class="danger">Удалить и начать</button></div><p id="wait">Ищу сохранение…</p></section></div>
+<div id="intro"><h1>Фабрио</h1><section><p>Корабль разбился. Постройте завод и улетите с планеты.</p><div id="start" class="mlist"><button id="play" class="go" disabled>Загрузка</button><button id="fresh" hidden>Новая игра</button></div><div id="sure" class="mlist" hidden><p>Сохранённый завод будет удалён. Начать заново?</p><button id="no">Назад</button><button id="yes" class="danger">Удалить и начать</button></div><button id="flip" hidden></button><p id="wait">Ищу сохранение…</p></section></div>
 <div id="toast" role="status"></div>
 <script src="js/data.js"></script><script src="js/sim.js"></script><script src="js/oil.js"></script><script src="js/rocket.js"></script><script src="js/war.js"></script><script src="js/edit.js"></script><script src="js/art.js"></script><script src="js/sound.js"></script><script src="js/ui.js"></script>
 </body>

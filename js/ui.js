@@ -4,8 +4,17 @@ const $ = id => document.getElementById(id), cv = $('world'), G = cv.getContext(
 const ui = {build: null, dir: 0, ghost: null, sel: null, mine: null, remove: false, paste: null, brec: null, sheet: null, path: null, near: null, act: false, fire: false, tab: 'log', rec: null, item: null, tech: null, want: null, page: '', mapz: 1.4, mapx: 0, mapy: 0, alarm: null};
 const FAR = 'Слишком далеко, подойдите ближе';
 const farEnt = e => distRect(e.x, e.y, e.w, e.h) > REACH, farPlace = (t, x, y, d) => distRect(x, y, ...dims(t, d)) > REACH;
-let W, H, dpr, playing = false;
-function resize() { W = innerWidth; H = innerHeight; dpr = Math.min(2, devicePixelRatio || 1); cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+let W, H, dpr, playing = false; const wide = () => W > 700 && H < 520;
+// Поворот экрана кнопкой: нужен там, где приложение держит страницу вертикально
+let turned90 = false, wantTurn = false; try { wantTurn = localStorage.getItem('fabrio-turn') === '1'; } catch {}
+const tall = () => innerWidth < innerHeight, flipText = () => wantTurn ? 'Экран вертикально' : 'Экран горизонтально';
+const px = e => turned90 ? e.clientY : e.clientX, py = e => turned90 ? innerWidth - e.clientX : e.clientY;      // касание в координатах игры
+function flipScreen() { wantTurn = !wantTurn; try { localStorage.setItem('fabrio-turn', wantTurn ? '1' : '0'); } catch {} resize(); }
+function resize() {
+  turned90 = wantTurn && tall(); W = turned90 ? innerHeight : innerWidth; H = turned90 ? innerWidth : innerHeight;
+  const c = document.documentElement.classList; c.toggle('turned', turned90); c.toggle('short', H <= 480); c.toggle('wide', wide()); c.toggle('slim', W <= 350); if (turned90) { document.body.style.width = W + 'px'; document.body.style.height = H + 'px'; } else document.body.style.width = document.body.style.height = '';
+  $('flip').hidden = !tall(); $('flip').textContent = flipText(); dpr = Math.min(2, devicePixelRatio || 1); cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+}
 addEventListener('resize', resize); resize();
 const pic = {}, icon = i => pic[i] || (pic[i] = itemIcon(i).toDataURL());
 const img = i => `<img src="${icon(i)}" alt="">`;
@@ -57,17 +66,17 @@ function undoLast() {
 }
 
 cv.addEventListener('pointerdown', ev => {
-  if (!playing || flight) return; cv.setPointerCapture(ev.pointerId); ptr.set(ev.pointerId, [ev.clientX, ev.clientY]);
+  if (!playing || flight) return; cv.setPointerCapture(ev.pointerId); ptr.set(ev.pointerId, [px(ev), py(ev)]);
   if (ptr.size === 2) { g1 = null; ui.ghost = null; ui.mine = null; const [a, b] = [...ptr.values()]; pinch = {d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: S.cam.z, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]}; return; }
   if (ptr.size > 2) return;
-  const x = ev.clientX, y = ev.clientY, [tx, ty] = toTile(x, y).map(Math.floor);
+  const x = px(ev), y = py(ev), [tx, ty] = toTile(x, y).map(Math.floor);
   g1 = {x, y, lx: x, ly: y, moved: false, at: performance.now(), mode: ev.button > 0 ? 'pan' : ui.remove ? 'remove' : ui.paste ? 'paste' : ui.build ? (BUILD[ui.build].line ? 'line' : 'place') : 'pan', last: [tx, ty], drawn: false};
   newStep(); if (g1.mode === 'place' || g1.mode === 'line') setGhost(x, y);
   if (g1.mode === 'pan' && ev.button === 0) { const t = tile(tx, ty); if (!entAt(tx, ty) && (t.ore || t.tree)) g1.dig = [tx, ty]; }
   if (g1.mode !== 'remove') ui.then = null;
 });
 cv.addEventListener('pointermove', ev => {
-  if (!playing) return; const x = ev.clientX, y = ev.clientY;
+  if (!playing) return; const x = px(ev), y = py(ev);
   if (!ptr.has(ev.pointerId)) { if (ev.pointerType === 'mouse' && ui.build) setGhost(x, y); return; }
   ptr.set(ev.pointerId, [x, y]);
   if (pinch && ptr.size >= 2) {
@@ -103,11 +112,11 @@ function up(ev) {
   const g = g1; g1 = null; const dug = ui.mine; ui.mine = null;
   if (!g || ev.type === 'pointercancel') { ui.ghost = null; return; }
   if (dug || (g.dig && ui.path && performance.now() - g.at > 220)) { bar(); return; }
-  const [tx, ty] = toTile(ev.clientX, ev.clientY).map(Math.floor);
+  const [tx, ty] = toTile(px(ev), py(ev)).map(Math.floor);
   if (g.mode === 'place' && ui.ghost) { const q = ui.ghost, e = entAt(tx, ty); if (e && e.type === ui.build && q.why) rotateSel(e); else tryPlace(q.x, q.y, q.d); }
   else if (g.mode === 'line' && !g.drawn) { const e = entAt(tx, ty); if (e && e.type === ui.build) rotateSel(e); else tryPlace(tx, ty, KD(ui.build) === 'belt' ? ui.dir : 0); }
-  else if (g.mode === 'remove' && !g.moved) removeAt(ev.clientX, ev.clientY);
-  else if (g.mode === 'paste' && !g.moved) pasteAt(ev.clientX, ev.clientY, true);
+  else if (g.mode === 'remove' && !g.moved) removeAt(px(ev), py(ev));
+  else if (g.mode === 'paste' && !g.moved) pasteAt(px(ev), py(ev), true);
   else if (g.mode === 'pan' && !g.moved && !dug) {
     const e = entAt(tx, ty), t = tile(tx, ty);
     if (inWreck(tx, ty)) { openSheet('story'); return; }
@@ -120,7 +129,7 @@ function up(ev) {
 }
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('contextmenu', e => e.preventDefault());
-cv.addEventListener('wheel', e => { e.preventDefault(); if (playing) zoomAt(e.clientX, e.clientY, S.cam.z * Math.exp(-e.deltaY * .0015)); }, {passive: false});
+cv.addEventListener('wheel', e => { e.preventDefault(); if (playing) zoomAt(px(e), py(e), S.cam.z * Math.exp(-e.deltaY * .0015)); }, {passive: false});
 for (const t of ['gesturestart', 'dblclick']) document.addEventListener(t, e => e.preventDefault());
 document.addEventListener('touchmove', e => { if (!e.target.closest('.scroll')) e.preventDefault(); }, {passive: false});
 const keys = new Set(); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
@@ -149,7 +158,7 @@ function digging(dt) {
 // ---------- персонаж: джойстик, кнопка действия, камера ----------
 const joy = {id: null, x: 0, y: 0};
 function joyMove(e) {
-  const r = $('joy').getBoundingClientRect(), k = r.width * .36; let x = (e.clientX - r.left - r.width / 2) / k, y = (e.clientY - r.top - r.height / 2) / k; const l = Math.hypot(x, y);
+  const r = $('joy').getBoundingClientRect(), k = r.width * .36; const o = {clientX: r.left + r.width / 2, clientY: r.top + r.height / 2}; let x = (px(e) - px(o)) / k, y = (py(e) - py(o)) / k; const l = Math.hypot(x, y);
   if (l > 1) { x /= l; y /= l; } joy.x = x; joy.y = y; $('knob').style.transform = `translate(${x * k}px,${y * k}px)`;
 }
 $('joy').addEventListener('pointerdown', e => { joy.id = e.pointerId; $('joy').setPointerCapture(e.pointerId); joyMove(e); });
@@ -194,8 +203,8 @@ $('nade').onclick = () => complain(grenade());
 $('alarm').onclick = () => { if (ui.alarm) { S.cam.x = ui.alarm.x; S.cam.y = ui.alarm.y; if (Math.hypot(ui.alarm.x - S.me.x, ui.alarm.y - S.me.y) > 30) openSheet('map'); } };
 $('mapb').onclick = () => { if (ui.sheet === 'map') closeSheet(); else { ui.mapx = ui.mapy = 0; openSheet('map'); } };
 let mapFrom = null;
-$('body').addEventListener('pointerdown', e => { if (e.target.id === 'map') mapFrom = [e.clientX, e.clientY]; });
-addEventListener('pointermove', e => { if (!mapFrom) return; ui.mapx -= (e.clientX - mapFrom[0]) / ui.mapz; ui.mapy -= (e.clientY - mapFrom[1]) / ui.mapz; mapFrom = [e.clientX, e.clientY]; if (ui.sheet === 'map') drawMap($('map'), ui.mapz, ui.mapx, ui.mapy); });
+$('body').addEventListener('pointerdown', e => { if (e.target.id === 'map') mapFrom = [px(e), py(e)]; });
+addEventListener('pointermove', e => { if (!mapFrom) return; ui.mapx -= (px(e) - mapFrom[0]) / ui.mapz; ui.mapy -= (py(e) - mapFrom[1]) / ui.mapz; mapFrom = [px(e), py(e)]; if (ui.sheet === 'map') drawMap($('map'), ui.mapz, ui.mapx, ui.mapy); });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { mapFrom = null; });
 events.hurt = e => { play('hit', e.x, e.y); if (playing && !ui.alarm) play('alarm'); ui.alarm = {x: e.x, y: e.y, t: performance.now()}; };
 events.lost = e => { if (ui.sel === e) closeSheet(); if (playing) toast('Жуки уничтожили: ' + ITEMS[e.type].n.toLowerCase()); };
@@ -231,6 +240,7 @@ $('sci').onclick = $('study').onclick = () => ui.sheet === 'sci' ? closeSheet() 
 $('bag').onclick = () => ui.sheet === 'bag' ? closeSheet() : openSheet('bag');
 $('menu').onclick = () => ui.sheet === 'menu' ? closeSheet() : openSheet('menu');
 $('undo').onclick = undoLast;
+$('flip').onclick = flipScreen;
 $('home').onclick = () => { S.cam.x = S.me.x; S.cam.y = S.me.y; };
 $('close').onclick = () => closeSheet();
 
@@ -238,12 +248,11 @@ $('close').onclick = () => closeSheet();
 let held = false;
 $('sheet').addEventListener('pointerdown', () => { held = true; });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => setTimeout(() => { held = false; }, 60));
-const wide = () => W > 700 && H < 520;
-function openSheet(k, e) { ui.sheet = k; ui.page = ''; ui.sel = e || null; ui.picking = false; ui.remove = false; ui.paste = null; if (k !== 'ent') ui.build = null; $('body').scrollTop = 0; $('sheet').hidden = false; ui.ask = false; bar(); drawSheet(true); }
+function openSheet(k, e) { ui.sheet = k; ui.page = ''; ui.sel = e || null; ui.picking = false; ui.remove = false; ui.paste = null; if (k !== 'ent') ui.build = null; $('body').scrollTop = 0; $('sheet').hidden = false; bar(); drawSheet(true); $('body').scrollTop = 0; }
 function closeSheet() { ui.sheet = null; ui.sel = null; $('sheet').hidden = true; }
 function openEnt(e) {
   openSheet('ent', e);     // сдвинуть карту, чтобы панель не закрыла постройку
-  const top = $('sheet').getBoundingClientRect().top, y = H / 2 + (e.y + e.h - S.cam.y) * S.cam.z;
+  const top = $('sheet').offsetTop, y = H / 2 + (e.y + e.h - S.cam.y) * S.cam.z;
   if (y > top - 16) S.cam.y += (y - top + 16) / S.cam.z;
 }
 const bagList = f => Object.keys(ITEMS).filter(i => S.inv[i] > 0 && (!f || f(i)));
@@ -328,7 +337,7 @@ function menuHTML() {
   if (p === 'set') return `<h3>Звук</h3><div class="vol">${VOLN.map((n, i) => `<button data-v="${i}" class="${snd.vol === i ? 'on' : ''}" aria-pressed="${snd.vol === i}">${n}</button>`).join('')}</div><p class="dim2">На iPhone звук молчит, если включён беззвучный режим.</p><h3>Управление</h3><div class="modes">${[1, 2, 3].map(i => `<button data-m="${i}" class="${S.mode === i ? 'on' : ''}" aria-pressed="${S.mode === i}"><strong>${MODES[i][0]}</strong><span>${MODES[i][1]}</span></button>`).join('')}</div><h3>Враги</h3><p>${S.war ? 'Жуки нападают, когда до их гнёзд доходит дым завода.' : 'Мирный режим: жуки не нападают.'}</p><button data-a="war">${S.war ? 'Включить мирный режим' : 'Включить врагов'}</button>` + back;
   if (p === 'help') return '<ul><li>Проведите пальцем по карте, чтобы осмотреться. Два пальца меняют масштаб.</li><li>Строить можно в пределах 10 клеток от персонажа, копать в пределах 3.</li><li>Удерживайте палец на руде или дереве, чтобы добывать.</li><li>Нажмите на постройку, чтобы открыть её.</li><li>Когда выбрана постройка, один палец строит, а ходить можно джойстиком.</li><li>Сутки длятся 7 минут. Ночью солнечные панели не работают, а лампы светят.</li><li>Кнопка со стрелкой рядом со «Снести» отменяет последнее действие, до 50 подряд.</li><li>В окне машины «Копировать рецепт» переносит рецепт на другие машины.</li><li>Конвейер и трубы ведите пальцем, линия поворачивает сама.</li></ul>' + back;
   if (p === 'new') return '<p>Текущий завод будет удалён без возможности вернуть. Точно начать заново?</p><div class="row"><button data-page="">Оставить завод</button><button data-a="wipe" class="danger">Да, начать заново</button></div>';
-  return `<div class="mlist"><button data-a="go" class="go">Продолжить игру</button><button data-a="save">Сохранить игру</button><button data-page="set">Настройки</button><button data-page="help">Как играть</button><button data-a="story">История</button><button data-page="new">Новая карта</button></div><p class="dim2">${saveNote()}</p>`;
+  return `<div class="mlist"><button data-a="go" class="go">Продолжить игру</button><button data-a="save">Сохранить игру</button>${tall() ? `<button data-a="flip">${flipText()}</button>` : ''}<button data-page="set">Настройки</button><button data-page="help">Как играть</button><button data-a="story">История</button><button data-page="new">Новая карта</button></div><p class="dim2">${saveNote()}</p>`;
 }
 function drawSheet(force) {
   if (!ui.sheet || (held && !force)) return;
@@ -406,6 +415,7 @@ $('body').addEventListener('click', ev => {
   else if (q.a === 'rot') rotateSel(e);
   else if (q.a === 'flush') flushNet(e.nodes.p.net);
   else if (q.a === 'del') { newStep(); const why = doRemove(e); if (why) refuse(why); else closeSheet(); }
+  else if (q.a === 'flip') { flipScreen(); closeSheet(); }
   else if (q.a === 'go') closeSheet();
   else if (q.z) ui.mapz = Math.max(.35, Math.min(4, ui.mapz * q.z));
   else if (q.a === 'war') setWar(!S.war);
