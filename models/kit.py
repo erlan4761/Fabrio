@@ -314,7 +314,7 @@ def shoot(file, w=3., h=3., px=128, pad=.6, up=1.2, samples=48, shadow=True, cro
     fl = bpy.data.lights.new('f', 'SUN'); fl.energy = .9; fl.angle = 1.2; fl.color = (.75, .85, 1); fl.use_shadow = False; fo = bpy.data.objects.new('f', fl); fo.rotation_euler = V((-.5, 1, -.7)).to_track_quat('-Z', 'Y').to_euler(); sc.collection.objects.link(fo)
     wd = bpy.data.worlds.new('w'); sc.world = wd; wd.use_nodes = True; bg = next(n for n in wd.node_tree.nodes if n.type == 'BACKGROUND'); bg.inputs[0].default_value = (.62, .7, .8, 1); bg.inputs[1].default_value = .55
     if shadow:
-        g = poly([(-25, -25), (25, -25), (25, 25), (-25, 25)], .001, plain((.3, .25, .18), 1), -.002, 0); g.is_shadow_catcher = True
+        g = poly([(-60, -60), (60, -60), (60, 60), (-60, 60)], .001, plain((.3, .25, .18), 1), -.002, 0); g.is_shadow_catcher = True
     import addon_utils; addon_utils.enable('cycles'); r.engine = 'CYCLES'; c = sc.cycles; c.device = 'CPU'; c.samples = samples; c.use_denoising = True; c.max_bounces = 4; c.use_adaptive_sampling = True; c.adaptive_threshold = .03
     r.film_transparent = True; r.image_settings.file_format = 'PNG'; r.image_settings.color_mode = 'RGBA'; sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'; sc.view_settings.exposure = .35
     if crop:                       # снять только часть кадра: x0, y0, x1, y1 в клетках от левого верхнего угла

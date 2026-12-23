@@ -145,11 +145,12 @@ def pack(out):
             to(row(R), n); moving(n + '-run', L[0], L[:16], 4)
         if n[:4] == 'belt' and have(n): to(row(cells(n), 12), n, 88)
     import sheets2; sheets2.pack(have, cells, over, row, moving, to)
+    import sheets3; sheets3.pack(have, cells, SHEETS, TOP, SCALE, C, row, to, info)
     print(json.dumps(info))
 
 
 if __name__ == '__main__':
-    import sheets2; sheets2.add(SHEETS, TOP, SCALE)
+    import sheets2, sheets3; sheets2.add(SHEETS, TOP, SCALE); sheets3.add(SHEETS, TOP, SCALE)
     if sys.argv[1] == 'pack': pack(sys.argv[2])
     else:
         for n in sys.argv[3:]: shoot_sheet(n, sys.argv[2])

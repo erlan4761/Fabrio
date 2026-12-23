@@ -22,7 +22,7 @@ const MODELS = (() => {
   }).catch(() => {});
 
   // ---------- первая партия ----------
-  const C = 96, RAD = Math.PI / 2, up = 1 / Math.tan(52 * Math.PI / 180), api = {ready: null, belts: null, rail: null, car: null};      // C — точек на клетку в листах, up — на сколько клеток вверх сдвигает высота
+  const C = 96, RAD = Math.PI / 2, up = 1 / Math.tan(52 * Math.PI / 180), api = {ready: null, belts: null, rail: null, car: null, me: null, foe: null, worm: null, nest: null, fallen: null, wreck: null};      // C — точек на клетку в листах, up — на сколько клеток вверх сдвигает высота
   // Клетка k листа с размером w×h клеток: левый верхний угол в (x, y) клеток от угла постройки
   const cell = (g, img, k, cols, w, h, x, y) => g.drawImage(img, k % cols * w * C, Math.floor(k / cols) * h * C, w * C, h * C, x, y, w, h);
   // Кадр движения: r — рамка [x, y, ширина, высота, столбцов, кадров] в точках от угла картинки
@@ -35,6 +35,7 @@ const MODELS = (() => {
   const flick = now => .86 + .14 * Math.sin(now / 90) * Math.sin(now / 37);
   const GLOW = 'rgba(255,140,40,.55)';
   const set = (types, files, make) => Promise.all(files.map(f => load(f + '.webp'))).then(L => { make(...L); types.forEach(fresh); });
+  const LIFE = {'biter1': [-78.8, -86.4, 161, 163, 16, 56], 'fallen': [-78.8, -99.0, 176, 170, 4, 96], 'hero-base': [-63.6, -117.4, 136, 172, 16, 64], 'nest': [-171.0, -187.2, 339, 328, 3, 96], 'worm1': [-94.4, -165.2, 198, 240, 8, 72], 'wreck': [-275.0, -232.6, 524, 424, 1, 96]};
   const RUN = {'burner_rotor': [89, 48, 104, 105, 5, 10], 'lab-on': [60, 3, 319, 324, 7, 14], 'engine_h-run': [43, 36, 528, 264, 4, 16], 'engine_v-run': [63, 3, 278, 526, 4, 16], 'assembler1-run': [32, 15, 338, 319, 4, 16], 'assembler2-run': [28, 15, 352, 319, 4, 16], 'assembler3-run': [31, 4, 349, 330, 4, 16], 'chem-run': [83, 46, 157, 123, 4, 8], 'pumpjack-run': [54, 81, 284, 222, 4, 16]};      // рамки кадров движения, их печатает models/sheets.py pack
   const jobs = [
     // Печи: холодная картинка и наложение с огнём
@@ -183,6 +184,31 @@ const MODELS = (() => {
   function spin(g, img, a, size, x, y, z) {
     const n = 24, q = -a / TAU * n, k = Math.round(q), i = (k % n + n) % n, w = Math.round((size) * C); g.save(); g.translate(x, y - z); g.rotate((k - q) / n * TAU); g.drawImage(img, i % 6 * w, Math.floor(i / 6) * w, w, w, -size / 2, z - size / 2, size, size); g.restore();
   }
+  // ---------- третья партия: персонаж, жуки, черви, гнездо, корабль ----------
+  // Листы тяжёлые, поэтому грузятся, когда понадобятся: броня — когда надета, крупные жуки — когда встретились. До загрузки рисуется прежний вид
+  const got = {}, lazy = n => { if (got[n] === undefined) { got[n] = null; load(n + '.webp').then(i => { got[n] = i; }, () => {}); } return got[n]; };
+  const put = (g, n, i, x, y, k = 1) => { const img = lazy(n), [a, b, w, h, q, c] = LIFE[n]; if (!img) return false; g.drawImage(img, i % q * w, Math.floor(i / q) * h, w, h, x + a / c * k, y + b / c * k, w / c * k, h / c * k); return true; };
+  // Номер снимка для угла a и остаток, на который картинку надо довернуть
+  const facing = (a, n) => { const q = a / TAU * n, k = Math.round(q); return [(k % n + n) % n, (q - k) / n * TAU]; };
+  let look = 0, side = 0;
+  api.me = (g, m, now, dig, armed) => {
+    const n = 'hero-' + (worn() || 'base').replace('_armor', ''), key = LIFE[n] ? n : 'hero-base', want = dig ? Math.atan2(dig.y + .5 - m.y, dig.x + .5 - m.x) : Math.atan2(m.fy, m.fx);
+    const d = Math.atan2(Math.sin(want - look), Math.cos(want - look)); look += d * .3; const q = look / TAU * 8; if (Math.abs(((q - side) % 8 + 12) % 8 - 4) > .6) side = Math.round(q);      // на границе двух сторон не мигает
+    const w = Math.floor((m.step || 0) / TAU * 8 + .5) % 8, row = dig ? 18 + Math.round(Math.abs(Math.sin(now / 150)) * 5) : (armed ? 9 : 0) + (m.go ? 1 + w : 0), i = row * 8 + (side % 8 + 8) % 8;
+    return put(g, key, i, m.x, m.y + .1) || key !== 'hero-base' && put(g, 'hero-base', i, m.x, m.y + .1);
+  };
+  api.foe = (g, f, now, x, y) => {
+    const n = (f.k > 3 ? 'spitter' : 'biter') + f.k % 4; if (!lazy(n)) return false; const [i, r] = facing(f.a || 0, 16), t = f.go ? Math.floor(now / 65 + f.hx * 3) % 6 : 0;
+    g.save(); g.translate(x, y); g.rotate(r); put(g, n, t * 16 + i, 0, 0, FOES[f.k].r * 1.6); g.restore(); return true;
+  };
+  api.worm = (g, w, now) => {
+    const lv = +w.k.slice(4) || 1, n = 'worm' + (lv - 1); if (!lazy(n)) return false; const k = [1, 1.15, 1.35, 1.6][lv - 1] * .95, [i] = facing(w.a ?? 1, 24);
+    g.save(); g.translate(w.x + 1, w.y + 1.2); g.transform(1, 0, Math.sin(now / 520 + w.x) * .07, 1 + Math.sin(now / 370 + w.y) * .015, 0, 0); put(g, n, i, 0, 0, k); g.restore(); return true;
+  };
+  api.nest = (g, n, now) => { const p = Math.sin(now / 480 + n.x); if (!lazy('nest')) return false; g.save(); g.translate(n.x + 1.5, n.y + 2.4); g.scale(1 - p * .008, 1 + p * .016); put(g, 'nest', Math.abs(n.x * 7 + n.y * 13) % 3, 0, -.9); g.restore(); return true; };
+  api.fallen = (g, c) => put(g, 'fallen', Math.floor(Math.abs(c.x * 5 + c.y * 3)) % 4, c.x, c.y);
+  api.wreck = (g, x, y) => put(g, 'wreck', 0, x, y);
+  jobs.push(...['hero-base', 'nest', 'wreck', 'biter0', 'spitter0'].map(n => load(n + '.webp').then(i => { got[n] = i; })));
   api.ready = Promise.all([drill, ...jobs.map(j => j.catch(() => {}))]);
   return api;
 })();

@@ -549,7 +549,7 @@ const wreckSprite = () => sprite('wreck', WRECK.w, WRECK.h, g => {
   for (const [x, y, a] of [[.35, 2.55, .4], [4.5, .5, 1.1], [3.7, 2.75, 2]]) { g.save(); g.translate(x, y); g.rotate(a); rr(g, -.2, -.12, .42, .26, .03, '#3c4745'); rr(g, -.2, -.14, .4, .22, .03, '#c9cfc6'); g.restore(); }
 });
 function drawWreck(g, now) {
-  const {x, y, w, h} = WRECK; g.drawImage(wreckSprite(), x - .5, y - .5, w + 1, h + 1);
+  const {x, y, w, h} = WRECK; if (!MODELS.wreck?.(g, x + w / 2, y + h / 2)) g.drawImage(wreckSprite(), x - .5, y - .5, w + 1, h + 1);
   for (let k = 0; k < 5; k++) { const q = (now / 3600 + k / 5) % 1; g.globalAlpha = (1 - q) * .4; circ(g, x + 1.75 + q * .9 + Math.sin(k * 2 + q * 4) * .1, y + 1.5 - q * 2.4, .13 + q * .42, '#4a423a'); } g.globalAlpha = 1;
 }
 
@@ -561,16 +561,17 @@ events.chunk = c => { c.painted = false; };
 const wallMask = e => { let m = 0; for (let q = 0; q < 4; q++) { const o = entAt(e.x + DX[q], e.y + DY[q]); if (o && (o.type === 'wall' || o.type === 'gate')) m |= 1 << q; } return m; };
 const bar2 = (g, x, y, w, q) => { rr(g, x - .04, y - .04, w + .08, .2, .05, '#1c1410'); rr(g, x, y, Math.max(.02, w * q), .12, .03, q > .5 ? '#8fd66a' : q > .25 ? '#ffd34d' : '#f0562e'); };
 function drawFoes(g, x0, y0, x1, y1, now) {
-  for (const c of S.corpses) drawFallen(g, c);
+  for (const c of S.corpses) MODELS.fallen?.(g, c) || drawFallen(g, c);
   for (const n of S.nests) {
     const z = NEST[n.k].size; if (n.x + z < x0 - 1 || n.x > x1 + 1 || n.y + z < y0 - 1 || n.y > y1 + 1) continue;
-    if (n.k === 'hive') { const p = 1 + .02 * Math.sin(now / 400 + n.x); g.drawImage(nestSprite(), n.x + 1.5 - 2 * p, n.y + 1.5 - 2 * p, 4 * p, 4 * p); }
+    if (n.k === 'hive' ? MODELS.nest?.(g, n, now) : MODELS.worm?.(g, n, now));      // объёмная модель уже нарисована
+    else if (n.k === 'hive') { const p = 1 + .02 * Math.sin(now / 400 + n.x); g.drawImage(nestSprite(), n.x + 1.5 - 2 * p, n.y + 1.5 - 2 * p, 4 * p, 4 * p); }
     else drawWorm(g, n, now);
     if (n.hp < NEST[n.k].hp - 1) bar2(g, n.x + .2, n.y - .5, z - .4, n.hp / NEST[n.k].hp);
   }
   for (const f of S.foes) {
     if (f.x < x0 - 2 || f.x > x1 + 2 || f.y < y0 - 2 || f.y > y1 + 2) continue;
-    const s = FOES[f.k].r * 2.9, l = f.bite > 0 ? (f.bite--, .18) : 0; g.save(); g.translate(f.x + Math.cos(f.a) * l, f.y + Math.sin(f.a) * l); g.rotate(f.a || 0); g.drawImage(foeSprite(f.k, f.go ? Math.floor(now / 55 + f.hx * 3) % GAIT : 0), -s, -s, s * 2, s * 2); g.restore();
+    const s = FOES[f.k].r * 2.9, l = f.bite > 0 ? (f.bite--, .18) : 0; if (!MODELS.foe?.(g, f, now, f.x + Math.cos(f.a) * l, f.y + Math.sin(f.a) * l)) { g.save(); g.translate(f.x + Math.cos(f.a) * l, f.y + Math.sin(f.a) * l); g.rotate(f.a || 0); g.drawImage(foeSprite(f.k, f.go ? Math.floor(now / 55 + f.hx * 3) % GAIT : 0), -s, -s, s * 2, s * 2); g.restore(); }
     if (f.fire > 0 || f.slow > 0) drawPlight(g, f, now);
     if (f.hp < FOES[f.k].hp) bar2(g, f.x - .4, f.y - s * .6, .8, f.hp / FOES[f.k].hp);
   }
