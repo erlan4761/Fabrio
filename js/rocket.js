@@ -19,7 +19,7 @@ let flight = null;               // шахта, из которой сейчас
 events.win = () => {};
 function blastOff(e) {
   if (flight || e.type !== 'silo' || !((e.parts || 0) >= PARTS)) return false;
-  flight = e; e.launch = 0; return true;
+  flight = e; e.launch = 0; events.sfx('boom'); return true;
 }
 function tickFlight() {
   if (flight.dead) { flight = null; return; }

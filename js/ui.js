@@ -1,7 +1,7 @@
 'use strict';
 // Управление, панели, сохранение и главный цикл.
 const $ = id => document.getElementById(id), cv = $('world'), G = cv.getContext('2d', {alpha: false});
-const ui = {build: null, dir: 0, ghost: null, sel: null, mine: null, remove: false, sheet: null, path: null, near: null, act: false, fire: false, tab: 'log', rec: null, item: null, tech: null, want: null, page: '', mapz: 1.4, mapx: 0, mapy: 0, alarm: null};
+const ui = {build: null, dir: 0, ghost: null, sel: null, mine: null, remove: false, paste: null, brec: null, sheet: null, path: null, near: null, act: false, fire: false, tab: 'log', rec: null, item: null, tech: null, want: null, page: '', mapz: 1.4, mapx: 0, mapy: 0, alarm: null};
 const FAR = 'Слишком далеко, подойдите ближе';
 const farEnt = e => distRect(e.x, e.y, e.w, e.h) > REACH, farPlace = (t, x, y, d) => distRect(x, y, ...dims(t, d)) > REACH;
 let W, H, dpr, playing = false;
@@ -37,20 +37,32 @@ function goTo(near, then) { const p = findPath(near); if (!p) { toast('Туда 
 function tryPlace(x, y, d) {
   const b = ui.build;
   if (farPlace(b, x, y, d)) {
-    if (S.mode === 3 && !cantPlace(b, x, y, d) && !(g1 && g1.mode === 'line')) { const [w, h] = dims(b, d); goTo((p, q) => Math.hypot(x + w / 2 - p, y + h / 2 - q) < REACH - 2, () => { const why = place(b, x, y, d); if (why) toast(why); bar(); }); return true; }
-    toast(FAR); return false;
+    if (S.mode === 3 && !cantPlace(b, x, y, d) && !(g1 && g1.mode === 'line')) { const [w, h] = dims(b, d); goTo((p, q) => Math.hypot(x + w / 2 - p, y + h / 2 - q) < REACH - 2, () => { newStep(); const why = putDown(b, x, y, d); if (why) refuse(why); bar(); }); return true; }
+    refuse(FAR); return false;
   }
-  const why = place(b, x, y, d); if (why) toast(why); else buzz(); return !why; }
+  const why = putDown(b, x, y, d); if (why) refuse(why); else buzz(); return !why;
+}
+function refuse(why) { toast(why); play('no'); }
+// Если постройку взяли «Ещё такой», новая машина сразу получает тот же рецепт
+function putDown(b, x, y, d) { const why = doPlace(b, x, y, d), e = !why && entAt(x, y); if (e && ui.brec && !e.rec && canMake(e.type, ui.brec)) setRecipe(e, ui.brec); return why; }
 const buzz = () => { try { navigator.vibrate?.(8); } catch {} };
-function removeAt(x, y) { const [a, b] = toTile(x, y).map(Math.floor), e = entAt(a, b); if (e && farEnt(e)) { toast(FAR); return; } if (e) { if (ui.sel === e) closeSheet(); removeEnt(e); buzz(); } }
+function removeAt(x, y) { const [a, b] = toTile(x, y).map(Math.floor), e = entAt(a, b); if (e && farEnt(e)) { refuse(FAR); return; } if (e) { const why = doRemove(e); if (why) { refuse(why); return; } if (ui.sel === e) closeSheet(); buzz(); } }
+function pasteAt(x, y, tap) {
+  const [a, b] = toTile(x, y).map(Math.floor), e = entAt(a, b); if (!e || (!tap && !canMake(e.type, ui.paste))) return;
+  if (farEnt(e)) { refuse(FAR); return; } const same = e.rec === ui.paste, why = pasteRecipe(e, ui.paste); if (why) refuse(why); else if (!same) buzz(); else if (tap) toast('Этот рецепт уже выбран');
+}
+function undoLast() {
+  ui.ghost = null; const q = undo((x, y, w, h) => distRect(x, y, w, h) <= REACH); if (ui.sel) closeSheet();
+  if (q.n) { play('undo'); buzz(); } if (q.why) refuse(q.why === 'far' ? 'Чтобы отменить, подойдите ближе к тому месту' : q.why); bar();
+}
 
 cv.addEventListener('pointerdown', ev => {
   if (!playing || flight) return; cv.setPointerCapture(ev.pointerId); ptr.set(ev.pointerId, [ev.clientX, ev.clientY]);
   if (ptr.size === 2) { g1 = null; ui.ghost = null; ui.mine = null; const [a, b] = [...ptr.values()]; pinch = {d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: S.cam.z, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]}; return; }
   if (ptr.size > 2) return;
   const x = ev.clientX, y = ev.clientY, [tx, ty] = toTile(x, y).map(Math.floor);
-  g1 = {x, y, lx: x, ly: y, moved: false, at: performance.now(), mode: ev.button > 0 ? 'pan' : ui.remove ? 'remove' : ui.build ? (BUILD[ui.build].line ? 'line' : 'place') : 'pan', last: [tx, ty], drawn: false};
-  if (g1.mode === 'place' || g1.mode === 'line') setGhost(x, y);
+  g1 = {x, y, lx: x, ly: y, moved: false, at: performance.now(), mode: ev.button > 0 ? 'pan' : ui.remove ? 'remove' : ui.paste ? 'paste' : ui.build ? (BUILD[ui.build].line ? 'line' : 'place') : 'pan', last: [tx, ty], drawn: false};
+  newStep(); if (g1.mode === 'place' || g1.mode === 'line') setGhost(x, y);
   if (g1.mode === 'pan' && ev.button === 0) { const t = tile(tx, ty); if (!entAt(tx, ty) && (t.ore || t.tree)) g1.dig = [tx, ty]; }
   if (g1.mode !== 'remove') ui.then = null;
 });
@@ -70,6 +82,7 @@ cv.addEventListener('pointermove', ev => {
     if (g1.moved) { S.cam.x -= (x - g1.lx) / S.cam.z; S.cam.y -= (y - g1.ly) / S.cam.z; g1.lx = x; g1.ly = y; }
   } else if (g1.mode === 'place') setGhost(x, y);
   else if (g1.mode === 'remove') { if (g1.moved) removeAt(x, y); }
+  else if (g1.mode === 'paste') { if (g1.moved) pasteAt(x, y); }
   else if (g1.mode === 'line') {
     const [tx, ty] = toTile(x, y).map(Math.floor); let [a, b] = g1.last, guard = 0;
     while ((a !== tx || b !== ty) && guard++ < 60) {
@@ -94,6 +107,7 @@ function up(ev) {
   if (g.mode === 'place' && ui.ghost) { const q = ui.ghost, e = entAt(tx, ty); if (e && e.type === ui.build && q.why) rotateSel(e); else tryPlace(q.x, q.y, q.d); }
   else if (g.mode === 'line' && !g.drawn) { const e = entAt(tx, ty); if (e && e.type === ui.build) rotateSel(e); else tryPlace(tx, ty, KD(ui.build) === 'belt' ? ui.dir : 0); }
   else if (g.mode === 'remove' && !g.moved) removeAt(ev.clientX, ev.clientY);
+  else if (g.mode === 'paste' && !g.moved) pasteAt(ev.clientX, ev.clientY, true);
   else if (g.mode === 'pan' && !g.moved && !dug) {
     const e = entAt(tx, ty), t = tile(tx, ty);
     if (inWreck(tx, ty)) { openSheet('story'); return; }
@@ -110,7 +124,7 @@ cv.addEventListener('wheel', e => { e.preventDefault(); if (playing) zoomAt(e.cl
 for (const t of ['gesturestart', 'dblclick']) document.addEventListener(t, e => e.preventDefault());
 document.addEventListener('touchmove', e => { if (!e.target.closest('.scroll')) e.preventDefault(); }, {passive: false});
 const keys = new Set(); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
-addEventListener('keydown', e => { if (!playing) return; keys.add(e.code); if (e.code === 'KeyR') turn(); if (e.code === 'Escape' || e.code === 'KeyQ') { setBuild(null); closeSheet(); } if (e.code === 'KeyE') openSheet('craft'); if (e.code === 'KeyM') openSheet('map'); if (e.code === 'Space') e.preventDefault(); });
+addEventListener('keydown', e => { if (!playing) return; if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); undoLast(); return; } keys.add(e.code); if (e.code === 'KeyR') turn(); if (e.code === 'Escape' || e.code === 'KeyQ') { setBuild(null); closeSheet(); } if (e.code === 'KeyE') openSheet('craft'); if (e.code === 'KeyM') openSheet('map'); if (e.code === 'Space') e.preventDefault(); });
 function digging(dt) {
   let x, y;
   if (ui.act) {           // кнопка действия
@@ -128,7 +142,8 @@ function digging(dt) {
   }
   if (!ui.mine) ui.mine = {x, y, q: 0};
   const t = tile(x, y); if (!t.ore && !t.tree) { ui.mine = null; if (g1) g1.dig = null; return; }
-  if ((ui.mine.q += dt * (S.tech.axe ? 2 : 1) / (t.tree ? .5 : .65)) >= 1) { ui.mine.q = 0; if (t.tree) { chop(x, y); made('wood', 4); } else { const i = mineTile(x, y); give(i, 1); made(i, 1); } buzz(); }
+  if ((ui.mine.s = (ui.mine.s || 0) - dt) <= 0) { ui.mine.s = .3; play(t.tree ? 'chop' : 'pick', x, y); }
+  if ((ui.mine.q += dt * (S.tech.axe ? 2 : 1) / (t.tree ? .5 : .65)) >= 1) { ui.mine.q = 0; if (t.tree) { chop(x, y); made('wood', 4); } else { const i = mineTile(x, y); give(i, 1); made(i, 1); } play('got'); buzz(); }
 }
 
 // ---------- персонаж: джойстик, кнопка действия, камера ----------
@@ -182,10 +197,10 @@ let mapFrom = null;
 $('body').addEventListener('pointerdown', e => { if (e.target.id === 'map') mapFrom = [e.clientX, e.clientY]; });
 addEventListener('pointermove', e => { if (!mapFrom) return; ui.mapx -= (e.clientX - mapFrom[0]) / ui.mapz; ui.mapy -= (e.clientY - mapFrom[1]) / ui.mapz; mapFrom = [e.clientX, e.clientY]; if (ui.sheet === 'map') drawMap($('map'), ui.mapz, ui.mapx, ui.mapy); });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { mapFrom = null; });
-events.hurt = e => { ui.alarm = {x: e.x, y: e.y, t: performance.now()}; };
+events.hurt = e => { play('hit', e.x, e.y); if (playing && !ui.alarm) play('alarm'); ui.alarm = {x: e.x, y: e.y, t: performance.now()}; };
 events.lost = e => { if (ui.sel === e) closeSheet(); if (playing) toast('Жуки уничтожили: ' + ITEMS[e.type].n.toLowerCase()); };
-events.died = () => { ui.path = null; ui.mine = null; closeSheet(); setBuild(null); S.cam.x = S.me.x; S.cam.y = S.me.y; toast('Вы погибли и очнулись у обломков. Вещи остались на месте гибели, оно отмечено крестом на карте'); };
-events.win = () => { if (playing) { save(); S.cam.x = S.me.x; S.cam.y = S.me.y; openSheet('win'); } };
+events.died = () => { play('dead'); ui.path = null; ui.mine = null; closeSheet(); setBuild(null); S.cam.x = S.me.x; S.cam.y = S.me.y; toast('Вы погибли и очнулись у обломков. Вещи остались на месте гибели, оно отмечено крестом на карте'); };
+events.win = () => { if (playing) { play('win'); save(); S.cam.x = S.me.x; S.cam.y = S.me.y; openSheet('win'); } };
 events.found = () => { if (playing) toast('Вы вернули свои вещи'); };
 function combat(dt, now) {
   if (ui.fire || keys.has('Space')) complain(shoot(dt)); else gunCd = Math.max(0, gunCd - dt);
@@ -198,16 +213,16 @@ const ORDER = ['turret', 'wall', 'belt', 'fast_belt', 'under', 'fast_under', 'sp
 function bar() {
   const own = ORDER.filter(i => S.inv[i] > 0 || i === ui.build);
   setHTML($('slots'), own.map(i => `<button data-b="${i}" class="slot${ui.build === i ? ' on' : ''}" aria-label="${ITEMS[i].n}">${img(i)}<b>${num(S.inv[i] || 0)}</b></button>`).join('') + '<div class="slot empty"></div>'.repeat(Math.max(0, 12 - own.length)));
-  $('tools').hidden = !ui.build && !ui.remove; $('turn').hidden = !ui.build || !BUILD[ui.build].dir;
+  $('tools').hidden = !ui.build && !ui.remove && !ui.paste; $('undo').disabled = !undoSteps().length; $('turn').hidden = !ui.build || !BUILD[ui.build].dir;
   $('remove').classList.toggle('on', ui.remove);
-  $('hint').textContent = ui.remove ? 'Снос: нажмите или проведите по постройкам' : ui.build ? ITEMS[ui.build].n + (BUILD[ui.build].line ? ': ведите пальцем' : ': нажмите, где поставить') : '';
-  $('joy').hidden = S.mode === 3; $('act').hidden = S.mode !== 2 || !!ui.build || ui.remove;
+  $('hint').textContent = ui.remove ? 'Снос: нажмите или проведите по постройкам' : ui.paste ? `${nameOf(ui.paste)}: нажмите на машины или проведите по ним` : ui.build ? ITEMS[ui.build].n + (BUILD[ui.build].line ? ': ведите пальцем' : ': нажмите, где поставить') : '';
+  $('joy').hidden = S.mode === 3; $('act').hidden = S.mode !== 2 || !!ui.build || ui.remove || !!ui.paste;
   setHTML($('act'), !ui.near ? 'Действие' : ui.near.e ? 'Открыть' : tile(ui.near.x, ui.near.y).tree ? 'Рубить' : 'Копать'); $('act').classList.toggle('off', !ui.near);
   $('turnarrow').style.transform = `rotate(${ui.dir * 90}deg)`;
 }
-function setBuild(b) { ui.build = b; ui.remove = false; ui.ghost = null; if (b) closeSheet(); bar(); }
+function setBuild(b, rec) { ui.build = b; ui.brec = rec || null; ui.paste = null; ui.remove = false; ui.ghost = null; if (b) closeSheet(); bar(); }
 function turn() { if (ui.build) { ui.dir = (ui.dir + 1) % 4; if (ui.ghost) ui.ghost = {...ui.ghost, d: ui.dir, why: cantPlace(ui.build, ui.ghost.x, ui.ghost.y, ui.dir) || (S.mode !== 3 && farPlace(ui.build, ui.ghost.x, ui.ghost.y, ui.dir) ? FAR : null)}; bar(); } else if (ui.sel) rotateSel(ui.sel); }
-function rotateSel(e) { const why = rotateEnt(e); if (why) toast(why); else buzz(); }
+function rotateSel(e) { newStep(); const why = doRotate(e); if (why) refuse(why); else buzz(); }
 $('slots').addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (b) setBuild(ui.build === b.dataset.b ? null : b.dataset.b); });
 $('turn').onclick = turn; $('stop').onclick = () => setBuild(null);
 $('remove').onclick = () => { const r = !ui.remove; setBuild(null); closeSheet(); ui.remove = r; bar(); };
@@ -215,6 +230,7 @@ $('craft').onclick = () => ui.sheet === 'craft' ? closeSheet() : openSheet('craf
 $('sci').onclick = $('study').onclick = () => ui.sheet === 'sci' ? closeSheet() : openSheet('sci');
 $('bag').onclick = () => ui.sheet === 'bag' ? closeSheet() : openSheet('bag');
 $('menu').onclick = () => ui.sheet === 'menu' ? closeSheet() : openSheet('menu');
+$('undo').onclick = undoLast;
 $('home').onclick = () => { S.cam.x = S.me.x; S.cam.y = S.me.y; };
 $('close').onclick = () => closeSheet();
 
@@ -223,7 +239,7 @@ let held = false;
 $('sheet').addEventListener('pointerdown', () => { held = true; });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => setTimeout(() => { held = false; }, 60));
 const wide = () => W > 700 && H < 520;
-function openSheet(k, e) { ui.sheet = k; ui.page = ''; ui.sel = e || null; ui.picking = false; ui.remove = false; if (k !== 'ent') ui.build = null; $('body').scrollTop = 0; $('sheet').hidden = false; ui.ask = false; bar(); drawSheet(true); }
+function openSheet(k, e) { ui.sheet = k; ui.page = ''; ui.sel = e || null; ui.picking = false; ui.remove = false; ui.paste = null; if (k !== 'ent') ui.build = null; $('body').scrollTop = 0; $('sheet').hidden = false; ui.ask = false; bar(); drawSheet(true); }
 function closeSheet() { ui.sheet = null; ui.sel = null; $('sheet').hidden = true; }
 function openEnt(e) {
   openSheet('ent', e);     // сдвинуть карту, чтобы панель не закрыла постройку
@@ -269,7 +285,7 @@ function sciHTML() {
 }
 // Доля изученного вместе с тем, что лаборатории делают прямо сейчас
 const studyPct = i => Math.min(100, Math.round(((S.rp[i] || 0) + S.ents.reduce((a, e) => a + (e.type === 'lab' && e.cur === i ? e.prog : 0), 0)) / TECH[i].cost * 100));
-events.tech = t => { if (playing) toast(`Изучено: ${TECH[t].n}`); };
+events.tech = t => { if (playing) play('tech'); if (playing) toast(`Изучено: ${TECH[t].n}`); };
 function recipeRow(i, attr, count) {
   const R = RECIPES[i];
   return `<div class="rec"><div class="box">${img(i)}</div><div class="t"><strong>${nameOf(i)}${R.n > 1 ? ' ×' + R.n : ''}</strong><div class="ing">${Object.keys(R.in).map(q => `<span class="${count && (S.inv[q] || 0) < R.in[q] ? 'no' : ''}">${img(q)}${R.in[q]}</span>`).join('')}${Object.keys(R.fin || {}).map(f => `<span>${img(f)}${R.fin[f]}</span>`).join('')}${R.fout ? '<span>→</span>' + Object.keys(R.fout).map(f => `<span>${img(f)}${R.fout[f]}</span>`).join('') : ''}</div></div>${attr}</div>`;
@@ -306,8 +322,8 @@ function bagHTML() {
 }
 function menuHTML() {
   const p = ui.page, back = '<div class="row"><button data-page="">Назад</button></div>';
-  if (p === 'set') return `<h3>Управление</h3><div class="modes">${[1, 2, 3].map(i => `<button data-m="${i}" class="${S.mode === i ? 'on' : ''}" aria-pressed="${S.mode === i}"><strong>${MODES[i][0]}</strong><span>${MODES[i][1]}</span></button>`).join('')}</div><h3>Враги</h3><p>${S.war ? 'Жуки нападают, когда до их гнёзд доходит дым завода.' : 'Мирный режим: жуки не нападают.'}</p><button data-a="war">${S.war ? 'Включить мирный режим' : 'Включить врагов'}</button>` + back;
-  if (p === 'help') return '<ul><li>Проведите пальцем по карте, чтобы осмотреться. Два пальца меняют масштаб.</li><li>Строить можно в пределах 10 клеток от персонажа, копать в пределах 3.</li><li>Удерживайте палец на руде или дереве, чтобы добывать.</li><li>Нажмите на постройку, чтобы открыть её.</li><li>Когда выбрана постройка, один палец строит, а ходить можно джойстиком.</li><li>Конвейер и трубы ведите пальцем, линия поворачивает сама.</li></ul>' + back;
+  if (p === 'set') return `<h3>Звук</h3><div class="vol">${VOLN.map((n, i) => `<button data-v="${i}" class="${snd.vol === i ? 'on' : ''}" aria-pressed="${snd.vol === i}">${n}</button>`).join('')}</div><p class="dim2">На iPhone звук молчит, если включён беззвучный режим.</p><h3>Управление</h3><div class="modes">${[1, 2, 3].map(i => `<button data-m="${i}" class="${S.mode === i ? 'on' : ''}" aria-pressed="${S.mode === i}"><strong>${MODES[i][0]}</strong><span>${MODES[i][1]}</span></button>`).join('')}</div><h3>Враги</h3><p>${S.war ? 'Жуки нападают, когда до их гнёзд доходит дым завода.' : 'Мирный режим: жуки не нападают.'}</p><button data-a="war">${S.war ? 'Включить мирный режим' : 'Включить врагов'}</button>` + back;
+  if (p === 'help') return '<ul><li>Проведите пальцем по карте, чтобы осмотреться. Два пальца меняют масштаб.</li><li>Строить можно в пределах 10 клеток от персонажа, копать в пределах 3.</li><li>Удерживайте палец на руде или дереве, чтобы добывать.</li><li>Нажмите на постройку, чтобы открыть её.</li><li>Когда выбрана постройка, один палец строит, а ходить можно джойстиком.</li><li>Кнопка со стрелкой рядом со «Снести» отменяет последнее действие, до 50 подряд.</li><li>В окне машины «Копировать рецепт» переносит рецепт на другие машины.</li><li>Конвейер и трубы ведите пальцем, линия поворачивает сама.</li></ul>' + back;
   if (p === 'new') return '<p>Текущий завод будет удалён без возможности вернуть. Точно начать заново?</p><div class="row"><button data-page="">Оставить завод</button><button data-a="wipe" class="danger">Да, начать заново</button></div>';
   return `<div class="mlist"><button data-a="go" class="go">Продолжить игру</button><button data-a="save">Сохранить игру</button><button data-page="set">Настройки</button><button data-page="help">Как играть</button><button data-a="story">История</button><button data-page="new">Новая карта</button></div><p class="dim2">${saveNote()}</p>`;
 }
@@ -332,7 +348,7 @@ function drawSheet(force) {
     if (e.dead) return closeSheet();
     const b = BUILD[e.type], [c, s] = status(e); t = ITEMS[e.type].n;
     if (ui.picking) {
-      const l = Object.keys(RECIPES).filter(i => unlocked(i) && madeIn(i) === KD(e.type) && (!RECIPES[i].fin || b.ports)), ord = TABS.flatMap(t => t[3].flat()), at = i => { const k = ord.indexOf(i); return k < 0 ? 999 : k; }; l.sort((a, b) => at(a) - at(b));
+      const l = Object.keys(RECIPES).filter(i => canMake(e.type, i)), ord = TABS.flatMap(t => t[3].flat()), at = i => { const k = ord.indexOf(i); return k < 0 ? 999 : k; }; l.sort((a, b) => at(a) - at(b));
       if (!l.includes(ui.want)) ui.want = l.includes(e.rec) ? e.rec : null;
       t = 'Выбор рецепта'; h = `<div class="deep"><div class="slots8">${l.map(i => `<button data-q="${i}" class="sl${i === ui.want ? ' sel' : ''}" aria-label="${nameOf(i)}">${img(i)}</button>`).join('')}</div></div><div class="tip">${ui.want ? recipeRow(ui.want, '') + `<div class="row"><button data-r="${ui.want}" class="go">Выбрать</button></div>` : '<p>Нажмите на рецепт, чтобы увидеть состав.</p>'}</div>`;
     }
@@ -354,7 +370,7 @@ function drawSheet(force) {
       const acc = bagList(i => room(e, i, true) > 0);
       if (acc.length) h += `<h3>Положить из инвентаря</h3><div class="chips">${acc.map(i => `<button data-p="${i}">${img(i)}<b>${num(S.inv[i])}</b></button>`).join('')}</div>`;
       else if (b.burner && !e.fuel) h += '<p>В инвентаре нет угля и дерева.</p>';
-      h += '<div class="row">' + (e.out && e.out.n ? '<button data-a="take" class="go">Забрать готовое</button>' : '') + (e.type === 'lab' ? `<button data-a="sci" class="${S.rq.length ? '' : 'go'}">${S.rq.length ? 'Изучается: ' + TECH[S.rq[0]].n.toLowerCase() : 'Выбрать исследование'}</button>` : '') + (/^pipe|^tank/.test(e.type) && (e.nodes?.p.net.mix || e.nodes?.p.net.vol > .01) ? '<button data-a="flush">Слить линию</button>' : '') + (e.type === 'silo' && e.parts >= PARTS ? '<button data-a="fly" class="go">Улететь с планеты</button>' : '') + (isAsm(e.type) && e.type !== 'silo' ? `<button data-a="pick" class="${e.rec ? '' : 'go'}">${e.rec ? 'Сменить рецепт' : 'Выбрать рецепт'}</button>` : '') + (e.hp < maxHp(e) ? `<button data-a="fix" ${S.inv.repair > 0 ? '' : 'disabled'}>Починить${S.inv.repair > 0 ? '' : ': нужен ремкомплект'}</button>` : '') + (b.dir ? '<button data-a="rot">Повернуть</button>' : '') + '<button data-a="del">Снести</button></div>' + `<p class="dim2">${b.d}</p>`;
+      h += '<div class="row">' + (e.out && e.out.n ? '<button data-a="take" class="go">Забрать готовое</button>' : '') + (e.type === 'lab' ? `<button data-a="sci" class="${S.rq.length ? '' : 'go'}">${S.rq.length ? 'Изучается: ' + TECH[S.rq[0]].n.toLowerCase() : 'Выбрать исследование'}</button>` : '') + (/^pipe|^tank/.test(e.type) && (e.nodes?.p.net.mix || e.nodes?.p.net.vol > .01) ? '<button data-a="flush">Слить линию</button>' : '') + (e.type === 'silo' && e.parts >= PARTS ? '<button data-a="fly" class="go">Улететь с планеты</button>' : '') + (isAsm(e.type) && e.type !== 'silo' ? `<button data-a="pick" class="${e.rec ? '' : 'go'}">${e.rec ? 'Сменить рецепт' : 'Выбрать рецепт'}</button>` : '') + (e.hp < maxHp(e) ? `<button data-a="fix" ${S.inv.repair > 0 ? '' : 'disabled'}>Починить${S.inv.repair > 0 ? '' : ': нужен ремкомплект'}</button>` : '') + (b.dir ? '<button data-a="rot">Повернуть</button>' : '') + (e.rec && e.type !== 'silo' ? '<button data-a="copy">Копировать рецепт</button>' : '') + (S.inv[e.type] > 0 ? '<button data-a="same">Ещё такой же</button>' : '') + '<button data-a="del">Снести</button></div>' + `<p class="dim2">${b.d}</p>`;
     }
   }
   $('title').textContent = t; setHTML($('body'), h); if (ui.sheet === 'map') drawMap($('map'), ui.mapz, ui.mapx, ui.mapy);
@@ -374,14 +390,17 @@ $('body').addEventListener('click', ev => {
   else if (q.w) addMod(e, q.w);
   else if (q.u) dropMod(e, +q.u);
   else if (q.a === 'fly') { if (blastOff(e)) { closeSheet(); setBuild(null); ui.path = null; bar(); return; } }
-  else if (q.r) { setRecipe(e, q.r); ui.picking = false; $('body').scrollTop = 0; }
+  else if (q.v) { setVolume(+q.v); play('set'); }
+  else if (q.a === 'copy') { const r = e.rec; setBuild(null); closeSheet(); ui.paste = r; bar(); return; }
+  else if (q.a === 'same') { ui.dir = e.d; return setBuild(e.type, e.rec); }
+  else if (q.r) { newStep(); doRecipe(e, q.r); ui.picking = false; $('body').scrollTop = 0; }
   else if (q.p) { const n = Math.min(S.inv[q.p] || 0, room(e, q.p, true), KD(e.type) === 'chest' ? 1e9 : FUEL(q.p) && BUILD[e.type].burner ? 5 : Math.max(20, e.rec && RECIPES[e.rec].in[q.p] || 0)); if (n > 0) { S.inv[q.p] -= n; put(e, q.p, n); } }
   else if (q.t) { const n = e.inv[q.t]; if (n) { delete e.inv[q.t]; give(q.t, n); } }
   else if (q.a === 'take') { if (e.out) { give(e.out.i, e.out.n); e.out = null; } }
   else if (q.a === 'pick') { ui.picking = true; $('body').scrollTop = 0; }
   else if (q.a === 'rot') rotateSel(e);
   else if (q.a === 'flush') flushNet(e.nodes.p.net);
-  else if (q.a === 'del') { removeEnt(e); closeSheet(); }
+  else if (q.a === 'del') { newStep(); const why = doRemove(e); if (why) refuse(why); else closeSheet(); }
   else if (q.a === 'go') closeSheet();
   else if (q.z) ui.mapz = Math.max(.35, Math.min(4, ui.mapz * q.z));
   else if (q.a === 'war') setWar(!S.war);
@@ -466,7 +485,7 @@ function frame(now) {
   if (playing) { moveMe(dt); digging(dt); combat(dt, now); }
   if (dirty) rebuild();
   drawWorld(G, W, H, dpr, now, ui);
-  if (playing && now - uiT > 200) { uiT = now; hud(now); bar(); drawSheet(); }
+  if (playing && now - uiT > 200) { uiT = now; hud(now); hum(true); bar(); drawSheet(); }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

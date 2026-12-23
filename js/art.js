@@ -516,8 +516,9 @@ function drawOverlay(g, vis, now, ui) {
     else if (BUILD[e.type].electric) { g.fillStyle = '#fff'; g.beginPath(); for (const [a, b] of [[.15, -.75], [-.45, .12], [-.05, .12], [-.15, .75], [.45, -.12], [.05, -.12]]) g.lineTo(x + a * r, y + b * r); g.fill(); }
     else { g.fillStyle = '#fff'; g.beginPath(); g.moveTo(x, y - r * .75); g.bezierCurveTo(x + r * .8, y, x + r * .55, y + r * .7, x, y + r * .7); g.bezierCurveTo(x - r * .55, y + r * .7, x - r * .8, y, x, y - r * .75); g.fill(); }
   }
-  if (type || ui.remove) { g.setLineDash([.4, .3]); g.lineWidth = .07; g.strokeStyle = 'rgba(255,255,255,.5)'; circ(g, S.me.x, S.me.y, REACH); g.stroke(); g.setLineDash([]); }
+  if (type || ui.remove || ui.paste) { g.setLineDash([.4, .3]); g.lineWidth = .07; g.strokeStyle = 'rgba(255,255,255,.5)'; circ(g, S.me.x, S.me.y, REACH); g.stroke(); g.setLineDash([]); }
   if (type === 'turret') { g.lineWidth = .07; g.strokeStyle = 'rgba(255,120,90,.8)'; for (const e of [...vis.filter(e => e.type === 'turret'), ui.ghost].filter(Boolean)) { circ(g, e.x + 1, e.y + 1, 18); g.stroke(); } }
+  if (ui.paste) { g.lineWidth = .1; for (const e of vis) if (canMake(e.type, ui.paste)) { g.strokeStyle = e.rec === ui.paste ? '#7fd67f' : '#f3a33c'; rr(g, e.x + .05, e.y + .05, e.w - .1, e.h - .1, .15); g.stroke(); } }
   if (ui.path && ui.path.length) { const [a, b] = ui.path[ui.path.length - 1]; g.lineWidth = .08; g.strokeStyle = '#fff'; circ(g, a, b, .25 + .06 * Math.sin(now / 150)); g.stroke(); }
   if (ui.near && S.mode === 2 && !type) { const n = ui.near; g.strokeStyle = '#ffd34d'; g.lineWidth = .09; if (n.e) rr(g, n.e.x - .03, n.e.y - .03, n.e.w + .06, n.e.h + .06, .15); else rr(g, n.x + .03, n.y + .03, .94, .94, .2); g.stroke(); }
   if (ui.sel && !ui.sel.dead) { const e = ui.sel; g.strokeStyle = '#fff'; g.lineWidth = .08; rr(g, e.x - .04, e.y - .04, e.w + .08, e.h + .08, .15); g.stroke(); if (/drill/.test(e.type)) markOut(g, e.type, e.x, e.y, e.d); drawPorts(g, e.type, e.x, e.y, e.d, e.rec); }

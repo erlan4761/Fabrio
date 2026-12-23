@@ -137,7 +137,7 @@ function hitEnt(e, d) {
 }
 function hitMe(d) {
   if (flight) return;
-  const a = Object.keys(ARMOR).find(i => S.inv[i] > 0); S.hp -= a ? soak(d, ARMOR[a]) : d; S.calm = 0;
+  const a = Object.keys(ARMOR).find(i => S.inv[i] > 0); S.hp -= a ? soak(d, ARMOR[a]) : d; S.calm = 0; events.sfx('ouch');
   if (S.hp > 0) return;
   while (S.queue.length) cancelCraft(0);
   const inv = {}; for (const i in S.inv) if (S.inv[i] > 0) inv[i] = S.inv[i];

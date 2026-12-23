@@ -3,7 +3,7 @@
 const CH = 32;
 let S;              // состояние игры
 let grid, chunks, cells, dirty, nets, steamNets, laneOrder = [];
-const events = {chunk() {}, toast() {}, gain() {}, tech() {}};
+const events = {chunk() {}, toast() {}, gain() {}, tech() {}, sfx() {}};
 
 const K = (x, y) => (x + 1e6) * 4194304 + (y + 1e6);
 const mod = (a, n) => ((a % n) + n) % n;
@@ -609,7 +609,7 @@ function tick() {
   tickWar();
   if (flight) tickFlight();
   const q = S.queue[0];
-  if (q && (q.left -= DT) <= 0) { S.queue.shift(); for (const i in q.get) give(i, q.get[i]); for (const i in q.mk) made(i, q.mk[i]); }
+  if (q && (q.left -= DT) <= 0) { S.queue.shift(); for (const i in q.get) give(i, q.get[i]); for (const i in q.mk) made(i, q.mk[i]); events.sfx('craft'); }
   if (S.t % 15 === 0) for (const t in TECH) { const m = TECH[t].made; if (m && !S.tech[t] && TECH[t].need.every(q => S.tech[q]) && S.made[m[0]] >= m[1]) learn(t); }
   if (S.t % 15 === 0 && S.goal < GOALS.length && GOALS[S.goal][1]()) S.goal++;
 }
@@ -621,14 +621,20 @@ function newGame(seed) {
   nestGrid = new Map(); resetWorld(); warInit({}); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
 }
 const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt', 'hp', 'ammo', 'rounds', 'rk', 'fl', 'mods', 'bonus', 'parts'];
+function packEnt(e) {
+  const o = {}; for (const k of KEEP) if (e[k] !== undefined && e[k] !== null) o[k] = typeof e[k] === 'number' ? Math.round(e[k] * 1e3) / 1e3 : e[k];
+  const ls = segsOf(e).flatMap(s => s.l); if (ls.some(l => l.length)) o.l = ls.map(l => l.map(q => [q.i, Math.round(q.p * 1e3) / 1e3]));
+  return o;
+}
+function unpackEnt(s) {
+  const e = Object.assign(newEnt(s.type, s.x, s.y, s.d), s);
+  if (isLane(e)) { if (e.sub) delete e.l; const ls = (s.l || []).map(l => l.map(([i, p]) => ({i, p}))); segsOf(e).forEach((g, k) => { g.l = [ls[k * 2] || [], ls[k * 2 + 1] || []]; }); }
+  return e;
+}
 function saveData() {
   if (!dirty) syncFluids();
   if (steamNets) for (const n of steamNets) for (const e of n.members) e.st = Math.round(n.pool / n.members.length);
-  const ents = S.ents.map(e => {
-    const o = {}; for (const k of KEEP) if (e[k] !== undefined && e[k] !== null) o[k] = typeof e[k] === 'number' ? Math.round(e[k] * 1e3) / 1e3 : e[k];
-    const ls = segsOf(e).flatMap(s => s.l); if (ls.some(l => l.length)) o.l = ls.map(l => l.map(q => [q.i, Math.round(q.p * 1e3) / 1e3]));
-    return o;
-  });
+  const ents = S.ents.map(packEnt);
   const {seed, t, inv, made, auto, queue, goal, cam, mode, me, wreck, tech, rq, rp, wins, wonAt} = S;
   return JSON.stringify({...warSave(), v: 1, at: Date.now(), seed, t, inv, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, wins, wonAt, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], wells: [...S.wells], ents});
 }
@@ -638,8 +644,7 @@ function loadData(str) {
   resetWorld(); warInit(o);
   for (const s of o.ents) {
     if (!BUILD[s.type]) continue;
-    const e = Object.assign(newEnt(s.type, s.x, s.y, s.d), s);
-    if (isLane(e)) { if (e.sub) delete e.l; const ls = (s.l || []).map(l => l.map(([i, p]) => ({i, p}))); segsOf(e).forEach((g, k) => { g.l = [ls[k * 2] || [], ls[k * 2 + 1] || []]; }); }
+    const e = unpackEnt(s);
     attach(e); S.ents.push(e);
   }
   if (o.wreck === undefined) { S.wreck = true; for (const e of S.ents) if (e.x < WRECK.x + WRECK.w && e.x + e.w > WRECK.x && e.y < WRECK.y + WRECK.h && e.y + e.h > WRECK.y) S.wreck = false; }
