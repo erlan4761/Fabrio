@@ -97,7 +97,7 @@ function cut(x, y) {      // убрать дерево или камень с к
 function chop(x, y) { const l = cut(x, y); for (const i in l) give(i, l[i]); return l; }
 
 // ---------- инвентарь игрока и ручной крафт ----------
-function give(i, n) { if (n) { S.inv[i] = (S.inv[i] || 0) + n; if (!S.creative) events.gain(i, n); } }
+function give(i, n) { if (n) { S.inv[i] = (S.inv[i] || 0) + n; events.gain(i, n); } }
 function made(i, n, auto) { plus(nowStat.m, i, n); S.made[i] = (S.made[i] || 0) + n; if (auto) S.auto[i] = (S.auto[i] || 0) + n; }
 const unlocked = i => ITEMS[i]?.dev ? !!S.creative : !LOCK[i] || !!S.tech[LOCK[i]];
 // Просчитать крафт вместе с промежуточными деталями

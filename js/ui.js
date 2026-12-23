@@ -23,7 +23,24 @@ const num = n => n === LOTS ? '∞' : n >= 10000 ? Math.floor(n / 1000) + 'к' :
 let toastT;
 function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), 2600); }
 const gains = new Map();
-events.gain = (i, n) => { if (playing) gains.set(i, {n: (gains.get(i)?.n || 0) + n, t: performance.now()}); };
+// Полученное касанием всплывает у пальца, остальное (крафт, роботы) копится в списке слева
+let hand = null, catchBag = null, lastPop = null;      // hand: где палец в этом событии; между событиями и в кадре его нет
+for (const t of ['pointerdown', 'pointermove', 'pointerup', 'click']) addEventListener(t, e => { hand = e.isTrusted && (t !== 'click' || e.detail) ? [px(e), py(e)] : null; }, true);
+events.gain = (i, n) => {
+  if (!playing) return;
+  if (!hand) { if (!S.creative) gains.set(i, {n: (gains.get(i)?.n || 0) + n, t: performance.now()}); return; }
+  if (!catchBag) { const at = hand; catchBag = new Map(); queueMicrotask(() => { const m = catchBag; catchBag = null; popGain(m, ...at); }); }
+  catchBag.set(i, (catchBag.get(i) || 0) + n);
+};
+function popGain(m, x, y) {
+  const now = performance.now(), one = m.size === 1 && [...m.keys()][0];
+  if (lastPop && one && lastPop.one === one && now - lastPop.t < 200) { m.set(one, m.get(one) + lastPop.m.get(one)); lastPop.el.remove(); }      // быстрый снос подряд складывается
+  const el = document.createElement('div'), l = [...m], more = l.length - 5; el.className = 'pop';
+  el.innerHTML = l.slice(0, 5).map(([i, n]) => `<div>${img(i)}+${num(n)} <i>(${num(S.inv[i] || 0)})</i></div>`).join('') + (more > 0 ? `<div><i>и ещё ${more}</i></div>` : '');
+  el.onanimationend = () => el.remove(); $('pops').append(el); while ($('pops').children.length > 12) $('pops').firstChild.remove();
+  const w = el.offsetWidth / 2 + 6, h = el.offsetHeight; el.style.left = Math.max(w, Math.min(W - w, x)) + 'px'; el.style.top = Math.max(84, y - 40 - h) + 'px';      // выше пальца, но не за краем экрана
+  lastPop = {one, m, el, t: now};
+}
 const setHTML = (el, h) => { if (el._h !== h) { el._h = h; el.innerHTML = h; } };
 
 // ---------- касания: один палец действует, два двигают и масштабируют ----------
@@ -277,7 +294,7 @@ function digging(dt) {
   const t = tile(x, y); const scrap = inWreck(x, y); const fish = fishAt(x, y, t); if (!handOre(t) && !t.tree && !scrap && !fish) { ui.mine = null; if (g1) g1.dig = null; return; }
   if (!scrap && !(bagRoom(fish ? 'fish' : t.tree ? isRock(t.tree) ? 'stone' : 'wood' : ORES[t.ore]) > 0)) { complain(FULLBAG); ui.mine = null; if (g1) { g1.dig = null; g1.moved = true; } ui.act = false; return; }
   if ((ui.mine.s = (ui.mine.s || 0) - dt) <= 0) { ui.mine.s = .3; play(t.tree && !isRock(t.tree) && !scrap ? 'chop' : 'pick', x, y); }
-  if ((ui.mine.q += dt * (S.tech.axe ? 2 : 1) / (scrap ? 3 : t.tree ? isRock(t.tree) ? 1.6 : .5 : .65)) >= 1) { ui.mine.q = 0; if (scrap) scrapWreck(); else if (fish) catchFish(x, y); else if (t.tree) { const l = chop(x, y); for (const i in l) made(i, l[i]); } else { const i = mineTile(x, y); give(i, 1); made(i, 1); } play('got'); buzz(); }
+  if ((ui.mine.q += dt * (S.tech.axe ? 2 : 1) / (scrap ? 3 : t.tree ? isRock(t.tree) ? 1.6 : .5 : .65)) >= 1) { ui.mine.q = 0; hand = !ui.act && ptr.size ? [...ptr.values()][0] : [(x + .5 - S.cam.x) * S.cam.z + W / 2, (y - S.cam.y) * S.cam.z + H / 2 + 20]; if (scrap) scrapWreck(); else if (fish) catchFish(x, y); else if (t.tree) { const l = chop(x, y); for (const i in l) made(i, l[i]); } else { const i = mineTile(x, y); give(i, 1); made(i, 1); } hand = null; play('got'); buzz(); }
 }
 
 // ---------- персонаж: джойстик, кнопка действия, камера ----------
@@ -804,7 +821,7 @@ function hud(now) {
   if (r) { setHTML($('study'), `${img(techIcon(r))}<span>${TECH[r].n}</span><i></i>`); $('study').lastChild.style.width = studyPct(r) + '%'; }
   const rn = S.ghosts.size ? reachable() : 0; $('raise').hidden = !rn; if (rn) $('raise').textContent = `Построить: ${rn}`;
   for (const [i, g] of gains) if (now - g.t > 1800) gains.delete(i);
-  setHTML($('gains'), [...gains].slice(-4).map(([i, g]) => `<div>${img(i)}+${num(g.n)}</div>`).join(''));
+  setHTML($('gains'), [...gains].slice(-4).map(([i, g]) => `<div>${img(i)}+${num(g.n)} (${num(S.inv[i] || 0)})</div>`).join(''));
 }
 $('queue').onclick = () => { cancelCraft(S.queue.length - 1); toast('Последний крафт отменён'); };
 
@@ -855,7 +872,7 @@ $('play').onclick = () => shelf[KEY] ? enter(false) : askNew();
 $('dev').onclick = () => enter(true);
 // Начать показ загруженного или нового мира с чистого листа
 function settleIn() {
-  closeMap(); closeSheet(); setBuild(null); used = []; pace = 1; ptr.clear(); g1 = pinch = null; gains.clear(); maxMemo.clear();
+  closeMap(); closeSheet(); setBuild(null); used = []; pace = 1; ptr.clear(); g1 = pinch = null; gains.clear(); $('pops').innerHTML = ''; maxMemo.clear();
   Object.assign(ui, {path: null, mine: null, alarm: null, fire: false, item: null, tech: null, train: null, car: null, remove: false, paste: null, frame: null, print: null});
   S.cam.x = S.me.x; S.cam.y = S.me.y; $('craft').hidden = !!S.creative; bar();
 }
@@ -881,6 +898,7 @@ let last = performance.now(), acc = 0, uiT = 0;
 // Следующий кадр заказан заранее: если что-то упадёт, игра не застынет
 let oops = 0;
 function frame(now) {
+  hand = null;
   requestAnimationFrame(frame);
   const dt = Math.min(.25, (now - last) / 1000); last = now; const k = S.creative ? pace : 1, till = now + 40; acc += dt * k;
   for (let i = 0; acc >= DT && i < 8 * k && (i < 8 || performance.now() < till); i++) { tick(); acc -= DT; }
