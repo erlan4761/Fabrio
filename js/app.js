@@ -11,12 +11,19 @@ const appNote = () => app.state === 'load' ? `Скачиваю игру, что�
 function appState(s) { app.state = s; showApp(); }
 // Новая версия включается только на стартовом экране, чтобы не прервать игру
 const newVersion = () => !!(app.reg?.waiting && navigator.serviceWorker.controller);
-function applyNew() { app.reg.waiting.postMessage('go'); }
+// Браузер иногда так и держит новую версию в ожидании. Тогда один раз перечитываем страницу: после этого она включается
+function applyNew() {
+  const w = app.reg.waiting; if (!w || app.asked) return; app.asked = true; w.postMessage('go');
+  setTimeout(() => {
+    app.asked = false; if (!app.reg.waiting || playing && !app.restart || app.got || $('fpaste')?.value) return;
+    try { if (sessionStorage.getItem('fabrio-again')) return; sessionStorage.setItem('fabrio-again', '1'); } catch { return; } location.reload();
+  }, 2500);
+}
 async function startOffline() {
   if (!onSite || !('serviceWorker' in navigator)) return;
   const sw = navigator.serviceWorker; let had = !!sw.controller;
   sw.addEventListener('message', e => { if (e.data?.pct !== undefined && !had) { app.pct = e.data.pct; appState('load'); } });
-  sw.addEventListener('controllerchange', () => { if (had && (!playing || app.restart)) location.reload(); had = true; });
+  sw.addEventListener('controllerchange', () => { try { sessionStorage.removeItem('fabrio-again'); } catch {} if (had && (!playing || app.restart)) location.reload(); had = true; });
   try {
     const reg = app.reg = await sw.register('sw.js', {updateViaCache: 'none'});
     const watch = w => w?.addEventListener('statechange', () => {
