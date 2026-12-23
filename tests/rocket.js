@@ -7,8 +7,8 @@ const P=(t,x,y,d=0)=>{const w=place(t,O+x,y,d);if(w)ok(0,'place '+t+' '+x+','+y+
 const trun=s=>{for(let i=0;i<s*30;i++){if(dirty)rebuild();for(const e of S.ents)if(BUILD[e.type].electric)e.net={sat:1};tick()}};
 // дерево наук и рецептов замкнуто: с пустого старта можно дойти до шахты
 {const T=new Set(),I=new Set(['iron_ore','copper_ore','coal','stone','wood']),F=new Set(['water']);let n=-1;const kinds={assembler:'assembler',chem:'chem',refinery:'refinery',silo:'silo'};
-while(n!==T.size+I.size+F.size){n=T.size+I.size+F.size;for(const i in SMELT)if(I.has(i)&&(!SMELT[i].tech||T.has(SMELT[i].tech)))I.add(SMELT[i].out);if(I.has('pumpjack'))F.add('crude');
-for(const r in RECIPES){const R=RECIPES[r];if(LOCK[r]&&!T.has(LOCK[r]))continue;if(R.by&&!I.has(R.by==='assembler'&&R.fin?'assembler2':R.by))continue;if(Object.keys(R.in).every(i=>I.has(i))&&Object.keys(R.fin||{}).every(f=>F.has(f))){if(R.n)I.add(R.out||r);for(const f in R.fout||{})F.add(f)}}
+while(n!==T.size+I.size+F.size){n=T.size+I.size+F.size;for(const i in SMELT)if(I.has(i)&&(!SMELT[i].tech||T.has(SMELT[i].tech)))I.add(SMELT[i].out);if(I.has('pumpjack'))F.add('crude');if(I.has('drill')&&T.has('uranium_mining')&&F.has('acid'))I.add('uranium_ore');if(I.has('reactor')&&I.has('fuel_cell'))I.add('spent_cell');if(I.has('silo')&&I.has('satellite'))I.add('space');
+for(const r in RECIPES){const R=RECIPES[r];if(LOCK[r]&&!T.has(LOCK[r]))continue;if(R.by&&!I.has(R.by==='assembler'&&R.fin?'assembler2':R.by))continue;if(Object.keys(R.in).every(i=>I.has(i))&&Object.keys(R.fin||{}).every(f=>F.has(f))){if(R.n)I.add(R.out||r);if(R.rare)I.add(R.rare[0]);for(const f in R.fout||{})F.add(f)}}
 for(const t in TECH){const q=TECH[t];if(q.need.every(x=>T.has(x))&&(q.made?I.has(q.made[0])||F.has(q.made[0]):I.has('lab')&&q.packs.every(p=>I.has(p))))T.add(t)}}
 const miss=[...Object.keys(TECH).filter(t=>!T.has(t)),...Object.keys(ITEMS).filter(i=>!I.has(i)&&i!=='rocket_part')];ok(!miss.length,'everything reachable '+miss);ok(I.has('silo')&&Object.keys(FLUIDS).every(f=>f==='steam'||F.has(f)),'fluids '+[...F])}
 // автомат 2 с жидкостью: порт появляется только с нужным рецептом
@@ -24,6 +24,6 @@ fresh();{const L=P('lab',5,5);addMod(L,'prod_module');for(const p of PACKS)put(L
 fresh();{const e=P('silo',5,-5);ok(e.w===9&&e.rec==='rocket_part','silo');for(let k=0;k<100;k++){for(const i of['lds','proc_unit','rocket_fuel'])put(e,i,10)}ok(!blastOff(e),'not ready');trun(305);ok(e.parts===100&&e.stat==='ready','100 parts '+e.parts+' left '+e.inp.lds);const s=saveData();loadData(s);const q=entAt(O+5,-5);ok(q.parts===100,'saved');let win=0;events.win=()=>win++;ok(blastOff(q)&&!blastOff(q),'launch');trun(5);const mid=saveData();trun(6);ok(win===1&&S.wins===1&&q.parts===0&&!flight&&q.launch===undefined,'win');
 loadData(mid);ok(entAt(O+5,-5).parts===100&&!flight,'reload in flight keeps rocket');const r=entAt(O+5,-5),n=S.inv.lds;removeEnt(r);ok(S.inv.lds===n+1000,'taking down returns parts')}
 {const s=saveData(),o=JSON.parse(s);delete o.wins;loadData(JSON.stringify(o));trun(1);ok(!S.wins,'old save')}
-ok(GOALS.length===37,'goals '+GOALS.length);
+ok(GOALS.length===43,'goals '+GOALS.length);
 `;
-globalThis.process=process;vm.runInThisContext(['data','sim','oil','rocket','war','edit','train','robot'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);
+globalThis.process=process;vm.runInThisContext(['data','sim','oil','rocket','war','edit','train','robot','atom'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);

@@ -42,7 +42,7 @@ const LOOPS = {
 };
 const LOUD = {drill: .2, fire: .1, asm: .13, steam: .17, chem: .13, rocket: 1}, TAU2 = Math.PI * 2;
 const saw = x => 2 * (x - Math.floor(x)) - 1, beat = (t, hz, k) => Math.exp(-k * (t * hz - Math.floor(t * hz)) / hz);
-const loopOf = t => /drill/.test(t) || t === 'pumpjack' ? 'drill' : t === 'electric_furnace' ? 'asm' : /furnace/.test(t) ? 'fire' : /^assembler|^silo/.test(t) ? 'asm' : t === 'boiler' || t === 'engine' ? 'steam' : t === 'chem' || t === 'refinery' ? 'chem' : null;
+const loopOf = t => /drill/.test(t) || t === 'pumpjack' ? 'drill' : t === 'electric_furnace' ? 'asm' : /furnace/.test(t) ? 'fire' : /^assembler|^silo|^centrifuge/.test(t) ? 'asm' : /^(boiler|engine|turbine|exchanger|reactor)$/.test(t) ? 'steam' : t === 'chem' || t === 'refinery' ? 'chem' : null;
 function loopBuffer(ac, k) {
   const sr = ac.sampleRate, n = sr * 2, f = Math.floor(sr * .15), raw = new Float32Array(n + f), low = {};
   const r = a => { low[a] = (low[a] || 0) + a * (Math.random() * 2 - 1 - (low[a] || 0)); return low[a]; };
@@ -98,7 +98,7 @@ function humLevels() {
 function hum(on) {
   const ac = snd.ac; if (!ac || !snd.vol || ac.state !== 'running') return;
   const sum = on ? humLevels() : {};
-  if (on && flight) sum.rocket = 1;
+  if (on && flight) sum.rocket = flight.sat ? heard(flight.x + 4.5, flight.y + 4.5, 40) : 1;
   let made = false;
   for (const k in LOOPS) {
     const v = sum[k] ? LOUD[k] * sum[k] : 0; let l = snd.loops[k];

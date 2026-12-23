@@ -41,12 +41,17 @@ const ITEMS = {
   rail: {n: 'Рельсы', stack: 100}, station: {n: 'Станция', stack: 10}, loco: {n: 'Паровоз', stack: 5}, wagon: {n: 'Грузовой вагон', stack: 5}, concrete: {n: 'Бетон', stack: 100}, purple: {n: 'Фиолетовая колба', stack: 200}, yellow: {n: 'Жёлтая колба', stack: 200},
   solar: {n: 'Солнечная панель', stack: 50}, accumulator: {n: 'Аккумулятор', stack: 50}, lamp: {n: 'Лампа', stack: 50},
   roboport: {n: 'Дронстанция', stack: 10}, build_bot: {n: 'Строительный робот', stack: 50}, logi_bot: {n: 'Логистический робот', stack: 50}, provider: {n: 'Сундук снабжения', stack: 50}, storage: {n: 'Сундук-хранилище', stack: 50}, requester: {n: 'Сундук запроса', stack: 50},
+  speed_module2: {n: 'Модуль скорости 2', stack: 50}, speed_module3: {n: 'Модуль скорости 3', stack: 50}, prod_module2: {n: 'Модуль продуктивности 2', stack: 50}, prod_module3: {n: 'Модуль продуктивности 3', stack: 50},
+  eff_module: {n: 'Модуль экономии', stack: 50}, eff_module2: {n: 'Модуль экономии 2', stack: 50}, eff_module3: {n: 'Модуль экономии 3', stack: 50}, beacon: {n: 'Маяк', stack: 20}, radar: {n: 'Радар', stack: 50},
+  satellite: {n: 'Спутник', stack: 1}, space: {n: 'Космическая колба', stack: 2000},
+  uranium_ore: {n: 'Урановая руда', stack: 50}, u235: {n: 'Уран-235', stack: 100}, u238: {n: 'Уран-238', stack: 100}, fuel_cell: {n: 'Урановый стержень', stack: 50}, spent_cell: {n: 'Отработанный стержень', stack: 50}, nuclear_fuel: {n: 'Ядерное топливо', stack: 1, fuel: 1210000},
+  centrifuge: {n: 'Центрифуга', stack: 50}, reactor: {n: 'Атомный реактор', stack: 10}, heat_pipe: {n: 'Тепловая труба', stack: 50}, exchanger: {n: 'Теплообменник', stack: 50}, turbine: {n: 'Паровая турбина', stack: 10},
   assembler3: {n: 'Сборочный автомат 3', stack: 50}, silo: {n: 'Ракетная шахта', stack: 1}, rocket_part: {n: 'Часть ракеты', stack: 5},
 };
 
 // Жидкости живут только в трубах, цистернах и машинах
 const FLUIDS = {water: {n: 'Вода', c: '#4fb0c8'}, steam: {n: 'Пар', c: '#e8e8e0'}, crude: {n: 'Сырая нефть', c: '#3a2b3f'}, gas: {n: 'Нефтяной газ', c: '#b36ad6'}, light: {n: 'Лёгкая нефть', c: '#e8ab35'}, heavy: {n: 'Тяжёлая нефть', c: '#c4512a'}, acid: {n: 'Серная кислота', c: '#cfe03a'}, lube: {n: 'Смазка', c: '#3f9a4a'}};
-const PACKS = ['red', 'green', 'blue', 'purple', 'yellow'];
+const PACKS = ['red', 'green', 'blue', 'purple', 'yellow', 'space'];
 
 // Постройки: размеры для направления 0; kw — потребление; ports — выходы труб [x, y, сторона, жидкость]
 const BUILD = {
@@ -54,7 +59,7 @@ const BUILD = {
   burner_inserter: {w: 1, h: 1, dir: 1, half: .83, kw: 94, burner: 1, d: 'Перекладывает предметы по стрелке. Работает на угле, берёт его сам, если перекладывает уголь.'},
   inserter: {w: 1, h: 1, dir: 1, half: .6, kw: 13, electric: 1, d: 'Перекладывает предметы по стрелке. Нужен ток.'},
   burner_drill: {w: 2, h: 2, dir: 1, area: 0, rate: .25, kw: 150, burner: 1, out: [0, 0], d: 'Копает руду под собой и выдаёт её по стрелке.'},
-  drill: {w: 3, h: 3, dir: 1, area: 1, rate: .5, kw: 90, electric: 1, mods: 3, out: [1, 0], d: 'Копает вдвое быстрее, зона 5 на 5. Нужен ток.'},
+  drill: {w: 3, h: 3, dir: 1, area: 1, rate: .5, kw: 90, electric: 1, mods: 3, out: [1, 0], ports: [[0, 1, 3, 'p'], [2, 1, 1, 'p'], [1, 2, 2, 'p']], d: 'Копает вдвое быстрее, зона 5 на 5. Нужен ток. Урану нужна ещё серная кислота: труба подходит сбоку или сзади.'},
   furnace: {w: 2, h: 2, kw: 90, burner: 1, d: 'Плавит руду в плиты, камень в кирпич.'},
   assembler: {w: 3, h: 3, kw: 75, electric: 1, speed: .5, d: 'Собирает предметы по выбранному рецепту. Нужен ток.'},
   chest: {w: 1, h: 1, slots: 16, d: 'Хранит 16 стопок предметов.'},
@@ -95,6 +100,13 @@ const BUILD = {
   provider: {kind: 'chest', w: 1, h: 1, slots: 48, d: 'Отсюда роботы берут вещи для стройки и доставки.'},
   storage: {kind: 'chest', w: 1, h: 1, slots: 48, d: 'Сюда роботы складывают снесённое и лишнее, отсюда же и берут.'},
   requester: {kind: 'chest', w: 1, h: 1, slots: 48, d: 'Роботы сами приносят сюда то, что вы запросили.'},
+  beacon: {w: 3, h: 3, kw: 480, electric: 1, mods: 2, d: 'Раздаёт свои модули всем машинам в трёх клетках вокруг. Принимает модули скорости и экономии.'},
+  radar: {w: 3, h: 3, kw: 300, electric: 1, d: 'Открывает карту: сразу рядом, а дальше по одному участку, до 14 участков во все стороны.'},
+  centrifuge: {w: 3, h: 3, kw: 350, electric: 1, speed: 1, mods: 2, d: 'Делит урановую руду на уран-238 и редкий уран-235.'},
+  reactor: {w: 5, h: 5, d: 'Стержень горит 200 секунд и даёт 40 МВт тепла. Реакторы вплотную друг к другу греют сильнее. Стержень горит, даже если тепло не нужно.'},
+  heat_pipe: {w: 1, h: 1, line: 1, d: 'Проводит тепло от реактора к теплообменникам. Ведите пальцем.'},
+  exchanger: {w: 3, h: 2, dir: 1, ports: [[0, 1, 3, 'w'], [2, 1, 1, 'w'], [1, 0, 0, 's']], d: 'Тепло входит сзади, вода с боков, пар выходит спереди. Работает от 500 градусов, на реактор нужно 4 штуки.'},
+  turbine: {w: 3, h: 5, dir: 1, power: 5820, ports: [[1, 0, 0, 's'], [1, 4, 2, 's']], d: 'До 5,8 МВт на горячем паре теплообменника. От пара из бойлера только 1,8 МВт.'},
   turret: {w: 2, h: 2, d: 'Сама стреляет по врагам в радиусе 18 клеток. Патроны можно положить рукой или манипулятором.'},
   wall: {w: 1, h: 1, line: 1, d: 'Задерживает жуков. Ведите пальцем, чтобы построить ряд.'},
   pole: {w: 1, h: 1, reach: 7.5, cover: 2.5, d: 'Питает постройки в зоне 5 на 5. Провод тянется сам на 7 клеток.'},
@@ -139,6 +151,13 @@ const RECIPES = {
   station: {t: .5, n: 1, in: {circuit: 5, iron_plate: 6, stick: 6, steel: 3}}, loco: {t: 4, n: 1, in: {engine_unit: 20, circuit: 10, steel: 30}}, wagon: {t: 1, n: 1, in: {gear: 10, iron_plate: 20, steel: 20}},
   roboport: {t: 5, n: 1, in: {adv_circuit: 45, gear: 45, steel: 45}}, build_bot: {t: .5, n: 1, in: {robot_frame: 1, circuit: 2}}, logi_bot: {t: .5, n: 1, in: {robot_frame: 1, adv_circuit: 2}},
   provider: {t: .5, n: 1, in: {steel_chest: 1, circuit: 3, adv_circuit: 1}}, storage: {t: .5, n: 1, in: {steel_chest: 1, circuit: 3, adv_circuit: 1}}, requester: {t: .5, n: 1, in: {steel_chest: 1, circuit: 3, adv_circuit: 1}},
+  eff_module: {t: 15, n: 1, in: {adv_circuit: 5, circuit: 5}}, speed_module2: {t: 30, n: 1, in: {speed_module: 4, adv_circuit: 5, proc_unit: 5}}, speed_module3: {t: 60, n: 1, in: {speed_module2: 4, adv_circuit: 5, proc_unit: 5}}, prod_module2: {t: 30, n: 1, in: {prod_module: 4, adv_circuit: 5, proc_unit: 5}}, prod_module3: {t: 60, n: 1, in: {prod_module2: 4, adv_circuit: 5, proc_unit: 5}}, eff_module2: {t: 30, n: 1, in: {eff_module: 4, adv_circuit: 5, proc_unit: 5}}, eff_module3: {t: 60, n: 1, in: {eff_module2: 4, adv_circuit: 5, proc_unit: 5}}, 
+  beacon: {t: 15, n: 1, in: {adv_circuit: 20, circuit: 20, cable: 10, steel: 10}}, radar: {t: .5, n: 1, in: {circuit: 5, gear: 5, iron_plate: 10}}, satellite: {t: 5, n: 1, in: {accumulator: 100, lds: 100, proc_unit: 100, solar: 100, rocket_fuel: 50, radar: 5}},
+  centrifuge: {t: 4, n: 1, in: {adv_circuit: 100, concrete: 100, gear: 100, steel: 50}}, reactor: {t: 8, n: 1, in: {adv_circuit: 500, concrete: 500, copper_plate: 500, steel: 500}}, heat_pipe: {t: 1, n: 1, in: {copper_plate: 20, steel: 10}},
+  exchanger: {t: 3, n: 1, in: {copper_plate: 100, pipe: 10, steel: 10}}, turbine: {t: 3, n: 1, in: {copper_plate: 50, gear: 50, pipe: 20}}, fuel_cell: {t: 10, n: 10, in: {iron_plate: 10, u235: 1, u238: 19}},
+  // rare — редкая вторая находка вместо основной, extra — что выходит вдобавок, cat — сколько из полученного было вложено
+  uranium: {t: 12, n: 1, in: {uranium_ore: 10}, by: 'centrifuge', out: 'u238', rare: ['u235', .007], n2: 'Переработка урана'}, kovarex: {t: 60, n: 41, in: {u235: 40, u238: 5}, by: 'centrifuge', out: 'u235', extra: {u238: 2}, cat: 40, n2: 'Обогащение урана'},
+  reprocess: {t: 60, n: 3, in: {spent_cell: 5}, by: 'centrifuge', out: 'u238', n2: 'Переработка стержней'}, nuclear_fuel: {t: 90, n: 1, in: {rocket_fuel: 1, u235: 1}, by: 'centrifuge'},
   rail: {t: .5, n: 2, in: {stone: 1, steel: 1, stick: 1}}, purple: {t: 21, n: 3, in: {rail: 30, electric_furnace: 1, prod_module: 1}}, yellow: {t: 21, n: 3, in: {lds: 3, proc_unit: 2, robot_frame: 1}},
   assembler3: {t: .5, n: 1, in: {assembler2: 2, speed_module: 4}}, silo: {t: 30, n: 1, in: {steel: 1000, concrete: 1000, pipe: 100, proc_unit: 200, electric_engine: 200}},
   // by — где делают, руками такое не собрать; fin и fout — жидкости; out — что получается, если имя рецепта другое
@@ -189,6 +208,21 @@ const TECH = {
   modules: {n: 'Модули', cost: 100, t: 30, packs: ['red', 'green'], need: ['adv_circuit'], open: [], note: 'Открывает исследования модулей для машин'},
   speed_module: {n: 'Модуль скорости', cost: 50, t: 30, packs: ['red', 'green'], need: ['modules'], open: ['speed_module']},
   prod_module: {n: 'Модуль продуктивности', cost: 50, t: 30, packs: ['red', 'green'], need: ['modules'], open: ['prod_module']},
+  eff_module: {n: 'Модуль экономии', cost: 50, t: 30, packs: ['red', 'green'], need: ['modules'], open: ['eff_module']},
+  speed_module2: {n: 'Модуль скорости 2', cost: 75, t: 30, packs: ['red', 'green', 'blue'], need: ['speed_module', 'proc_unit'], open: ['speed_module2']}, speed_module3: {n: 'Модуль скорости 3', cost: 300, t: 60, packs: ['red', 'green', 'blue', 'purple'], need: ['speed_module2', 'purple'], open: ['speed_module3']},
+  prod_module2: {n: 'Модуль продуктивности 2', cost: 75, t: 30, packs: ['red', 'green', 'blue'], need: ['prod_module', 'proc_unit'], open: ['prod_module2']}, prod_module3: {n: 'Модуль продуктивности 3', cost: 300, t: 60, packs: ['red', 'green', 'blue', 'purple'], need: ['prod_module2', 'purple'], open: ['prod_module3']},
+  eff_module2: {n: 'Модуль экономии 2', cost: 75, t: 30, packs: ['red', 'green', 'blue'], need: ['eff_module', 'proc_unit'], open: ['eff_module2']}, eff_module3: {n: 'Модуль экономии 3', cost: 300, t: 60, packs: ['red', 'green', 'blue', 'purple'], need: ['eff_module2', 'purple'], open: ['eff_module3']},
+  beacon: {n: 'Маяки', cost: 75, t: 30, packs: ['red', 'green', 'blue', 'purple'], need: ['proc_unit', 'purple', 'modules'], open: ['beacon']}, radar: {n: 'Радар', cost: 20, t: 10, packs: ['red'], need: [], open: ['radar']},
+  uranium_mining: {n: 'Добыча урана', cost: 100, t: 30, packs: ['red', 'green', 'blue'], need: ['blue', 'concrete'], open: [], icon: 'uranium_ore', note: 'Электрический бур берёт урановую руду, если подвести к нему серную кислоту. На карте уран ярко-зелёный'},
+  uranium: {n: 'Переработка урана', made: ['uranium_ore', 1], need: ['uranium_mining'], open: ['centrifuge', 'uranium']},
+  nuclear_power: {n: 'Атомная энергия', cost: 800, t: 30, packs: ['red', 'green', 'blue'], need: ['uranium'], open: ['reactor', 'heat_pipe', 'exchanger', 'turbine', 'fuel_cell']},
+  reprocess: {n: 'Переработка стержней', cost: 50, t: 30, packs: ['red', 'green', 'blue', 'purple'], need: ['nuclear_power', 'purple'], open: ['reprocess']},
+  kovarex: {n: 'Обогащение урана', cost: 1500, t: 30, packs: ['red', 'green', 'blue', 'purple'], need: ['uranium', 'purple', 'rocket_fuel'], open: ['kovarex', 'nuclear_fuel']},
+  mining1: {n: 'Продуктивность добычи', cost: 250, t: 60, packs: ['red', 'green'], need: ['steel', 'green'], open: [], icon: 'drill', note: 'Буры и вышки дают на 10% больше из той же руды'},
+  mining2: {n: 'Продуктивность добычи 2', cost: 500, t: 60, packs: ['red', 'green', 'blue'], need: ['mining1', 'blue'], open: [], icon: 'drill', note: 'Ещё 10%'}, mining3: {n: 'Продуктивность добычи 3', cost: 1000, t: 60, packs: ['red', 'green', 'blue', 'purple', 'yellow'], need: ['mining2', 'purple', 'yellow'], open: [], icon: 'drill', note: 'Ещё 10%'},
+  space: {n: 'Космическая наука', made: ['space', 1], need: ['silo'], open: [], icon: 'space', note: 'Запустите ракету со спутником, и в шахте появится 1000 космических колб. Они открывают бесконечные исследования'},
+  mining_inf: {n: 'Продуктивность добычи', cost: 2500, step: 2500, t: 60, packs: ['red', 'green', 'blue', 'purple', 'yellow', 'space'], need: ['mining3', 'space'], open: [], icon: 'drill', note: 'Каждый уровень даёт ещё 10% руды и нефти. Уровней сколько угодно'},
+  bot_speed_inf: {n: 'Скорость роботов', cost: 1000, twice: 1, t: 60, packs: ['red', 'green', 'blue', 'purple', 'yellow', 'space'], need: ['bot_speed2', 'space'], open: [], icon: 'logi_bot', note: 'Каждый уровень ускоряет роботов на 65%. Уровней сколько угодно'},
   lube: {n: 'Смазка', cost: 50, t: 30, packs: ['red', 'green', 'blue'], need: ['adv_oil'], open: ['lube']},
   electric_engine: {n: 'Электромоторы', cost: 50, t: 30, packs: ['red', 'green', 'blue'], need: ['lube'], open: ['electric_engine']},
   robotics: {n: 'Робототехника', cost: 75, t: 30, packs: ['red', 'green', 'blue'], need: ['battery', 'electric_engine'], open: ['robot_frame']},
@@ -205,7 +239,7 @@ const TECH = {
   purple: {n: 'Фиолетовая наука', cost: 100, t: 30, packs: ['red', 'green', 'blue'], need: ['smelting2', 'prod_module', 'railway'], open: ['purple']},
   yellow: {n: 'Жёлтая наука', cost: 100, t: 30, packs: ['red', 'green', 'blue'], need: ['robotics', 'lds', 'proc_unit'], open: ['yellow']},
   automation3: {n: 'Автоматизация 3', cost: 150, t: 60, packs: ['red', 'green', 'blue', 'purple'], need: ['electric_engine', 'purple', 'speed_module'], open: ['assembler3']},
-  silo: {n: 'Ракетная шахта', cost: 1000, t: 60, packs: ['red', 'green', 'blue', 'purple', 'yellow'], need: ['concrete', 'rocket_fuel', 'purple', 'yellow', 'speed_module'], open: ['silo', 'rocket_part']},
+  silo: {n: 'Ракетная шахта', cost: 1000, t: 60, packs: ['red', 'green', 'blue', 'purple', 'yellow'], need: ['concrete', 'rocket_fuel', 'purple', 'yellow', 'speed_module'], open: ['silo', 'rocket_part', 'satellite']},
   logistics2: {n: 'Логистика 2', cost: 200, t: 30, packs: ['red', 'green'], need: ['logistics', 'green'], open: ['fast_belt', 'fast_under', 'fast_splitter']},
 };
 const LOCK = {}; for (const t in TECH) for (const i of TECH[t].open) LOCK[i] = t;
@@ -214,7 +248,7 @@ const SMELT = {
   iron_ore: {out: 'iron_plate', need: 1, t: 3.2}, copper_ore: {out: 'copper_plate', need: 1, t: 3.2},
   stone: {out: 'brick', need: 2, t: 3.2}, iron_plate: {out: 'steel', need: 5, t: 16, tech: 'steel'},
 };
-const ORES = [null, 'iron_ore', 'copper_ore', 'coal', 'stone'];
+const ORES = [null, 'iron_ore', 'copper_ore', 'coal', 'stone', 'uranium_ore'];
 
 // История: первая ступень. Дальше цели приведут к ракете.
 const STORY = ['Вы учёный с исследовательского корабля «Фабрио». На орбите неизвестной планеты корабль разрушился, и спасательный модуль рухнул сюда.',
@@ -263,4 +297,10 @@ const GOALS = [
   ['Постройте ракетную шахту', () => has('silo')],
   ['Соберите ракету: в шахте должно быть 100 частей', () => S.wins > 0 || S.ents.some(e => e.parts >= 100)],
   ['Подойдите к шахте, откройте её и улетайте с планеты', () => S.wins > 0],
+  ['Изучите и поставьте радар: он откроет карту', () => has('radar')],
+  ['Положите спутник в шахту и запустите ракету', () => S.sats > 0],
+  ['Добудьте 10 урановой руды: она ярко-зелёная на карте', () => S.made.uranium_ore >= 10],
+  ['Запустите атомный реактор', () => S.ents.some(e => e.type === 'reactor' && e.on)],
+  ['Получите ток от паровой турбины', () => S.ents.some(e => e.type === 'turbine' && e.load > .02)],
+  ['Поставьте маяк с модулями', () => S.ents.some(e => e.type === 'beacon' && e.on && e.mods)],
 ];

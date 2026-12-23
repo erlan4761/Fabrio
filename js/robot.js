@@ -54,7 +54,7 @@ function grab(m, i, want, x, y) {      // забрать из ближайшег
   const l = (m.get(i) || []).filter(c => c.inv[i] > 0); if (!l.length) return null; l.sort((a, b) => (a.type === 'storage' ? 0 : 1) - (b.type === 'storage' ? 0 : 1) || Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
   const c = l[0], n = Math.min(want, c.inv[i]); if (!(c.inv[i] -= n)) delete c.inv[i]; return {c, n};
 }
-const cargoMax = () => 1 + (S.tech.bot_cargo ? 1 : 0) + (S.tech.bot_cargo2 ? 1 : 0), botSpeed = b => (b.k === 'logi_bot' ? 3 : 3.6) * (1 + (S.tech.bot_speed ? .35 : 0) + (S.tech.bot_speed2 ? .4 : 0));
+const cargoMax = () => 1 + (S.tech.bot_cargo ? 1 : 0) + (S.tech.bot_cargo2 ? 1 : 0), botSpeed = b => (b.k === 'logi_bot' ? 3 : 3.6) * (1 + (S.tech.bot_speed ? .35 : 0) + (S.tech.bot_speed2 ? .4 : 0) + .65 * levelOf('bot_speed_inf'));
 function flyOut(p, k, job, hold, stops) { if (!--p.bag[k]) delete p.bag[k]; const b = {k, x: p.x + 2, y: p.y + 2, job, hold: hold || {}, way: stops, px: p.x, py: p.y, far: 0}; S.bots.push(b); return b; }
 function giveJobs(n) {                  // раз в полсекунды раздать работу
   const stock = stockOf(n), at = c => [c.x + .5, c.y + .5]; let left = 8;

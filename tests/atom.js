@@ -1,0 +1,38 @@
+// Проверка модулей всех уровней, маяков, спутника, бесконечной науки, урана, реактора и радара: node tests/atom.js
+const fs=require('fs'),vm=require('vm');const d=__dirname+'/../js/';
+const test=`
+function ok(c,m){console.log(c?'ok  ':'FAIL',m);if(!c)process.exitCode=1}
+let O;const fresh=()=>{newGame(42);S.war=false;for(let r=200;;r+=13){let g=1;for(let y=-20;y<20&&g;y++)for(let x=-5;x<45;x++){const t=tile(r+x,y);if(t.water||t.ore||wellAt(r+x,y)){g=0;break}}if(g){O=r;break}}for(const i in ITEMS)S.inv[i]=3000;for(const t in TECH)S.tech[t]=true;for(const t of ['mining1','mining2','mining3'])delete S.tech[t]};
+const P=(t,x,y,d=0)=>{const w=place(t,O+x,y,d);if(w)ok(0,'place '+t+' '+x+','+y+' '+w);return entAt(O+x,y)};
+const near=(a,b,e)=>Math.abs(a-b)<=e,sec=(s,f)=>{for(let i=0;i<s*30;i++){if(dirty)rebuild();if(f)f();tick()}},powered=s=>{for(let i=0;i<s*30;i++){if(dirty)rebuild();for(const e of S.ents)if(BUILD[e.type].electric)e.net={sat:1};tick()}};
+const plug=()=>{for(const e of S.ents)if(BUILD[e.type].electric)e.net={sat:1}};
+// модули и маяки
+fresh();{const a=P('assembler3',0,0);setRecipe(a,'gear');rebuild();plug();for(let i=0;i<4;i++)addMod(a,'speed_module3');let m=modEff(a);ok(near(m.speed,3,1e-9)&&near(m.kw,3.8,1e-9),'4 модуля скорости 3: x'+m.speed+' ток x'+m.kw.toFixed(1));
+while(a.mods)dropMod(a,0);for(let i=0;i<4;i++)addMod(a,'prod_module3');m=modEff(a);ok(near(m.prod,.4,1e-9)&&near(m.speed,.4,1e-9),'4 модуля продуктивности 3: +40%, скорость x'+m.speed.toFixed(2));
+while(a.mods)dropMod(a,0);for(let i=0;i<4;i++)addMod(a,'eff_module3');m=modEff(a);ok(m.kw===.2,'экономия не ниже 20%');while(a.mods)dropMod(a,0);
+const b=P('beacon',3,0),b2=P('beacon',0,3),far=P('beacon',7,0);ok(!addMod(b,'prod_module'),'маяк не берёт продуктивность');for(const q of [b,b2,far])for(let i=0;i<2;i++)addMod(q,'speed_module3');powered(1);m=modEff(a);ok(a.bcs.length===2,'маяк через 4 клетки не достаёт');ok(near(m.speed,1+4*.5*1.5/Math.SQRT2,1e-9),'два маяка: x'+m.speed.toFixed(3));
+doRemove(b);powered(1);ok(near(modEff(a).speed,2.5,1e-9),'один маяк: x'+modEff(a).speed);b2.on=false;ok(modEff(a).speed===1,'без тока маяк молчит')}
+// спутник и бесконечная наука
+fresh();{const e=P('silo',0,0);e.rec=e.rec||'rocket_part';rebuild();e.parts=100;ok(put(e,'satellite',5)===1||e.sat===1,'спутник встал');ok(room(e,'satellite')===0,'второй не лезет');delete S.tech.space;const w=S.wins||0;blastOff(e);powered(1);ok(flight&&!leaving(),'улетает спутник, а не игрок');powered(14);ok(!flight&&e.out&&e.out.i==='space'&&e.out.n===1000&&!e.sat&&(S.wins||0)===w&&S.sats===1,'1000 колб, это не финал');powered(1);ok(S.tech.space,'наука открыта');
+e.auto=1;e.parts=100;e.sat=1;powered(16);ok(e.out.n===2000&&S.sats===2,'запуск без рук');e.parts=5;for(const i in RECIPES.rocket_part.in)e.inp[i]=RECIPES.rocket_part.in[i]*2;powered(8);ok(e.parts>5,'шахта строит дальше, хотя колбы не забрали: '+e.parts);
+const s=saveData();S.lv.mining_inf=2;ok(costOf('mining_inf')===2500*3&&near(mineBonus(),.2,1e-9),'цена третьего уровня '+costOf('mining_inf'));S.lv.bot_speed_inf=1;ok(costOf('bot_speed_inf')===2000,'роботы: следующий уровень вдвое дороже');const q=saveData();loadData(q);ok(S.lv.mining_inf===2&&S.sats===2,'уровни в сохранении');loadData(s);ok(!S.lv.mining_inf,'старое сохранение без уровней');delete S.tech.mining_inf;S.lv={};learn('mining_inf');ok(S.lv.mining_inf===1&&!S.tech.mining_inf&&canStudy('mining_inf')===!(!TECH.mining_inf.need.every(t=>S.tech[t])),'повторяемое')}
+// уран
+fresh();{const u=firstUranium(),X=Math.round(u.x),Y=Math.round(u.y);let c=0,o=0;for(let y=-9;y<10;y++)for(let x=-9;x<10;x++){const t=tile(X+x,Y+y);if(t.ore===URAN)c++;else if(t.ore)o++}ok(c>40&&Math.hypot(X,Y)>95&&Math.hypot(X,Y)<130,'урана '+c+' клеток, до него '+Math.hypot(X,Y).toFixed(0));
+let bx,by;out:for(let y=-4;y<4;y++)for(let x=-4;x<4;x++){let g=1;for(let j=-1;j<4;j++)for(let i=-1;i<4;i++){const t=tile(X+x+i,Y+y+j);if(t.water||t.tree||t.ore!==URAN)g=0}if(g){bx=X+x;by=Y+y;break out}}
+ok(bx!==undefined,'есть место для бура');let w=cantPlace('burner_drill',bx,by,0);ok(!!w,'угольному буру нельзя: '+w);w=place('drill',bx,by,0);ok(!w,'бур встал '+(w||''));const e=entAt(bx,by);sec(2,plug);ok(e.stat==='acid','без кислоты стоит: '+e.stat);
+const pd=e.nodes&&e.nodes.p;ok(!!pd,'у бура есть труба');place('pipe',bx-1,by+1,0);place('chest',bx+1,by-1,0);rebuild();const p=entAt(bx-1,by+1);const net=p.nodes?Object.values(p.nodes)[0].net:null;ok(net===e.nodes.p.net,'труба соединилась');const n=e.nodes.p.net;n.liq='acid';n.vol=100;delete S.tech.uranium;const v0=n.vol;powered(41);const ch=entAt(bx+1,by-1),got=contents(ch).uranium_ore||0;ok(near(got,10,2),'за 41 с руды '+got+' (0,25 в секунду)');ok(near(100-e.nodes.p.net.vol,got,2),'кислоты ушло '+(100-e.nodes.p.net.vol));ok(S.tech.uranium,'переработка открыта добычей')}
+{const old=[];newGame(42);for(let y=-60;y<60;y+=3)for(let x=-60;x<60;x+=3)old.push(tile(x,y).ore);ok(!old.includes(URAN),'рядом со стартом урана нет')}
+// центрифуга
+fresh();{const c=P('centrifuge',0,0);setRecipe(c,'uranium');c.inp.uranium_ore=1e5;let a=0,b=0;for(let i=0;i<4000;i++){c.cur=true;c.prog=.9999;c.net={sat:1};tickAsm(c);a+=c.out2?c.out2.n:0;b+=c.out?c.out.n:0;c.out=c.out2=null}ok(a+b>3900&&near(a/(a+b),.007,.005),'уран-235: '+a+' из '+(a+b));
+setRecipe(c,'kovarex');ok(room(c,'u235')>=40,'обогащение берёт 40');put(c,'u235',40);put(c,'u238',5);powered(62);ok(c.out&&c.out.i==='u235'&&c.out.n===41&&c.out2.n===2,'обогащение 41 и 2');const t=takeOne(c,()=>true);ok(t==='u235','сначала основное');ok(contents(c).u238===2&&contents(c).u235===40,'содержимое');const q=saveData();loadData(q);ok(entAt(O,0).out2.n===2,'второй выход в сохранении')}
+// реактор, тепло, турбины
+fresh();{const r=P('reactor',0,0),h=P('heat_pipe',5,2);put(r,'fuel_cell',2);sec(1);ok(r.on&&r.cell.n===1,'стержень горит');ok(near(r.hn.T-COLD,40000/11000,.2),'за секунду нагрел на '+(r.hn.T-COLD).toFixed(2));sec(200);ok(r.out&&r.out.i==='spent_cell'&&r.out.n===1,'остался отработанный');sec(200);ok(!r.on&&r.stat==='cell'&&r.out.n===2&&r.hn.T<=1000,'стержни кончились, '+r.hn.T.toFixed(0)+' градусов');const T=r.hn.T,q=saveData();loadData(q);tick();ok(near(entAt(O,0).hn.T,T,1),'тепло в сохранении');
+const a=entAt(O,0),b=P('reactor',0,5);put(a,'fuel_cell',1);put(b,'fuel_cell',1);sec(1);ok(reactorPower(a)===80000&&a.hn===b.hn,'два рядом дают по 80 МВт');doRemove(b);sec(.1);ok(reactorPower(a)===40000,'сосед убран')}
+fresh();{const r=P('reactor',0,0);const ex=[];// теплообменник задом к трубе тепла
+P('heat_pipe',5,2);P('heat_pipe',6,2);const e=P('exchanger',5,0,0);rebuild();ok(e.hn===r.hn,'теплообменник в сети тепла');const t=P('turbine',5,-5,0);rebuild();ok(t.sn===e.sn&&e.sn.hot,'турбина на горячем паре');const m=P('medium_pole',9,-2),lo=[];lo.push(P('beacon',10,-6),P('beacon',10,-1));put(r,'fuel_cell',1);r.hn.T=600;const wet=()=>{const w=e.wn;w.water=true};sec(3,wet);ok(e.on||e.stat==='full','пар идёт '+e.stat);ok(topPower(t)===5820&&lo.every(q=>q.net&&q.net.sat>.99),'ток от турбины: '+(lo[0].net?lo[0].net.sat.toFixed(2):'нет сети'));r.hn.T=400;sec(1,wet);ok(e.stat==='cold','ниже 500 пара нет: '+e.stat)}
+// бойлер и турбина
+fresh();{const b=P('boiler',0,0,0);const cells=[];rebuild();ok(topPower({type:'turbine',sn:{}})===1800&&topPower({type:'engine'})===900,'мощность на паре бойлера')}
+// радар
+fresh();{const e=P('radar',0,0),n=S.seen.size;powered(1);const n1=S.seen.size;ok(n1-n>=30,'сразу открыл '+(n1-n));powered(100);ok(S.seen.size-n1===3,'за 100 с ещё '+(S.seen.size-n1))}
+`;
+globalThis.process=process;vm.runInThisContext(['data','sim','oil','rocket','war','edit','train','robot','atom'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);

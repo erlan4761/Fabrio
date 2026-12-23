@@ -53,6 +53,7 @@ function chunkAt(cx, cy) {
   c = {cx, cy, water: new Uint8Array(CH * CH), ore: new Uint8Array(CH * CH), amt: new Int32Array(CH * CH), tree: new Uint8Array(CH * CH)};
   const near = [...start.slice(0, 4)], a = Math.floor(cx * CH / CELL), b = Math.floor(cy * CH / CELL);
   for (let i = -1; i < 3; i++) for (let j = -1; j < 3; j++) { const p = patch(a + i, b + j); if (p) near.push(p); }
+  near.push(...uraniumAround(cx * CH, cy * CH));
   for (let j = 0; j < CH; j++) for (let i = 0; i < CH; i++) {
     const x = cx * CH + i, y = cy * CH + j, n = j * CH + i;
     if (waterField(x + .5, y + .5) > 0) { c.water[n] = 1; continue; }
@@ -148,7 +149,7 @@ function cantPlace(type, x, y, d, self) {
     if (nestGrid.has(K(x + i, y + j))) return 'Здесь гнездо жуков';
     if (back) { const wet = i === back[0] && j === back[1]; if (!!t.water !== wet) return 'Насос ставят на берег: одна клетка на воде, другая на суше'; }
     else if (t.water) return 'На воде строить нельзя';
-    if (t.ore) ore = true;
+    if (t.ore && (t.ore !== URAN || type !== 'burner_drill')) ore = true;
   }
   if (type === 'pumpjack' && !wellAt(x + 1, y + 1)) return 'Вышку ставят на нефтяную скважину';
   if ((type === 'rail' || type === 'station') && (x & 1 || y & 1)) return 'Рельсы ложатся через клетку';
@@ -168,6 +169,7 @@ function newEnt(type, x, y, d) {
   if (type === 'rail') e.con = 0;
   if (type === 'roboport') e.bag = {};
   if (type === 'requester') e.req = {};
+  if (type === 'reactor') { e.cell = null; e.out = null; e.burn = 0; }
   if (type === 'accumulator') e.charge = 0;
   if (type === 'pumpjack') e.prog = 0;
   if (/drill/.test(type)) { e.out = null; e.prog = 0; }
@@ -207,11 +209,11 @@ function place(type, x, y, d) {
 }
 function contents(e) {
   const r = {}, add = (i, n) => { if (i && n) r[i] = (r[i] || 0) + n; };
-  for (const s of [e.fuel, e.in, e.out, e.ammo]) if (s) add(s.i, s.n);
+  for (const s of [e.fuel, e.in, e.out, e.out2, e.ammo, e.cell]) if (s) add(s.i, s.n);
   if (e.cur && KD(e.type) === 'furnace') add(e.cur, SMELT[e.cur].need);
   if (e.cur && isAsm(e.type)) for (const i in RECIPES[e.rec].in) add(i, RECIPES[e.rec].in[i]);
   for (const s of [e.inp, e.inv, e.bag]) if (s) for (const i in s) add(i, s[i]);
-  if (e.hold) add(e.hold, 1);
+  if (e.hold) add(e.hold, 1); if (e.sat) add('satellite', 1);
   for (const i of e.mods || []) add(i, 1);
   if (e.parts) for (const i in RECIPES.rocket_part.in) add(i, RECIPES.rocket_part.in[i] * e.parts);      // разобрать ракету обратно
   for (const s of segsOf(e)) for (const l of s.l) for (const o of l) add(o.i, 1);
@@ -295,14 +297,17 @@ function room(e, i, hand) {      // сколько предмета i приме
   if (e.type === 'turret' && AMMO[i]) r = slotRoom(e.ammo, i, hand ? 100 : 10);
   if (e.type === 'roboport') r = BOTS.includes(i) ? Math.max(0, (hand ? 350 : 50) - (e.bag[i] || 0)) : i === 'repair' ? Math.max(0, (hand ? 200 : 20) - (e.bag.repair || 0)) : 0;
   if (e.type === 'lab' && PACKS.includes(i)) r = Math.max(0, (hand ? 200 : 4) - (e.inp[i] || 0));
-  if (isAsm(e.type) && e.rec && RECIPES[e.rec].in[i]) r = Math.max(0, RECIPES[e.rec].in[i] * (hand ? 20 : 3) - (e.inp[i] || 0));
+  if (isAsm(e.type) && e.rec && RECIPES[e.rec].in[i]) r = Math.max(0, RECIPES[e.rec].in[i] * (hand ? 20 : RECIPES[e.rec].in[i] >= 40 ? 2 : 3) - (e.inp[i] || 0));
+  if (e.type === 'silo' && i === 'satellite') r = e.sat ? 0 : 1;
+  if (e.type === 'reactor' && i === 'fuel_cell') r = slotRoom(e.cell, i, hand ? 50 : 5);
   return r;
 }
 function put(e, i, n) {
   if (KD(e.type) === 'chest') e.inv[i] = (e.inv[i] || 0) + n;
   else if (e.bag) e.bag[i] = (e.bag[i] || 0) + n;
+  else if (e.type === 'silo' && i === 'satellite') e.sat = 1;
   else if (e.inp) e.inp[i] = (e.inp[i] || 0) + n;
-  else { const s = e.type === 'turret' ? 'ammo' : BUILD[e.type].burner && FUEL(i) ? 'fuel' : 'in'; if (e[s] && e[s].n) e[s].n += n; else e[s] = {i, n}; }
+  else { const s = e.type === 'turret' ? 'ammo' : e.type === 'reactor' ? 'cell' : BUILD[e.type].burner && FUEL(i) ? 'fuel' : 'in'; if (e[s] && e[s].n) e[s].n += n; else e[s] = {i, n}; }
 }
 function takeOne(e, ok, x, y) {
   if (isLane(e)) {
@@ -310,9 +315,10 @@ function takeOne(e, ok, x, y) {
     return null;
   }
   if (KD(e.type) === 'chest') { for (const i in e.inv) if (e.inv[i] > 0 && ok(i)) { if (!--e.inv[i]) delete e.inv[i]; return i; } return null; }
-  if (e.out && e.out.n && ok(e.out.i)) { const i = e.out.i; if (!--e.out.n) e.out = null; return i; }
+  for (const k of ['out', 'out2']) if (e[k] && e[k].n && ok(e[k].i)) { const i = e[k].i; if (!--e[k].n) e[k] = null; return i; }
   return null;
 }
+function addOut2(e, i, n) { if (e.out2) e.out2.n += n; else e.out2 = {i, n}; }
 function addOut(e, i, n) { if (e.out) e.out.n += n; else e.out = {i, n}; }
 
 // ---------- конвейеры ----------
@@ -392,7 +398,7 @@ function rebuild() {
       st.pop(); if (!seen.has(s)) { seen.add(s); laneOrder.push([s, BUILD[o.type].v * DT, o.alt]); }
     }
   }
-  railRebuild(); robotRebuild();
+  railRebuild(); robotRebuild(); heatRebuild(); beaconRebuild();
   // трубы
   syncFluids();
   if (steamNets) for (const n of steamNets) for (const e of n.members) e.st = n.pool / n.members.length;
@@ -400,6 +406,7 @@ function rebuild() {
   const find = n => { while (n.p !== n) n = n.p = n.p.p; return n; };
   for (const e of S.ents) {
     const ps = BUILD[e.type].ports; if (!ps) continue;
+    if (e.type === 'drill') { if (e.ura === undefined) e.ura = drillOre(e).some(q => q[2] === URAN); if (!e.ura) continue; }      // трубы нужны только буру на уране
     e.nodes = {}; e.mask = 0;
     if (e.wash) { delete e.fl; delete e.wash; }                                      // сменили рецепт
     if (KD(e.type) === 'assembler' && !(e.rec && RECIPES[e.rec].fin)) { delete e.fl; continue; }      // автомату без жидкостей труба не нужна
@@ -426,9 +433,10 @@ function rebuild() {
     if (n.e.type === 'pump') s.water = true;
   }
   for (const e of S.ents) {
-    if (e.type === 'boiler') { e.wn = e.nodes.w.net; e.sn = e.nodes.s.net; }
-    else if (e.type === 'engine') { e.sn = e.nodes.s.net; e.sn.engines++; } else continue;
-    e.sn.members.push(e); e.sn.pool += e.st || 0; e.sn.cap += 600;
+    if (e.type === 'boiler' || e.type === 'exchanger') { e.wn = e.nodes.w.net; e.sn = e.nodes.s.net; }
+    else if (e.type === 'engine' || e.type === 'turbine') { e.sn = e.nodes.s.net; e.sn.engines++; } else continue;
+    if (e.type === 'exchanger') e.sn.hot = true;
+    e.sn.members.push(e); e.sn.pool += e.st || 0; e.sn.cap += /exchanger|turbine/.test(e.type) ? 5000 : 600;
   }
   for (const n of steamNets) if (n.water) n.pool = 0;
   buildFluids();
@@ -448,7 +456,7 @@ function rebuild() {
     const n = p.net = nets.get(r), [x0, y0, sz] = coverOf(p.type, p.x, p.y);
     for (let j = 0; j < sz; j++) for (let i = 0; i < sz; i++) {
       const e = entAt(x0 + i, y0 + j); if (!e || e.net) continue;
-      if (BUILD[e.type].electric) { e.net = n; n.users.push(e); } else if (e.type === 'engine') { e.net = n; n.engines.push(e); } else if (e.type === 'solar') { e.net = n; n.suns++; } else if (e.type === 'accumulator') { e.net = n; n.accs.push(e); }
+      if (BUILD[e.type].electric) { e.net = n; n.users.push(e); } else if (e.type === 'engine' || e.type === 'turbine') { e.net = n; n.engines.push(e); } else if (e.type === 'solar') { e.net = n; n.suns++; } else if (e.type === 'accumulator') { e.net = n; n.accs.push(e); }
     }
   }
 }
@@ -466,17 +474,17 @@ function tickPower() {
   for (const e of S.ents) if (e.type === 'boiler') {
     e.on = e.wn.water && !e.wn.mix && !e.sn.water && !e.sn.mix && e.sn.pool + 60 <= e.sn.cap && burn(e, 60);
     if (e.on) { e.sn.pool += 60; e.work = (e.work || 0) + 1; }
-  } else if (e.type === 'engine') e.load = 0;
+  } else if (e.type === 'exchanger') tickExchanger(e); else if (e.type === 'engine' || e.type === 'turbine') e.load = 0;
   for (const n of nets.values()) {
     let need = 0, cap = 0, dis = 0, room = 0; const most = BUILD.accumulator.power * DT, full = BUILD.accumulator.store;
     for (const e of n.users) need += e.use || 0;
-    for (const e of n.engines) { e.can = e.sn.water || e.sn.mix ? 0 : Math.min(BUILD.engine.power * DT, e.sn.pool / e.sn.engines); cap += e.can; }
+    for (const e of n.engines) { e.can = e.sn.water || e.sn.mix ? 0 : Math.min(topPower(e) * DT, e.sn.pool / e.sn.engines); cap += e.can; }
     for (const e of n.accs) { dis += Math.min(most, e.charge); room += Math.min(most, full - e.charge); }
     const sun = n.suns * BUILD.solar.power * DT * sunlight(), free = Math.min(sun, need + room), r = cap ? Math.min(1, (need + room - free) / cap) : 0, got = free + cap * r;
     const more = got > need && room > 1e-9 ? (got - need) / room : 0, less = got < need && dis > 1e-9 ? Math.min(1, (need - got) / dis) : 0;
     for (const e of n.accs) { e.flow = more ? Math.min(most, full - e.charge) * more : -Math.min(most, e.charge) * less; e.charge = Math.max(0, Math.min(full, e.charge + e.flow)); }
     n.sun = sun * TPS; n.steam = cap * TPS; cap += sun + dis;
-    for (const e of n.engines) { e.sn.pool -= e.can * r; e.load = e.can * r / (BUILD.engine.power * DT); }
+    for (const e of n.engines) { e.sn.pool -= e.can * r; e.load = e.can * r / (topPower(e) * DT); }
     n.sat = need ? Math.min(1, cap / need) : cap > 0 ? 1 : 0; n.need = need * TPS; n.cap = cap * TPS;
     n.r.lastSat = n.sat;
   }
@@ -498,8 +506,8 @@ function drillOut(e) {
   return [e.x + ox + DX[e.d], e.y + oy + DY[e.d]];
 }
 function drillOre(e) {
-  const a = BUILD[e.type].area, r = [];
-  for (let j = -a; j < e.h + a; j++) for (let i = -a; i < e.w + a; i++) { const t = tile(e.x + i, e.y + j); if (t.ore) r.push([e.x + i, e.y + j, t.ore, t.amt]); }
+  const a = BUILD[e.type].area, r = [], weak = e.type === 'burner_drill';
+  for (let j = -a; j < e.h + a; j++) for (let i = -a; i < e.w + a; i++) { const t = tile(e.x + i, e.y + j); if (t.ore && !(weak && t.ore === URAN)) r.push([e.x + i, e.y + j, t.ore, t.amt]); }
   return r;
 }
 function tickDrill(e) {
@@ -519,11 +527,13 @@ function tickDrill(e) {
     if (!o.length) { e.stat = e.out ? 'full' : 'empty'; e.tgt = null; return; }
     e.tgt = o[Math.floor(Math.random() * o.length)];
   }
+  const ur = tile(e.tgt[0], e.tgt[1]).ore === URAN, tube = ur && e.nodes ? e.nodes.p.net : null;      // уран: вдвое дольше и единица кислоты за каждую
+  if (ur && !S.tech.uranium_mining) { e.stat = 'tech'; return; } if (ur && !(tube && !tube.mix && tube.liq === 'acid' && tube.vol >= 1)) { e.stat = 'acid'; return; }
   const v = energy(e); if (!v) { e.stat = 'power'; return; }
-  e.on = true; e.prog += BUILD[e.type].rate * DT * v * modEff(e).speed;
+  e.on = true; e.prog += BUILD[e.type].rate * DT * v * modEff(e).speed * (ur ? .5 : 1);
   if (e.prog >= 1) {
     if (e.out && ORES[tile(e.tgt[0], e.tgt[1]).ore] !== e.out.i) { e.tgt = null; e.prog = 1; return; }
-    e.prog -= 1; const i = mineTile(e.tgt[0], e.tgt[1]), n = yieldOf(e); made(i, n, 1); addOut(e, i, n); e.tgt = null;
+    e.prog -= 1; if (ur) takePipe(tube, 1); const i = mineTile(e.tgt[0], e.tgt[1]), n = yieldOf(e); made(i, n, 1); addOut(e, i, n); e.tgt = null;
   }
 }
 function tickFurnace(e) {
@@ -546,7 +556,7 @@ function tickAsm(e) {
   const R = RECIPES[e.rec];
   if (!e.cur) {
     if (e.parts >= PARTS) { e.stat = 'ready'; return; }
-    if (e.out && e.out.n >= Math.max(10, R.n * 5)) { e.stat = 'full'; return; }
+    if (e.type !== 'silo' && ((e.out && e.out.n >= (e.type === 'centrifuge' ? 100 : Math.max(10, R.n * 5))) || (e.out2 && e.out2.n >= 100))) { e.stat = 'full'; return; }
     for (const i in R.in) if ((e.inp[i] || 0) < R.in[i]) { e.stat = 'input'; return; }
     if (R.fin && lacks(e).length) { e.stat = 'fluid'; return; }
     if (!e.net || !e.net.sat) { e.use = BUILD[e.type].kw * DT; e.stat = 'power'; return; }
@@ -562,13 +572,16 @@ function tickAsm(e) {
     const k = yieldOf(e);
     if (k > 1) for (const f in R.fout || {}) { const s = outNet(e, f, R.fout[f]); if (s) { addFluid(s, f, R.fout[f]); made(f, R.fout[f], 1); } }
     if (e.type === 'silo') { e.parts = Math.min(PARTS, (e.parts || 0) + k); made('rocket_part', k, 1); }
-    if (R.n) { const i = R.out || e.rec; addOut(e, i, R.n * k); made(i, R.n * k, 1); } e.cur = false; e.prog = 0;
+    if (R.rare) for (let q = 0; q < k; q++) { const lucky = Math.random() < R.rare[1], i = lucky ? R.rare[0] : R.out; (lucky ? addOut2 : addOut)(e, i, R.n); made(i, R.n, 1); }
+    else if (R.n) { const i = R.out || e.rec, n = R.n * k - (R.cat || 0) * (k - 1); addOut(e, i, n); made(i, n - (R.cat || 0), 1); for (const q in R.extra || {}) addOut2(e, q, R.extra[q]); } e.cur = false; e.prog = 0;
   }
 }
 // ---------- исследования ----------
+// Цена бесконечных исследований растёт с уровнем
+const levelOf = t => S.lv[t] || 0, costOf = t => TECH[t].step ? TECH[t].cost + TECH[t].step * levelOf(t) : TECH[t].twice ? TECH[t].cost * 2 ** levelOf(t) : TECH[t].cost, endless = t => !!(TECH[t].step || TECH[t].twice);
 const canStudy = t => !S.tech[t] && !!TECH[t].cost && TECH[t].need.every(q => S.tech[q] || S.rq.includes(q));
 function study(t) { const k = S.rq.indexOf(t); if (k >= 0) { S.rq.splice(k, 1); S.rq = S.rq.filter((q, i) => TECH[q].need.every(w => S.tech[w] || S.rq.slice(0, i).includes(w))); } else if (canStudy(t)) S.rq.push(t); }
-function learn(t) { S.tech[t] = true; delete S.rp[t]; S.rq = S.rq.filter(q => q !== t); events.tech(t); }
+function learn(t) { if (endless(t)) S.lv[t] = levelOf(t) + 1; else S.tech[t] = true; delete S.rp[t]; S.rq = S.rq.filter(q => q !== t); events.tech(t); }
 function tickLab(e) {
   e.on = false; e.stat = ''; const t = S.rq[0], R = TECH[t];
   if (!e.cur) {
@@ -582,13 +595,13 @@ function tickLab(e) {
   e.on = true; e.prog += DT * v * modEff(e).speed / TECH[e.cur].t;
   if (e.prog >= 1) {
     const c = e.cur; e.cur = null; e.prog = 0;
-    if (!S.tech[c]) { S.rp[c] = (S.rp[c] || 0) + yieldOf(e); if (S.rp[c] >= TECH[c].cost) learn(c); }
+    if (!S.tech[c]) { S.rp[c] = (S.rp[c] || 0) + yieldOf(e); if (S.rp[c] >= costOf(c)) learn(c); }
   }
 }
 function setRecipe(e, r) {
   if (e.rec === r) return;
   const m = e.mods; delete e.mods; const c = contents(e); if (m) e.mods = m; for (const i in c) give(i, c[i]);
-  e.wash = true; dirty = true; e.rec = r; e.inp = {}; e.out = null; e.cur = false; e.prog = 0;
+  e.wash = true; dirty = true; e.rec = r; e.inp = {}; e.out = null; e.out2 = null; e.cur = false; e.prog = 0;
 }
 function tickInserter(e) {
   const b = BUILD[e.type], back = (e.d + 2) % 4; e.stat = ''; e.on = false;
@@ -627,7 +640,10 @@ function tick() {
       case 'lab': tickLab(e); break;
       case 'burner_drill': case 'drill': tickDrill(e); break;
       case 'furnace': tickFurnace(e); break;
-      case 'assembler': case 'chem': case 'refinery': case 'silo': tickAsm(e); break;
+      case 'assembler': case 'chem': case 'refinery': case 'silo': case 'centrifuge': tickAsm(e); if (e.auto && e.sat) blastOff(e); break;
+      case 'reactor': tickReactor(e); break;
+      case 'radar': tickRadar(e); break;
+      case 'beacon': e.on = energy(e) > 0; e.stat = e.on ? '' : 'power'; break;
       case 'pumpjack': tickPumpjack(e); break;
       case 'lamp': tickLamp(e); break;
       case 'burner_inserter': case 'inserter': tickInserter(e); break;
@@ -644,12 +660,12 @@ function tick() {
 }
 
 // ---------- новая игра, сохранение, загрузка ----------
-function resetWorld() { grid = new Map(); chunks = new Map(); cells = new Map(); nets = new Map(); steamNets = null; flight = null; dirty = true; start = startPatches(); }
+function resetWorld() { grid = new Map(); chunks = new Map(); cells = new Map(); nets = new Map(); steamNets = null; heatNets = []; flight = null; dirty = true; start = startPatches(); }
 function newGame(seed) {
-  S = {seed: seed ?? Math.floor(Math.random() * 1e9), t: 0, ents: [], wires: [], inv: {burner_drill: 1, furnace: 1, iron_plate: 8, wood: 2}, made: {}, auto: {}, queue: [], mined: new Map(), wells: new Map(), goal: 0, tech: {}, rq: [], rp: {}, mode: S?.mode || 1, wreck: true, cam: {x: 0, y: 0, z: 34}};
+  S = {seed: seed ?? Math.floor(Math.random() * 1e9), t: 0, ents: [], wires: [], inv: {burner_drill: 1, furnace: 1, iron_plate: 8, wood: 2}, made: {}, auto: {}, queue: [], mined: new Map(), wells: new Map(), goal: 0, tech: {}, rq: [], rp: {}, mode: S?.mode || 1, wreck: true, lv: {}, cam: {x: 0, y: 0, z: 34}};
   nestGrid = new Map(); resetWorld(); warInit({}); trainInit({}); robotInit({}); S.ground = new Map(); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
 }
-const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt', 'hp', 'ammo', 'rounds', 'rk', 'fl', 'mods', 'bonus', 'parts', 'charge', 'con', 'no', 'bag', 'req', 'mark'];
+const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt', 'hp', 'ammo', 'rounds', 'rk', 'fl', 'mods', 'bonus', 'parts', 'charge', 'con', 'no', 'bag', 'req', 'mark', 'out2', 'cell', 'sat', 'auto', 'temp', 'near'];
 function packEnt(e) {
   const o = {}; for (const k of KEEP) if (e[k] !== undefined && e[k] !== null) o[k] = typeof e[k] === 'number' ? Math.round(e[k] * 1e3) / 1e3 : e[k];
   const ls = segsOf(e).flatMap(s => s.l); if (ls.some(l => l.length)) o.l = ls.map(l => l.map(q => [q.i, Math.round(q.p * 1e3) / 1e3]));
@@ -661,16 +677,16 @@ function unpackEnt(s) {
   return e;
 }
 function saveData() {
-  if (!dirty) syncFluids();
+  if (!dirty) { syncFluids(); syncHeat(); }
   if (steamNets) for (const n of steamNets) for (const e of n.members) e.st = Math.round(n.pool / n.members.length);
   const ents = S.ents.map(packEnt);
-  const {seed, t, inv, made, auto, queue, goal, cam, mode, me, wreck, tech, rq, rp, wins, wonAt} = S;
-  return JSON.stringify({ground: [...S.ground], ...warSave(), ...trainSave(), ...robotSave(), v: 1, at: Date.now(), seed, t, inv, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, wins, wonAt, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], wells: [...S.wells], ents});
+  const {seed, t, inv, made, auto, queue, goal, cam, mode, me, wreck, tech, rq, rp, wins, wonAt, sats} = S;
+  return JSON.stringify({lv: S.lv, ground: [...S.ground], ...warSave(), ...trainSave(), ...robotSave(), v: 1, at: Date.now(), seed, t, inv, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, wins, wonAt, sats, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], wells: [...S.wells], ents});
 }
 function loadData(str) {
   const o = JSON.parse(str); if (o.v !== 1) throw new Error('version');
   S = {...o, wires: [], mined: new Map(o.mined), wells: new Map(o.wells || []), ents: []};
-  resetWorld(); warInit(o); trainInit(o); robotInit(o); S.ground = new Map(o.ground || []);
+  S.lv = o.lv || {}; resetWorld(); warInit(o); trainInit(o); robotInit(o); S.ground = new Map(o.ground || []);
   for (const s of o.ents) {
     if (!BUILD[s.type]) continue;
     const e = unpackEnt(s);

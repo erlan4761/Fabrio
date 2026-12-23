@@ -1,6 +1,6 @@
 'use strict';
 // Нефтяные поля, жидкости в трубах, вышка и рецепты с жидкостями. Без рисования и интерфейса.
-const OILCELL = 110, isAsm = t => /^assembler|^chem|^refinery|^silo/.test(t), madeIn = i => RECIPES[i].by || 'assembler';
+const OILCELL = 110, isAsm = t => /^assembler|^chem|^refinery|^silo|^centrifuge/.test(t), madeIn = i => RECIPES[i].by || 'assembler';
 const nameOf = i => (ITEMS[i] || FLUIDS[i] || RECIPES[i]).n2 || (ITEMS[i] || FLUIDS[i] || RECIPES[i]).n;
 
 // ---------- скважины ----------
@@ -40,7 +40,7 @@ const wellYield = w => Math.max(w.y0 * .2, 20, w.y0 - (S.wells.get(K(w.x, w.y)) 
 
 // ---------- жидкости ----------
 // Вся жидкость сети труб общая. Вода от насоса бесконечна, поэтому её не храним
-const nodeCap = n => n.e.type === 'tank' ? 25000 : /^pipe/.test(n.e.type) ? 100 : /^[io]\d/.test(n.f) ? 200 : 0;
+const nodeCap = n => n.e.type === 'tank' ? 25000 : n.e.type === 'drill' ? 200 : /^pipe/.test(n.e.type) ? 100 : /^[io]\d/.test(n.f) ? 200 : 0;
 function syncFluids() {          // разложить содержимое сетей по постройкам, чтобы пережить перестройку и сохранение
   if (steamNets) for (const s of steamNets) if (!s.mix && s.lcap) for (const n of s.nodes) {
     const v = s.liq && !s.water ? s.vol * nodeCap(n) / s.lcap : 0;
@@ -64,6 +64,7 @@ function outNet(e, f, n, used) {      // у нефтезавода у каждо
   if (e.type === 'refinery') { const s = e.nodes[OUTPORT[f]].net; return roomFor(s, f, n) ? s : null; }
   const l = portNets(e, 'o').filter(s => roomFor(s, f, n)); return l.find(s => s.liq === f && s.vol > .01) || l.find(s => s.nodes.length > 1) || l[0] || null;
 }
+const takePipe = (s, n) => { s.vol -= n; if (s.vol < .01) { s.vol = 0; s.liq = null; } };
 const addFluid = (s, f, n) => { s.liq = f; s.vol += n; };
 const lacks = e => Object.keys(RECIPES[e.rec].fin || {}).filter(f => !findFluid(e, f, RECIPES[e.rec].fin[f]));
 const blocked = e => Object.keys(RECIPES[e.rec].fout || {}).filter(f => !outNet(e, f, RECIPES[e.rec].fout[f]));

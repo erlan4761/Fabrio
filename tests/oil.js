@@ -4,7 +4,7 @@ const test=`
 function ok(c,m){console.log(c?'ok  ':'FAIL',m);if(!c)process.exitCode=1}
 const run=s=>{for(let i=0;i<s*30;i++)tick()};
 const near=(a,b,e=.02)=>Math.abs(a-b)<=Math.abs(b)*e+.01;
-let O;const fresh=()=>{newGame(42);S.war=false;for(let r=200;;r+=13){let g=1;for(let y=-20;y<20&&g;y++)for(let x=-5;x<45;x++){const t=tile(r+x,y);if(t.water||t.ore||wellAt(r+x,y)){g=0;break}}if(g){O=r;break}}for(const i in ITEMS)S.inv[i]=900;for(const t in TECH)S.tech[t]=true};
+let O;const fresh=()=>{newGame(42);S.war=false;for(let r=200;;r+=13){let g=1;for(let y=-20;y<20&&g;y++)for(let x=-5;x<45;x++){const t=tile(r+x,y);if(t.water||t.ore||wellAt(r+x,y)){g=0;break}}if(g){O=r;break}}for(const i in ITEMS)S.inv[i]=900;for(const t in TECH)S.tech[t]=!/^mining/.test(t)};
 const P=(t,x,y,d=0)=>{const w=place(t,O+x,y,d);if(w)ok(0,'place '+t+' '+x+','+y+' '+w);return entAt(O+x,y)};
 const pw=()=>{for(const e of S.ents)if(BUILD[e.type].electric)e.net={sat:1}};       // ток без станции
 const trun=s=>{for(let i=0;i<s*30;i++){if(dirty)rebuild();pw();tick()}};
@@ -36,4 +36,4 @@ fresh();{S.inv.engine_unit=0;ok(!planCraft('engine_unit',1)&&!planCraft('blue',1
 {fresh();S.tech={};S.rq=[];for(const t of['steel','green','automation2','engines','fluids','oil'])S.tech[t]=true;ok(!unlocked('refinery'),'refinery locked');made('crude',5);run(1);ok(S.tech.refining&&unlocked('plastic')===false,'refining by pumping')}
 for(const t in TECH)for(const i of TECH[t].open)if(!RECIPES[i]&&i!=='steel')ok(0,'open '+i);for(const i in RECIPES)if(!nameOf(i))ok(0,'name '+i);
 `;
-globalThis.process=process;vm.runInThisContext(['data','sim','oil','rocket','war','edit','train','robot'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);
+globalThis.process=process;vm.runInThisContext(['data','sim','oil','rocket','war','edit','train','robot','atom'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);
