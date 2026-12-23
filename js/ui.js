@@ -1,7 +1,9 @@
 'use strict';
 // Управление, панели, сохранение и главный цикл.
 const $ = id => document.getElementById(id), cv = $('world'), G = cv.getContext('2d', {alpha: false});
-const ui = {build: null, dir: 0, ghost: null, sel: null, mine: null, remove: false, sheet: null};
+const ui = {build: null, dir: 0, ghost: null, sel: null, mine: null, remove: false, sheet: null, path: null, near: null, act: false};
+const FAR = 'Слишком далеко, подойдите ближе';
+const farEnt = e => distRect(e.x, e.y, e.w, e.h) > REACH, farPlace = (t, x, y, d) => distRect(x, y, ...dims(t, d)) > REACH;
 let W, H, dpr, playing = false;
 function resize() { W = innerWidth; H = innerHeight; dpr = Math.min(2, devicePixelRatio || 1); cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
 addEventListener('resize', resize); resize();
@@ -25,11 +27,19 @@ function setGhost(x, y) {
   let [a, b] = anchor(x, y), d = ui.dir;
   // Насос сам поворачивается к берегу
   if (ui.build === 'pump' && cantPlace('pump', a, b, d)) { const [p, q] = toTile(x, y).map(Math.floor); out: for (const r of [0, 1]) for (let i = 0; i < 4; i++) for (let j = -r; j <= r; j++) for (let k = -r; k <= r; k++) if (!cantPlace('pump', p + k, q + j, i)) { a = p + k; b = q + j; d = i; break out; } }
-  ui.ghost = {x: a, y: b, d, why: cantPlace(ui.build, a, b, d)};
+  ui.ghost = {x: a, y: b, d, why: cantPlace(ui.build, a, b, d) || (S.mode !== 3 && farPlace(ui.build, a, b, d) ? FAR : null)};
 }
-function tryPlace(x, y, d) { const why = place(ui.build, x, y, d); if (why) toast(why); else buzz(); return !why; }
+// Дойти до места и сделать дело (управление «касание ведёт»)
+function goTo(near, then) { const p = findPath(near); if (!p) { toast('Туда не пройти'); return; } ui.path = p; ui.then = then; }
+function tryPlace(x, y, d) {
+  const b = ui.build;
+  if (farPlace(b, x, y, d)) {
+    if (S.mode === 3 && !cantPlace(b, x, y, d) && !(g1 && g1.mode === 'line')) { const [w, h] = dims(b, d); goTo((p, q) => Math.hypot(x + w / 2 - p, y + h / 2 - q) < REACH - 2, () => { const why = place(b, x, y, d); if (why) toast(why); bar(); }); return true; }
+    toast(FAR); return false;
+  }
+  const why = place(b, x, y, d); if (why) toast(why); else buzz(); return !why; }
 const buzz = () => { try { navigator.vibrate?.(8); } catch {} };
-function removeAt(x, y) { const [a, b] = toTile(x, y).map(Math.floor), e = entAt(a, b); if (e) { if (ui.sel === e) closeSheet(); removeEnt(e); buzz(); } }
+function removeAt(x, y) { const [a, b] = toTile(x, y).map(Math.floor), e = entAt(a, b); if (e && farEnt(e)) { toast(FAR); return; } if (e) { if (ui.sel === e) closeSheet(); removeEnt(e); buzz(); } }
 
 cv.addEventListener('pointerdown', ev => {
   if (!playing) return; cv.setPointerCapture(ev.pointerId); ptr.set(ev.pointerId, [ev.clientX, ev.clientY]);
@@ -39,6 +49,7 @@ cv.addEventListener('pointerdown', ev => {
   g1 = {x, y, lx: x, ly: y, moved: false, at: performance.now(), mode: ev.button > 0 ? 'pan' : ui.remove ? 'remove' : ui.build ? (BUILD[ui.build].line ? 'line' : 'place') : 'pan', last: [tx, ty], drawn: false};
   if (g1.mode === 'place' || g1.mode === 'line') setGhost(x, y);
   if (g1.mode === 'pan' && ev.button === 0) { const t = tile(tx, ty); if (!entAt(tx, ty) && (t.ore || t.tree)) g1.dig = [tx, ty]; }
+  if (g1.mode !== 'remove') ui.then = null;
 });
 cv.addEventListener('pointermove', ev => {
   if (!playing) return; const x = ev.clientX, y = ev.clientY;
@@ -52,7 +63,7 @@ cv.addEventListener('pointermove', ev => {
   if (!g1) return;
   if (!g1.moved && Math.hypot(x - g1.x, y - g1.y) > 9) { g1.moved = true; if (g1.mode === 'pan' && !ui.mine) g1.dig = null; g1.lx = x; g1.ly = y; }
   if (g1.mode === 'pan') {
-    if (ui.mine) { const [a, b] = toTile(x, y).map(Math.floor), t = tile(a, b); if ((a !== g1.dig[0] || b !== g1.dig[1]) && !entAt(a, b) && (t.ore || t.tree)) { g1.dig = [a, b]; ui.mine = {x: a, y: b, q: 0}; } return; }
+    if (ui.mine) { const [a, b] = toTile(x, y).map(Math.floor), t = tile(a, b); if ((a !== g1.dig[0] || b !== g1.dig[1]) && distTile(a, b) <= DIG && !entAt(a, b) && (t.ore || t.tree)) { g1.dig = [a, b]; ui.mine = {x: a, y: b, q: 0}; } return; }
     if (g1.moved) { S.cam.x -= (x - g1.lx) / S.cam.z; S.cam.y -= (y - g1.ly) / S.cam.z; g1.lx = x; g1.ly = y; }
   } else if (g1.mode === 'place') setGhost(x, y);
   else if (g1.mode === 'remove') { if (g1.moved) removeAt(x, y); }
@@ -75,13 +86,17 @@ function up(ev) {
   if (pinch) { if (ptr.size < 2) pinch = null; g1 = null; return; }
   const g = g1; g1 = null; const dug = ui.mine; ui.mine = null;
   if (!g || ev.type === 'pointercancel') { ui.ghost = null; return; }
+  if (dug || (g.dig && ui.path && performance.now() - g.at > 220)) { bar(); return; }
   const [tx, ty] = toTile(ev.clientX, ev.clientY).map(Math.floor);
   if (g.mode === 'place' && ui.ghost) { const q = ui.ghost, e = entAt(tx, ty); if (e && e.type === ui.build && q.why) rotateSel(e); else tryPlace(q.x, q.y, q.d); }
   else if (g.mode === 'line' && !g.drawn) { const e = entAt(tx, ty); if (e && e.type === ui.build) rotateSel(e); else tryPlace(tx, ty, ui.build === 'belt' ? ui.dir : 0); }
   else if (g.mode === 'remove' && !g.moved) removeAt(ev.clientX, ev.clientY);
   else if (g.mode === 'pan' && !g.moved && !dug) {
     const e = entAt(tx, ty), t = tile(tx, ty);
-    if (e) openEnt(e); else { closeSheet(); if (t.tree) toast('Дерево: удерживайте палец, чтобы срубить'); else if (t.ore) toast(`${ITEMS[ORES[t.ore]].n}: осталось ${t.amt}. Удерживайте палец, чтобы копать`); }
+    if (inWreck(tx, ty)) { openSheet('story'); return; }
+    if (e) { if (!farEnt(e)) openEnt(e); else if (S.mode === 3) goTo((p, q) => Math.hypot(Math.max(e.x - p, 0, p - e.x - e.w), Math.max(e.y - q, 0, q - e.y - e.h)) < 2, () => { if (!e.dead) openEnt(e); }); else toast(FAR); }
+    else if (S.mode === 3) { closeSheet(); goTo((p, q) => Math.hypot(tx + .5 - p, ty + .5 - q) < (t.water || t.tree ? 1.6 : .4)); }
+    else { closeSheet(); if (t.tree) toast('Дерево: удерживайте палец, чтобы срубить'); else if (t.ore) toast(`${ITEMS[ORES[t.ore]].n}: осталось ${t.amt}. Удерживайте палец, чтобы копать`); }
   }
   if (ev.pointerType !== 'mouse') ui.ghost = null;
   bar();
@@ -91,14 +106,65 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('wheel', e => { e.preventDefault(); if (playing) zoomAt(e.clientX, e.clientY, S.cam.z * Math.exp(-e.deltaY * .0015)); }, {passive: false});
 for (const t of ['gesturestart', 'dblclick']) document.addEventListener(t, e => e.preventDefault());
 document.addEventListener('touchmove', e => { if (!e.target.closest('.scroll')) e.preventDefault(); }, {passive: false});
-addEventListener('keydown', e => { if (!playing) return; if (e.code === 'KeyR') turn(); if (e.code === 'Escape' || e.code === 'KeyQ') { setBuild(null); closeSheet(); } if (e.code === 'KeyE') openSheet('craft'); });
+const keys = new Set(); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
+addEventListener('keydown', e => { if (!playing) return; keys.add(e.code); if (e.code === 'KeyR') turn(); if (e.code === 'Escape' || e.code === 'KeyQ') { setBuild(null); closeSheet(); } if (e.code === 'KeyE') openSheet('craft'); });
 function digging(dt) {
-  if (!g1 || !g1.dig || (g1.moved && !ui.mine)) return;
-  if (performance.now() - g1.at < 220) return;
-  const [x, y] = g1.dig; if (!ui.mine) ui.mine = {x, y, q: 0};
-  const t = tile(x, y); if (!t.ore && !t.tree) { ui.mine = null; g1.dig = null; return; }
+  let x, y;
+  if (ui.act) {           // кнопка действия
+    if (!ui.mine) { const n = nearest(true); if (!n) return; ui.mine = {x: n.x, y: n.y, q: 0}; }
+    ({x, y} = ui.mine);
+  } else {
+    if (!g1 || !g1.dig || (g1.moved && !ui.mine)) return;
+    if (performance.now() - g1.at < 220) return;
+    [x, y] = g1.dig;
+  }
+  if (distTile(x, y) > DIG) {
+    ui.mine = null; if (ui.act || (ui.path && ui.path.length)) return;
+    if (S.mode === 3) goTo((p, q) => Math.hypot(x + .5 - p, y + .5 - q) < DIG - .6); else { toast(FAR); g1.dig = null; g1.moved = true; }
+    return;
+  }
+  if (!ui.mine) ui.mine = {x, y, q: 0};
+  const t = tile(x, y); if (!t.ore && !t.tree) { ui.mine = null; if (g1) g1.dig = null; return; }
   if ((ui.mine.q += dt / (t.tree ? .5 : .65)) >= 1) { ui.mine.q = 0; if (t.tree) { chop(x, y); made('wood', 4); } else { const i = mineTile(x, y); give(i, 1); made(i, 1); } buzz(); }
 }
+
+// ---------- персонаж: джойстик, кнопка действия, камера ----------
+const joy = {id: null, x: 0, y: 0};
+function joyMove(e) {
+  const r = $('joy').getBoundingClientRect(), k = r.width * .36; let x = (e.clientX - r.left - r.width / 2) / k, y = (e.clientY - r.top - r.height / 2) / k; const l = Math.hypot(x, y);
+  if (l > 1) { x /= l; y /= l; } joy.x = x; joy.y = y; $('knob').style.transform = `translate(${x * k}px,${y * k}px)`;
+}
+$('joy').addEventListener('pointerdown', e => { joy.id = e.pointerId; $('joy').setPointerCapture(e.pointerId); joyMove(e); });
+$('joy').addEventListener('pointermove', e => { if (e.pointerId === joy.id) joyMove(e); });
+for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) $('joy').addEventListener(t, e => { if (e.pointerId === joy.id) { joy.id = null; joy.x = joy.y = 0; $('knob').style.transform = ''; } });
+// Что рядом с персонажем, ближе всего к направлению взгляда
+function nearest(onlyDig) {
+  const m = S.me, ax = m.x + m.fx * .9, ay = m.y + m.fy * .9; let best = null, bs = 1e9;
+  for (let y = Math.floor(m.y) - 2; y <= m.y + 2; y++) for (let x = Math.floor(m.x) - 2; x <= m.x + 2; x++) {
+    const e = entAt(x, y), t = tile(x, y); if (e ? onlyDig || e.type === 'belt' || e.type === 'pipe' : !t.ore && !t.tree) continue;
+    const s = Math.hypot(x + .5 - ax, y + .5 - ay) - (e ? .5 : t.tree ? .3 : 0); if (s < bs) { bs = s; best = e ? {e} : {x, y}; }
+  }
+  return best;
+}
+$('act').addEventListener('pointerdown', e => { $('act').setPointerCapture(e.pointerId); const n = nearest(); if (n && n.e) openEnt(n.e); else if (n) ui.act = true; else toast('Рядом ничего нет: подойдите к руде, дереву или постройке'); });
+for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) $('act').addEventListener(t, () => { if (ui.act) { ui.act = false; ui.mine = null; } });
+function moveMe(dt) {
+  const k = (...a) => a.some(c => keys.has(c)) ? 1 : 0, m = S.me, lx = S.cam.x - m.x, ly = S.cam.y - m.y;
+  let vx = joy.x + k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), vy = joy.y + k('KeyS', 'ArrowDown') - k('KeyW', 'ArrowUp');
+  if (vx || vy) { ui.path = null; ui.then = null; }
+  else if (ui.path) {
+    const p = ui.path[0];
+    if (!p) { ui.path = null; const f = ui.then; ui.then = null; f?.(); }
+    else { const dx = p[0] - m.x, dy = p[1] - m.y, d = Math.hypot(dx, dy); if (d < .15) ui.path.shift(); else { const v = Math.min(1, d / (WALK * dt)); vx = dx / d * v; vy = dy / d * v; } if (d === ui.lastD) { if (++ui.jam > 20) { ui.path = null; ui.then = null; } } else ui.jam = 0; ui.lastD = d; }
+  }
+  walk(dt, vx, vy);
+  const f = m.go ? Math.exp(-5 * dt) : 1, c = v => Math.max(-30, Math.min(30, v * f));   // при ходьбе камера возвращается к персонажу
+  S.cam.x = m.x + c(lx); S.cam.y = m.y + c(ly);
+  if (ui.mine && !m.go) { const dx = ui.mine.x + .5 - m.x, dy = ui.mine.y + .5 - m.y, l = Math.hypot(dx, dy) || 1; m.fx = dx / l; m.fy = dy / l; }
+  if (ui.sel && distRect(ui.sel.x, ui.sel.y, ui.sel.w, ui.sel.h) > REACH + 2) closeSheet();
+  ui.near = S.mode === 2 ? ui.act && ui.mine ? {x: ui.mine.x, y: ui.mine.y} : nearest() : null;
+}
+const MODES = [null, ['Джойстик и касания', 'Ходите джойстиком, постройки открывайте касанием, руду удерживайте пальцем.'], ['Джойстик и кнопка действия', 'Справа большая кнопка: копает и открывает то, что рядом. Касания тоже работают.'], ['Касание ведёт персонажа', 'Без джойстика: нажмите на место, и персонаж дойдёт сам. Нажмите на постройку, и он подойдёт и откроет её.']];
 
 // ---------- нижняя панель ----------
 const ORDER = ['belt', 'burner_inserter', 'inserter', 'burner_drill', 'drill', 'furnace', 'assembler', 'chest', 'pole', 'pump', 'pipe', 'boiler', 'engine'];
@@ -108,10 +174,12 @@ function bar() {
   $('tools').hidden = !ui.build && !ui.remove; $('turn').hidden = !ui.build || !BUILD[ui.build].dir;
   $('remove').classList.toggle('on', ui.remove);
   $('hint').textContent = ui.remove ? 'Снос: нажмите или проведите по постройкам' : ui.build ? ITEMS[ui.build].n + (BUILD[ui.build].line ? ': ведите пальцем' : ': нажмите, где поставить') : '';
+  $('joy').hidden = S.mode === 3; $('act').hidden = S.mode !== 2 || !!ui.build || ui.remove;
+  setHTML($('act'), !ui.near ? 'Действие' : ui.near.e ? 'Открыть' : tile(ui.near.x, ui.near.y).tree ? 'Рубить' : 'Копать'); $('act').classList.toggle('off', !ui.near);
   $('turnarrow').style.transform = `rotate(${ui.dir * 90}deg)`;
 }
 function setBuild(b) { ui.build = b; ui.remove = false; ui.ghost = null; if (b) closeSheet(); bar(); }
-function turn() { if (ui.build) { ui.dir = (ui.dir + 1) % 4; if (ui.ghost) ui.ghost = {...ui.ghost, d: ui.dir, why: cantPlace(ui.build, ui.ghost.x, ui.ghost.y, ui.dir)}; bar(); } else if (ui.sel) rotateSel(ui.sel); }
+function turn() { if (ui.build) { ui.dir = (ui.dir + 1) % 4; if (ui.ghost) ui.ghost = {...ui.ghost, d: ui.dir, why: cantPlace(ui.build, ui.ghost.x, ui.ghost.y, ui.dir) || (S.mode !== 3 && farPlace(ui.build, ui.ghost.x, ui.ghost.y, ui.dir) ? FAR : null)}; bar(); } else if (ui.sel) rotateSel(ui.sel); }
 function rotateSel(e) { const why = rotateEnt(e); if (why) toast(why); else buzz(); }
 $('slots').addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (b) setBuild(ui.build === b.dataset.b ? null : b.dataset.b); });
 $('turn').onclick = turn; $('stop').onclick = () => setBuild(null);
@@ -119,7 +187,7 @@ $('remove').onclick = () => { const r = !ui.remove; setBuild(null); closeSheet()
 $('craft').onclick = () => ui.sheet === 'craft' ? closeSheet() : openSheet('craft');
 $('bag').onclick = () => ui.sheet === 'bag' ? closeSheet() : openSheet('bag');
 $('menu').onclick = () => ui.sheet === 'menu' ? closeSheet() : openSheet('menu');
-$('home').onclick = () => { S.cam.x = 0; S.cam.y = 0; };
+$('home').onclick = () => { S.cam.x = S.me.x; S.cam.y = S.me.y; };
 $('close').onclick = () => closeSheet();
 
 // ---------- панели ----------
@@ -162,10 +230,12 @@ function drawSheet(force) {
   } else if (ui.sheet === 'bag') {
     t = 'Инвентарь'; const l = bagList();
     h = l.length ? `<div class="grid">${l.map(i => `<button class="item" data-i="${i}">${img(i)}<b>${num(S.inv[i])}</b><span>${ITEMS[i].n}</span></button>`).join('')}</div>` : '<p>Пусто. Удерживайте палец на руде или дереве, чтобы собрать ресурсы.</p>';
+  } else if (ui.sheet === 'story') {
+    t = 'Крушение'; h = STORY.map(p => `<p>${p}</p>`).join('') + '<div class="row"><button data-a="go" class="go">За работу</button></div>';
   } else if (ui.sheet === 'menu') {
     t = 'Меню';
-    h = `<p>${saveNote()}</p><div class="stack"><button data-a="save">Сохранить сейчас</button>${ui.ask ? '<p>Текущий завод будет удалён без возможности вернуть. Точно начать заново?</p><button data-a="wipe" class="danger">Да, начать заново</button><button data-a="keep">Оставить завод</button>' : '<button data-a="ask">Начать новую карту</button>'}</div>
-    <h3>Управление</h3><ul><li>Один палец двигает карту, два пальца меняют масштаб.</li><li>Удерживайте палец на руде или дереве, чтобы добывать.</li><li>Нажмите на постройку, чтобы открыть её.</li><li>Когда выбрана постройка, один палец строит, а два пальца двигают карту.</li><li>Конвейер и трубы ведите пальцем, линия поворачивает сама.</li></ul>`;
+    h = `<h3>Вариант управления</h3><div class="modes">${[1, 2, 3].map(i => `<button data-m="${i}" class="${S.mode === i ? 'on' : ''}" aria-pressed="${S.mode === i}"><strong>${MODES[i][0]}</strong><span>${MODES[i][1]}</span></button>`).join('')}</div><h3>Сохранение</h3><p>${saveNote()}</p><div class="stack"><button data-a="save">Сохранить сейчас</button>${ui.ask ? '<p>Текущий завод будет удалён без возможности вернуть. Точно начать заново?</p><button data-a="wipe" class="danger">Да, начать заново</button><button data-a="keep">Оставить завод</button>' : '<button data-a="ask">Начать новую карту</button>'}</div>
+    <button data-a="story" class="mt">Прочитать историю</button><h3>Управление</h3><ul><li>Проведите пальцем по карте, чтобы осмотреться. Два пальца меняют масштаб.</li><li>Строить можно в пределах 10 клеток от персонажа, копать в пределах 3.</li><li>Удерживайте палец на руде или дереве, чтобы добывать.</li><li>Нажмите на постройку, чтобы открыть её.</li><li>Когда выбрана постройка, один палец строит, а ходить можно джойстиком.</li><li>Конвейер и трубы ведите пальцем, линия поворачивает сама.</li></ul>`;
   } else if (e) {
     if (e.dead) return closeSheet();
     const b = BUILD[e.type], [c, s] = status(e); t = ITEMS[e.type].n;
@@ -189,7 +259,8 @@ function drawSheet(force) {
 }
 $('body').addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b) return; const q = b.dataset, e = ui.sel; held = false;
-  if (q.c) craft(q.c, +q.n);
+  if (q.m) { S.mode = +q.m; ui.path = null; toast('Управление: ' + MODES[S.mode][0].toLowerCase()); }
+  else if (q.c) craft(q.c, +q.n);
   else if (q.i) { if (BUILD[q.i]) return setBuild(q.i); toast(ITEMS[q.i].n); }
   else if (q.r) { setRecipe(e, q.r); ui.picking = false; $('body').scrollTop = 0; }
   else if (q.p) { const n = Math.min(S.inv[q.p] || 0, room(e, q.p, true), e.type === 'chest' ? 1e9 : FUEL(q.p) && BUILD[e.type].burner ? 5 : 20); if (n > 0) { S.inv[q.p] -= n; put(e, q.p, n); } }
@@ -198,14 +269,16 @@ $('body').addEventListener('click', ev => {
   else if (q.a === 'pick') { ui.picking = true; $('body').scrollTop = 0; }
   else if (q.a === 'rot') rotateSel(e);
   else if (q.a === 'del') { removeEnt(e); closeSheet(); }
+  else if (q.a === 'go') closeSheet();
+  else if (q.a === 'story') return openSheet('story');
   else if (q.a === 'save') { save(true); }
   else if (q.a === 'ask' || q.a === 'keep') ui.ask = q.a === 'ask';
-  else if (q.a === 'wipe') { newGame(); closeSheet(); used = []; save(true); toast('Новая карта готова'); }
+  else if (q.a === 'wipe') { newGame(); closeSheet(); used = []; ui.path = null; save(true); openSheet('story'); }
   bar(); drawSheet(true);
 });
 function hud(now) {
   const done = S.goal >= GOALS.length;
-  $('goalt').textContent = done ? 'Завод работает' : `Цель ${S.goal + 1} из ${GOALS.length}`; $('goal').textContent = done ? 'Все цели выполнены, дальше растите его как хотите' : GOALS[S.goal][0];
+  $('goalt').textContent = done ? 'Завод работает' : `Цель ${S.goal + 1} из ${GOALS.length}`; $('goal').textContent = done ? 'Первая ступень пройдена. Ракета появится в следующих обновлениях' : GOALS[S.goal][0];
   const q = S.queue[0];
   $('queue').hidden = !q; if (q) { setHTML($('queue'), `${img(q.item)}<span>${S.queue.length > 1 ? 'ещё ' + (S.queue.length - 1) : ''}</span><i></i>`); $('queue').lastChild.style.width = Math.round((1 - q.left / q.time) * 100) + '%'; }
   for (const [i, g] of gains) if (now - g.t > 1800) gains.delete(i);
@@ -251,7 +324,7 @@ function offer() { $('play').textContent = best ? 'Продолжить' : 'На
 })();
 $('play').onclick = () => {
   let ok = false; if (best) try { loadData(best); ok = true; } catch (e) { console.error(e); try { localStorage.setItem(KEY + '-broken', best); } catch {} toast('Сохранение не открылось, начинаем новую карту'); }
-  if (!ok) newGame(); used = []; playing = true; $('intro').hidden = true; $('hud').hidden = false; bar();
+  if (!ok) { S.mode = 1; newGame(); } used = []; S.cam.x = S.me.x; S.cam.y = S.me.y; playing = true; $('intro').hidden = true; $('hud').hidden = false; bar(); if (!ok) openSheet('story');
 };
 
 // ---------- главный цикл ----------
@@ -262,13 +335,13 @@ function demo() {
   for (let i = -5; i < 7; i++) P('belt', i, 0, 1); for (let i = 0; i < 7; i++) P('belt', 7, i, 2);
   for (let i = -5; i < 4; i += 2) { const a = P('burner_drill', i, -2, 2), b = P('burner_drill', i, 1, 0); for (const e of [a, b]) if (e) put(e, 'coal', 50); }
   for (let i = 1; i < 7; i += 2) { const a = P('burner_inserter', 8, i, 1), f = P('furnace', 9, i - 1); if (a) put(a, 'coal', 5); if (f) put(f, 'coal', 50); }
-  S.inv = inv; S.cam = {x: x + 3, y: y + 1.5, z: Math.max(30, Math.min(52, W / 11))}; for (let i = 0; i < 900; i++) tick();
+  S.inv = inv; Object.assign(S.me, freeSpot(x + 4.5, y + 3), {fx: -.6, fy: .8}); S.cam = {x: x + 3, y: y + 1.5, z: Math.max(30, Math.min(52, W / 11))}; for (let i = 0; i < 900; i++) tick();
 }
 let last = performance.now(), acc = 0, uiT = 0;
 function frame(now) {
   const dt = Math.min(.25, (now - last) / 1000); last = now; acc += dt;
   for (let i = 0; acc >= DT && i < 8; i++) { tick(); acc -= DT; }
-  if (playing) digging(dt);
+  if (playing) { moveMe(dt); digging(dt); }
   if (dirty) rebuild();
   drawWorld(G, W, H, dpr, now, ui);
   if (playing && now - uiT > 200) { uiT = now; hud(now); bar(); drawSheet(); }

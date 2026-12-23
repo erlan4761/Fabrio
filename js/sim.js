@@ -121,6 +121,9 @@ function rot(type, lx, ly, d) {
   const {w, h} = BUILD[type];
   return d === 0 ? [lx, ly] : d === 1 ? [h - 1 - ly, lx] : d === 2 ? [w - 1 - lx, h - 1 - ly] : [ly, w - 1 - lx];
 }
+// Обломки модуля у места падения: 5 на 3 клетки
+const WRECK = {x: -3, y: -4, w: 5, h: 3};
+const inWreck = (x, y) => S.wreck && x >= WRECK.x && x < WRECK.x + WRECK.w && y >= WRECK.y && y < WRECK.y + WRECK.h;
 const entAt = (x, y) => grid.get(K(x, y));
 const swaps = (a, b) => a === b || (/inserter/.test(a) && /inserter/.test(b)) || (/drill/.test(a) && a === b);
 // Возвращает null, если ставить можно, иначе причину
@@ -130,6 +133,7 @@ function cantPlace(type, x, y, d, self) {
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const e = entAt(x + i, y + j), t = tile(x + i, y + j);
     if (e && e !== self && !(w * h === 1 && swaps(e.type, type))) return 'Место занято';
+    if (inWreck(x + i, y + j)) return 'Здесь лежат обломки модуля';
     if (back) { const wet = i === back[0] && j === back[1]; if (!!t.water !== wet) return 'Насос ставят на берег: одна клетка на воде, другая на суше'; }
     else if (t.water) return 'На воде строить нельзя';
     if (t.ore) ore = true;
@@ -164,7 +168,9 @@ function place(type, x, y, d) {
   if (old) removeEnt(old);
   const e = newEnt(type, x, y, d); attach(e);
   for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) chop(x + i, y + j);
-  S.inv[type]--; S.ents.push(e); return null;
+  S.inv[type]--; S.ents.push(e);
+  if (S.me && stuck(S.me.x, S.me.y)) Object.assign(S.me, freeSpot(S.me.x, S.me.y));
+  return null;
 }
 function contents(e) {
   const r = {}, add = (i, n) => { if (i && n) r[i] = (r[i] || 0) + n; };
@@ -187,6 +193,45 @@ function rotateEnt(e) {
   let d = (e.d + 1) % 4;
   if (n === 2) { detach(e); let why = cantPlace(e.type, e.x, e.y, d); if (why) { d = (e.d + 2) % 4; why = cantPlace(e.type, e.x, e.y, d); } if (!why) e.d = d; attach(e); return why && 'Не хватает места, чтобы повернуть'; }
   e.d = d; dirty = true; return null;
+}
+
+// ---------- персонаж ----------
+// Через мелочь (ленты, трубы, столбы, манипуляторы) можно перешагнуть, крупное обходим
+const WALK = 6.5, REACH = 10, DIG = 3, STEP_OVER = /belt|pipe|pole|inserter/, R = .24;
+function solid(x, y) {
+  const a = Math.floor(x), b = Math.floor(y), t = tile(a, b), e = entAt(a, b);
+  return !!t.water || inWreck(a, b) || (e && !STEP_OVER.test(e.type)) || (t.tree > 0 && Math.hypot(x - a - .5, y - b - .5) < .38);
+}
+const stuck = (x, y) => solid(x - R, y - R) || solid(x + R, y - R) || solid(x - R, y + R) || solid(x + R, y + R) || solid(x, y);
+function freeSpot(x, y) {
+  for (let r = 0; r < 60; r += .5) for (let a = 0; a < 16; a++) { const p = x + Math.cos(a * Math.PI / 8) * r, q = y + Math.sin(a * Math.PI / 8) * r; if (!stuck(p, q)) return {x: p, y: q}; }
+  return {x, y};
+}
+// vx, vy от -1 до 1. Без движения лента везёт персонажа, как в большой игре
+function walk(dt, vx, vy) {
+  const m = S.me, len = Math.hypot(vx, vy); m.go = len > .08;
+  if (m.go) { m.fx = vx / len; m.fy = vy / len; m.step = (m.step || 0) + dt * 11 * Math.min(1, len); if (len > 1) { vx /= len; vy /= len; } vx *= WALK; vy *= WALK; } else vx = vy = 0;
+  const b = entAt(Math.floor(m.x), Math.floor(m.y)); if (b && b.type === 'belt') { vx += DX[b.d] * 1.875; vy += DY[b.d] * 1.875; }
+  for (let n = Math.ceil(dt * 60), i = 0; i < n; i++) {
+    const sx = vx * dt / n, sy = vy * dt / n, free = stuck(m.x, m.y);
+    if (free || !stuck(m.x + sx, m.y)) m.x += sx; if (free || !stuck(m.x, m.y + sy)) m.y += sy;
+  }
+}
+const distTile = (x, y) => Math.hypot(x + .5 - S.me.x, y + .5 - S.me.y);
+const distRect = (x, y, w, h) => Math.hypot(Math.max(x - S.me.x, 0, S.me.x - x - w), Math.max(y - S.me.y, 0, S.me.y - y - h));
+// Путь по клеткам до места, где near(x, y) выполнится
+function findPath(near) {
+  const sx = Math.floor(S.me.x), sy = Math.floor(S.me.y), from = new Map([[K(sx, sy), null]]), q = [[sx, sy]];
+  const open = (x, y) => !stuck(x + .5, y + .5);
+  for (let i = 0; i < q.length && i < 7000; i++) {
+    const c = q[i]; if (near(c[0] + .5, c[1] + .5)) { const r = []; for (let p = c; p; p = from.get(K(p[0], p[1]))) r.unshift([p[0] + .5, p[1] + .5]); return r.length > 1 ? r.slice(1) : r; }
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const x = c[0] + dx, y = c[1] + dy, k = K(x, y);
+      if (from.has(k) || !open(x, y) || (dx && dy && (!open(x, c[1]) || !open(c[0], y)))) continue;
+      from.set(k, c); q.push([x, y]);
+    }
+  }
+  return null;
 }
 
 // ---------- вместимость ----------
@@ -456,8 +501,8 @@ function tick() {
 // ---------- новая игра, сохранение, загрузка ----------
 function resetWorld() { grid = new Map(); chunks = new Map(); cells = new Map(); nets = new Map(); steamNets = null; dirty = true; start = startPatches(); }
 function newGame(seed) {
-  S = {seed: seed ?? Math.floor(Math.random() * 1e9), t: 0, ents: [], wires: [], inv: {burner_drill: 1, furnace: 1, iron_plate: 8, wood: 2}, made: {}, auto: {}, queue: [], mined: new Map(), goal: 0, cam: {x: 0, y: 0, z: 34}};
-  resetWorld();
+  S = {seed: seed ?? Math.floor(Math.random() * 1e9), t: 0, ents: [], wires: [], inv: {burner_drill: 1, furnace: 1, iron_plate: 8, wood: 2}, made: {}, auto: {}, queue: [], mined: new Map(), goal: 0, mode: S?.mode || 1, wreck: true, cam: {x: 0, y: 0, z: 34}};
+  resetWorld(); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
 }
 const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st'];
 function saveData() {
@@ -467,8 +512,8 @@ function saveData() {
     if (e.l && (e.l[0].length || e.l[1].length)) o.l = e.l.map(l => l.map(q => [q.i, Math.round(q.p * 1e3) / 1e3]));
     return o;
   });
-  const {seed, t, inv, made, auto, queue, goal, cam} = S;
-  return JSON.stringify({v: 1, at: Date.now(), seed, t, inv, made, auto, queue, goal, cam, mined: [...S.mined], ents});
+  const {seed, t, inv, made, auto, queue, goal, cam, mode, me, wreck} = S;
+  return JSON.stringify({v: 1, at: Date.now(), seed, t, inv, made, auto, queue, goal, cam, mode, wreck, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], ents});
 }
 function loadData(str) {
   const o = JSON.parse(str); if (o.v !== 1) throw new Error('version');
@@ -480,4 +525,7 @@ function loadData(str) {
     if (s.type === 'belt') e.l = (s.l || [[], []]).map(l => l.map(([i, p]) => ({i, p})));
     attach(e); S.ents.push(e);
   }
+  if (o.wreck === undefined) { S.wreck = true; for (const e of S.ents) if (e.x < WRECK.x + WRECK.w && e.x + e.w > WRECK.x && e.y < WRECK.y + WRECK.h && e.y + e.h > WRECK.y) S.wreck = false; }
+  S.mode = o.mode || 1;      // в старых сохранениях персонажа не было
+  S.me = o.me || {...freeSpot(S.cam.x, S.cam.y), fx: 0, fy: 1};
 }
