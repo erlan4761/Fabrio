@@ -353,9 +353,21 @@ const LOOK = (() => {
       if (o > .15) { shine(g, x, y, .62 * o, 'rgba(110,240,215,.8)', .8); } led(g, 3.55, .06, now % 1200 < 600 ? '#ff5a3a' : '#7a2a1c', .08);
     }
   };
-  // Помост между станцией и путём: видно, к каким рельсам она прикреплена. Когда путь сверху, табличка ниже, чтобы её не закрывал поезд
-  function pier(g, d) { g.save(); g.translate(1, 1); g.rotate(d * Math.PI / 2); rr(g, -1.3, -.86, .6, 1.72, .06, K); rr(g, -1.25, -.8, .5, 1.6, .04, C.stone[1]); rr(g, -1.25, -.8, .13, 1.6, .03, C.yellow[0]); g.restore(); }
-  L.station = { still(g, m) { pier(g, m.d); box(g, .1, .55, 1.8, 1.35, .3, .16, C.stone); hazard(g, .22, 1.66, 1.56, .17); bolts4(g, .28, .72, 1.44, .72, .045); box(g, 1.3, .8, .45, .6, .2, .08, C.dark, false); led(g, 1.52, .98, '#6fe07a', .06); shade(g, 1, 1.2, 1.7, .8, .09); const o = m.d === 1 ? .62 : 0; limb(g, .8, 1.3, .8, -.1 + o, .12, .1, K); limb(g, .8, 1.3, .8, -.1 + o, .07, .05, C.steel[0]); box(g, .18, -.42 + o, 1.24, .78, .08, .14, C.red, false); rr(g, .28, -.33 + o, 1.04, .54, .08, K); }, live(g, e) { stationMark(g, 0, 0, e.d, e.any, !e.rail); g.fillStyle = '#fff'; g.font = "700 .5px 'Exo 2',sans-serif"; g.textAlign = 'center'; g.fillText(e.no || '', .8, e.d === 1 ? .75 : .13); } };
+  // Станция — одно целое с путём: общая плита лежит под рельсами (pad), будка стоит на ней, а над рельсами арка с номером (gate).
+  // Всё считается в клетках от угла станции; путь всегда слева по ходу поезда.
+  const turnedTo = (g, d, f) => { g.save(); g.translate(1, 1); g.rotate(d * Math.PI / 2); f(); g.restore(); };
+  function pad(g, d) { turnedTo(g, d, () => { rr(g, -3.02, -.98, 3.98, 1.96, .12, SH); rr(g, -3.12, -1, 4.06, 2, .12, K); rr(g, -3.06, -.94, 3.94, 1.88, .08, C.stone[1]); g.fillStyle = C.stone[0]; for (let y = -.9; y < .9; y += .46) { g.fillRect(-3.02, y, .24, .4); g.fillRect(-1.22, y, 2.06, .4); } rr(g, -1.2, -.94, .12, 1.88, .02, C.yellow[0]); rr(g, -2.92, -.94, .1, 1.88, .02, C.yellow[0]); }); }
+  // Скобы держат рельсы на плите; рисуются поверх пути
+  function clamps(g, d) { turnedTo(g, d, () => { for (const y of [-.5, .72]) { rr(g, -1.62, y - .11, .92, .22, .05, K); rr(g, -1.57, y - .06, .82, .12, .03, C.steel[0]); rr(g, -3.02, y - .11, .66, .22, .05, K); rr(g, -2.97, y - .06, .56, .12, .03, C.steel[0]); } }); }
+  function gate(g, d, no) {
+    // когда поезд едет вниз, арка стоит у въезда, иначе табличка закрыла бы стрелки
+    const P = (x, y) => [[1 + x, 1 + y], [1 - y, 1 + x], [1 - x, 1 - y], [1 + y, 1 - x]][d], H = .95, q = d === 2 ? .86 : -.86, a = P(-1.02, q), b = P(-2.98, q), post = p => { circ(g, p[0] + .06, p[1] + .05, .2, SH); rr(g, p[0] - .17, p[1] - .1, .34, .24, .06, K); rr(g, p[0] - .12, p[1] - .06, .24, .15, .03, C.stone[0]); limb(g, p[0], p[1] - .02, p[0], p[1] - H, .11, .11, K); limb(g, p[0], p[1] - .02, p[0], p[1] - H, .06, .06, C.steel[0]); };
+    const l = a[1] < b[1] ? [a, b] : [b, a]; post(l[0]); if (a[1] === b[1]) post(l[1]);
+    limb(g, a[0], a[1] - H, b[0], b[1] - H, .15, .15, K); limb(g, a[0], a[1] - H, b[0], b[1] - H, .095, .095, C.red[0]); if (a[1] !== b[1]) post(l[1]);
+    const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2 - H; box(g, x - .5, y - .34, 1, .66, .08, .12, C.red, false); rr(g, x - .4, y - .25, .8, .43, .06, K); if (no) { g.fillStyle = '#fff'; g.font = "700 .44px 'Exo 2',sans-serif"; g.textAlign = 'center'; g.fillText(no, x, y + .13); }
+  }
+  L.stop = {pad, clamps, gate};
+  L.station = { still(g, m, icon) { if (icon !== 'on') { rr(g, .06, .06, 1.88, 1.88, .1, K); rr(g, .12, .12, 1.76, 1.76, .07, C.stone[0]); } box(g, .45, .3, 1.2, 1.3, .4, .12, C.red); rr(g, .6, .45, .9, .5, .06, K); rr(g, .65, .5, .8, .4, .04, C.teal[0]); rr(g, .7, .53, .3, .12, .03, C.teal[3]); hazard(g, .55, 1.32, 1, .16); led(g, 1.42, 1.12, '#6fe07a', .06); } };
   for (const [t, c] of [['signal', C.yellow], ['chain_signal', C.blue]]) L[t] = {
     still(g) { circ(g, .62, .84, .2, SH); box(g, .26, .6, .48, .32, .12, .08, C.stone, false); limb(g, .5, .72, .5, .2, .1, .09, K); limb(g, .5, .72, .5, .2, .05, .04, C.steel[0]); box(g, .22, -.36, .56, .66, .08, .16, c, false); rr(g, .27, -.3, .46, .48, .12, K); circ(g, .5, -.06, .2, '#0d100f'); },
     live(g, e) { const c = ['#5a5f5c', '#5cf07a', '#ff4a35'][e.lit || 0]; if (e.lit) shine(g, .5, -.06, .42, c, .7); led(g, .5, -.06, c, .16); if (e.r) { g.save(); g.translate(.5 + DX[(e.d + 3) % 4] * .55, .6 + DY[(e.d + 3) % 4] * .5); g.rotate(e.d * Math.PI / 2); arrow(g, 0, .02, .18, K); arrow(g, 0, 0, .12, c); g.restore(); } }

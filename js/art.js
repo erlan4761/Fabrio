@@ -188,7 +188,7 @@ function drawZones(g, l) { for (const [q, c] of [[CONS, '90,220,120'], [LOGI, '2
 function chevron(g, x, y, a, s, col) { g.save(); g.translate(x, y); g.rotate(a); g.lineCap = g.lineJoin = 'round'; for (const [w, c] of [[.3, '#1c1a17'], [.16, col]]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(-s * .6, -s); g.lineTo(s * .4, 0); g.lineTo(-s * .6, s); g.stroke(); } g.restore(); }
 // Знаки станции на пути: стрелки по ходу поезда и полоса, у которой встаёт нос. x, y — угол станции
 function stationMark(g, x, y, d, any, off) {
-  if (off) return; g.save(); g.translate(x + 1, y + 1); g.rotate(d * Math.PI / 2);
+  if (off) return; g.save(); g.translate(x, y); LOOK.stop.clamps(g, d); g.restore(); g.save(); g.translate(x + 1, y + 1); g.rotate(d * Math.PI / 2);
   for (const q of any ? [-1, 1] : [-1]) { rr(g, -2.8, q * .84 - .11, 1.6, .22, .05, '#1c1a17'); for (let i = 0; i < 5; i++) rr(g, -2.75 + i * .3, q * .84 - .06, .3, .12, 0, i % 2 ? '#f3efe3' : '#f0562e'); }
   if (any) { chevron(g, -2, -.3, -Math.PI / 2, .3, '#ffd34d'); chevron(g, -2, .3, Math.PI / 2, .3, '#ffd34d'); } else for (const q of [-.2, .4]) chevron(g, -2, q, -Math.PI / 2, .34, '#ffd34d');
   g.restore();
@@ -643,6 +643,8 @@ function drawWorld(g, W, H, dpr, now, ui) {
   const vis = S.ents.filter(e => e.x + e.w > x0 - 1 && e.x < x1 + 1 && e.y + e.h > y0 - 1 && e.y < y1 + 1);
   for (let j = Math.floor(y0 / CH); j <= Math.floor(y1 / CH); j++) for (let i = Math.floor(x0 / CH); i <= Math.floor(x1 / CH); i++) for (const w of chunkAt(i, j).wells) g.drawImage(wellSprite(), w.x - .5, w.y - .5, 2, 2);
   drawFish(g, x0, y0, x1, y1, now); drawWaves(g, x0, y0, x1, y1, z, now);
+  const stops = S.ents.filter(e => e.type === 'station' && e.rail && e.x > x0 - 6 && e.x < x1 + 4 && e.y > y0 - 6 && e.y < y1 + 5), atStop = f => { for (const e of stops) { g.save(); g.translate(e.x, e.y); f(e); g.restore(); } };
+  atStop(e => LOOK.stop.pad(g, e.d));
   for (const e of vis) if (e.type === 'rail') g.drawImage(entSprite('rail', 0, e.lk ?? links(e)), e.x - .5, e.y - .5, 3, 3);
   if (S.floor.size) for (let y = Math.floor(y0); y <= y1; y++) for (let x = Math.floor(x0); x <= x1; x++) { const t = floorAt(x, y); if (t) g.drawImage(floorSprite(t, mod(x, 4), mod(y, 4)), 32, 32, 64, 64, x, y, 1.02, 1.02); }
   if (S.ground.size) for (const [k, i] of S.ground) { const [x, y] = unK(k); if (x > x0 - 1 && x < x1 && y > y0 - 1 && y < y1) g.drawImage(itemIcon(i), x + .2, y + .2, .6, .6); }
@@ -654,9 +656,10 @@ function drawWorld(g, W, H, dpr, now, ui) {
     const [bx, by] = beltPoint(e.d, e.from ?? e.d, s ? -.21 : .21, o.p);
     g.drawImage(itemIcon(o.i), x + .5 + bx - .2, y + .5 + by - .2, .4, .4);
   }
+  atStop(e => stationMark(g, 0, 0, e.d, e.any));
   for (const e of belts) if (e.io || e.sub) { g.drawImage(entSprite(e.type, e.d, e.io || 0), e.x - .5, e.y - .5, e.w + 1, e.h + 1); if (e.sub) drawMarks(g, e); }
-  for (const e of rest) if (KD(e.type) !== 'pole') { g.drawImage(entSprite(e.type, BUILD[e.type].dir ? e.d : 0, /^(heat_)?pipe$|^pipe_inf$/.test(e.type) ? e.mask || 0 : e.ura ? 1 : e.type === 'wall' ? wallMask(e) : e.type === 'gate' ? (e.open ? 1 : 0) + ([0, 2].some(q => /^(wall|gate)$/.test(entAt(e.x, e.y + DY[q])?.type)) && ![1, 3].some(q => /^(wall|gate)$/.test(entAt(e.x + DX[q], e.y)?.type)) ? 2 : 0) : 0), e.x - .5, e.y - .5, e.w + 1, e.h + 1); drawMoving(g, e, now); }
-  drawTrains(g, x0, y0, x1, y1, now, ui);
+  for (const e of rest) if (KD(e.type) !== 'pole') { g.drawImage(entSprite(e.type, BUILD[e.type].dir ? e.d : 0, /^(heat_)?pipe$|^pipe_inf$/.test(e.type) ? e.mask || 0 : e.ura ? 1 : e.type === 'station' && e.rail ? 'on' : e.type === 'wall' ? wallMask(e) : e.type === 'gate' ? (e.open ? 1 : 0) + ([0, 2].some(q => /^(wall|gate)$/.test(entAt(e.x, e.y + DY[q])?.type)) && ![1, 3].some(q => /^(wall|gate)$/.test(entAt(e.x + DX[q], e.y)?.type)) ? 2 : 0) : 0), e.x - .5, e.y - .5, e.w + 1, e.h + 1); drawMoving(g, e, now); }
+  drawTrains(g, x0, y0, x1, y1, now, ui); atStop(e => LOOK.stop.gate(g, e.d, e.no));
   drawCars(g, x0, y0, x1, y1, now);
   for (const e of rest) if (/inserter/.test(e.type)) drawArm(g, e);
   if (S.wreck) drawWreck(g, now);
@@ -748,7 +751,7 @@ function drawOverlay(g, vis, now, ui) {
     if (type === 'drill') { g.fillStyle = 'rgba(255,255,255,.15)'; g.fillRect(x - 1, y - 1, 5, 5); }
     g.globalAlpha = .75; if (KD(type) === 'belt') g.drawImage(beltSprite(d, d, 0, tierOf(type)), 32, 32, 64, 64, x, y, 1, 1); else g.drawImage(entSprite(type, BUILD[type].dir ? d : 0, /^(heat_)?pipe$|^pipe_inf$/.test(type) ? 15 : KD(type) === 'under' ? ui.ghost.io || 'in' : 0), x - .5, y - .5, w + 1, h + 1);
     if (/inserter/.test(type)) drawArm(g, {type, x, y, d, a: 1});
-    if (type === 'station' && ui.ghost.at) { g.globalAlpha = 1; stationMark(g, x, y, d); } if (type === 'loco' && !why) { g.globalAlpha = 1; chevron(g, x + 1 + DX[d] * 1.6, y + 1 + DY[d] * 1.6, (d - 1) * Math.PI / 2, .4, '#5cf07a'); }
+    if (type === 'station' && ui.ghost.at) { g.globalAlpha = 1; stationMark(g, x, y, d); g.save(); g.translate(x, y); LOOK.stop.gate(g, d); g.restore(); } if (type === 'loco' && !why) { g.globalAlpha = 1; chevron(g, x + 1 + DX[d] * 1.6, y + 1 + DY[d] * 1.6, (d - 1) * Math.PI / 2, .4, '#5cf07a'); }
     g.globalAlpha = .35; g.fillStyle = why ? '#e0301a' : '#3fbf4a'; g.fillRect(x, y, w, h); g.globalAlpha = 1;
     g.strokeStyle = why ? '#ff5a40' : '#d8ffd8'; g.lineWidth = .06; g.strokeRect(x, y, w, h);
     if (/drill/.test(type)) markOut(g, type, x, y, d); drawPorts(g, type, x, y, d);
