@@ -109,6 +109,16 @@ def glow(color, power=6):
     return _mats[key]
 
 
+def fire(power=1.7):
+    """Раскалённое нутро: пятна от тёмно-красного до жёлтого."""
+    key = ('f', power)
+    if key not in _mats:
+        m, t, b = _nodes('fire'); g = t.nodes.new('ShaderNodeNewGeometry'); n = t.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 5; n.inputs['Detail'].default_value = 4; t.links.new(g.outputs['Position'], n.inputs['Vector']); r = t.nodes.new('ShaderNodeValToRGB'); t.links.new(n.outputs[0], r.inputs[0])
+        e = r.color_ramp.elements; e[0].position, e[0].color = .34, (.16, .006, 0, 1); e[1].position, e[1].color = .68, (1, .42, .03, 1); q = e.new(.5); q.color = (.95, .11, .004, 1)
+        t.links.new(r.outputs[0], b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value = power; b.inputs['Base Color'].default_value = (.03, .01, .005, 1); _mats[key] = m
+    return _mats[key]
+
+
 def hazard():
     if 'hz' not in _mats:
         m = metal((.6, .36, .03), .7, .35).copy(); t = m.node_tree; b = next(n for n in t.nodes if n.type == 'BSDF_PRINCIPLED'); src = b.inputs['Base Color'].links[0].from_socket
@@ -304,7 +314,7 @@ def shoot(file, w=3., h=3., px=128, pad=.6, up=1.2, samples=48, shadow=True, cro
     fl = bpy.data.lights.new('f', 'SUN'); fl.energy = .9; fl.angle = 1.2; fl.color = (.75, .85, 1); fl.use_shadow = False; fo = bpy.data.objects.new('f', fl); fo.rotation_euler = V((-.5, 1, -.7)).to_track_quat('-Z', 'Y').to_euler(); sc.collection.objects.link(fo)
     wd = bpy.data.worlds.new('w'); sc.world = wd; wd.use_nodes = True; bg = next(n for n in wd.node_tree.nodes if n.type == 'BACKGROUND'); bg.inputs[0].default_value = (.62, .7, .8, 1); bg.inputs[1].default_value = .55
     if shadow:
-        g = poly([(-9, -9), (9, -9), (9, 9), (-9, 9)], .001, plain((.3, .25, .18), 1), -.002, 0); g.is_shadow_catcher = True
+        g = poly([(-25, -25), (25, -25), (25, 25), (-25, 25)], .001, plain((.3, .25, .18), 1), -.002, 0); g.is_shadow_catcher = True
     import addon_utils; addon_utils.enable('cycles'); r.engine = 'CYCLES'; c = sc.cycles; c.device = 'CPU'; c.samples = samples; c.use_denoising = True; c.max_bounces = 4; c.use_adaptive_sampling = True
     r.film_transparent = True; r.image_settings.file_format = 'PNG'; r.image_settings.color_mode = 'RGBA'; sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'; sc.view_settings.exposure = .35
     if crop:                       # снять только часть кадра: x0, y0, x1, y1 в клетках от левого верхнего угла
