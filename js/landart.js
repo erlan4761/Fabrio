@@ -21,6 +21,7 @@ function soilAt(t, tg, w, wg, grain, out) {
 }
 let landBuf = null;
 function paintChunk(c) {
+  if (NAT.on) return paintNature(c);
   const F = 4, M = CH * F + 4, A = CH * LP, X0 = c.cx * CH, Y0 = c.cy * CH;
   if (!landBuf) { const cv = canvas(A + 2, A + 2); landBuf = {cv, g: cv.getContext('2d'), w: new Float32Array(M * M), t: new Float32Array(M * M), wg: new Float32Array(M * M), tg: new Float32Array(M * M), n: new Float32Array(M * M)}; landBuf.im = landBuf.g.createImageData(A + 2, A + 2); }
   const {w, t, wg, tg, n: nz, im} = landBuf;
@@ -81,6 +82,7 @@ function drawOre(g, c) {
 }
 // Блики на воде медленно плывут и гаснут
 function drawWaves(g, x0, y0, x1, y1, z, now) {
+  if (NAT.on) return drawGlints(g, x0, y0, x1, y1, z, now);
   if (z < 18) return; g.lineCap = 'round'; g.lineWidth = .055;
   for (let j = Math.floor(y0 / CH); j <= Math.floor(y1 / CH); j++) for (let i = Math.floor(x0 / CH); i <= Math.floor(x1 / CH); i++) for (const [x, y, p] of chunkAt(i, j).waves || []) {
     if (x < x0 - 1 || x > x1 + 1 || y < y0 - 1 || y > y1 + 1) continue; const q = (now / 3600 + p) % 1, a = Math.sin(q * Math.PI), s = .24 + a * .14, u = x + (q - .5) * .5; g.strokeStyle = `rgba(226,248,244,${(a * .5).toFixed(2)})`; g.beginPath(); g.moveTo(u - s, y); g.quadraticCurveTo(u - s / 2, y - .13, u, y); g.quadraticCurveTo(u + s / 2, y + .11, u + s, y - .01); g.stroke();
@@ -90,7 +92,7 @@ function drawWaves(g, x0, y0, x1, y1, z, now) {
 
 // ---------- деревья ----------
 const LEAF = [['#3d5f26', '#5d8a35', '#86b54a', '#b5da72'], ['#3a5a3a', '#527c4a', '#74a35c', '#a3cc82'], ['#8a4216', '#bd6724', '#e2943c', '#ffc871'], ['#6b6420', '#93892f', '#bcb04a', '#e4d97e']];
-const TREEV = 3;
+const TREEV = 4;
 // Камни: угловатая глыба, свет сверху слева; у большой угольные прожилки
 function drawRock(g, k, v) {
   const R = i => hash(k * 31 + i, v * 17 + 5, 7 - S.seed), big = k === 5, lump = (cx, cy, r) => {
@@ -107,6 +109,7 @@ function drawRock(g, k, v) {
   if (big) { lump(1.42, 1.22, .42); lump(.86, 1.1, .62); lump(1.2, 1.5, .24); } else { lump(1, 1.28, .46); lump(1.42, 1.5, .18); }
 }
 const treeSprite = (k, v) => sprite(`t${k}:${v}`, 2, 2, g => {
+  if (NAT.on) return drawWild(g, k, v, isRock(k) ? .85 : .95, isRock(k) ? 1.55 : 2, isRock(k) ? 1 : .82);
   if (isRock(k)) return drawRock(g, k, v);
   const c = LEAF[k === 3 && v ? (v === 1 ? 3 : 0) : k - 1], R = i => hash(k * 31 + i, v * 17 + 5, 7 - S.seed); g.fillStyle = 'rgba(20,14,8,.32)'; g.beginPath(); g.ellipse(1.2, 1.64, .72, .27, 0, 0, TAU); g.fill();
   // Ствол с корнями

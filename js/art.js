@@ -676,7 +676,7 @@ function drawWorld(g, W, H, dpr, now, ui) {
   const my = Math.floor(S.me.y);
   for (let y = Math.floor(y0) - 1; y <= y1 + 1; y++) {
    if (y === my && !leaving() && !S.ride && !S.drive) drawMe(g, S.me, now, ui.mine);
-   for (let x = Math.floor(x0) - 1; x <= x1 + 1; x++) { const t = tile(x, y); if (t.tree) { const s = 1 + (hash(x, y, 44) - .5) * .4; g.drawImage(treeSprite(t.tree, Math.floor(hash(x, y, 45) * TREEV)), x + .5 - 1.5 * s, y + .3 - 1.7 * s, 3 * s, 3 * s); } }
+   for (let x = Math.floor(x0) - 1; x <= x1 + 1; x++) { const t = tile(x, y); if (t.tree) { const s = 1 + (hash(x, y, 44) - .5) * .4; if (NAT.on) { drawWild(g, t.tree, Math.floor(hash(x, y, 45) * TREEV), x + .5, y + .78, s); continue; } g.drawImage(treeSprite(t.tree, Math.floor(hash(x, y, 45) * TREEV)), x + .5 - 1.5 * s, y + .3 - 1.7 * s, 3 * s, 3 * s); } }
   }
   for (const e of rest) if (KD(e.type) === 'pole') g.drawImage(entSprite(e.type, 0), e.x - .5, e.y - .5, e.w + 1, e.h + 1);
   g.lineWidth = .05; g.strokeStyle = '#c4622a';
