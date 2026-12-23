@@ -43,4 +43,4 @@ setWar(false);S.pol.set(polKey(0,0),500);run(5);ok(!S.foes.length&&!S.wait.lengt
 // скорость: 120 жуков, 300 стен, 20 турелей
 fresh();{for(let i=0;i<300;i++)P('wall',i%50-5,10+Math.floor(i/50));for(let i=0;i<20;i++)P('turret',i*2,0);for(let i=0;i<120;i++)spawn(2,{k:'hive',x:O+20,y:-10},'a').path=[[O+11,1]];const t=Date.now();run(5);ok((Date.now()-t)/150<4,'ms per tick in a big fight '+(Date.now()-t)/150)}
 `;
-globalThis.process=process;vm.runInThisContext(['data','sim','floor','oil','rocket','war','edit','train','robot','atom','car'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);
+globalThis.process=process;vm.runInThisContext(['data','sim','floor','oil','rocket','war','edit','train','robot','atom','car','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);

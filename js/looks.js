@@ -227,6 +227,13 @@ const LOOK = (() => {
     still(g, m, x) { circ(g, .6, .65, .28, SH); const l = net(g, x, C.pipe, .4, true); for (const i of l) flange(g, .5 + DX[i] * .43, .5 + DY[i] * .43, i, C.pipe, .29); joint(g, .5, .5, .15, C.steel); },
     live(g, e, now) { const n = e.nodes && e.nodes.p.net, f = n && (n.water ? 'water' : n.pool > 0 ? 'steam' : n.vol > .01 ? n.liq : null); if (f) { circ(g, .5, .5, .19, K); circ(g, .5, .5, .14, n.mix && now % 600 < 300 ? '#ff3a20' : FLUIDS[f].c); glass(g, .5, .5, .14); } }
   };
+  // Творческие постройки: лиловые, со знаком бесконечности
+  const loop = (g, x, y, r, col) => { for (const [w, c] of [[r * .95, K], [r * .5, col]]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.arc(x - r, y, r * .8, 0, TAU); g.moveTo(x + r * 1.8, y); g.arc(x + r, y, r * .8, 0, TAU); g.stroke(); } };
+  L.pipe_inf = { still(g, m, x) { L.pipe.still(g, m, x); ball(g, .5, .5, .3, C.purple, false); }, live(g, e, now) { const n = e.nodes && e.nodes.p.net; circ(g, .5, .5, .2, K); circ(g, .5, .5, .15, e.flt ? n && n.mix && now % 600 < 300 ? '#ff3a20' : FLUIDS[e.flt].c : '#e9d3f7'); glass(g, .5, .5, .15); loop(g, .5, .86, .085, C.purple[3]); } };
+  L.power_inf = {
+    still(g) { box(g, .12, .2, 1.76, 1.68, .2, .22, C.dark); box(g, .3, .34, 1.4, 1.2, .3, .16, C.purple, false); bolts4(g, .22, .3, 1.56, 1.24, .04); hazard(g, .4, 1.6, 1.2, .16); loop(g, 1, 1.24, .13, '#fff'); },
+    live(g, e, now) { const on = !!e.net, q = on ? .75 + Math.sin(now / 200) * .25 : 0; ball(g, 1, .72, .27, on ? ['#fff6c4', '#ffe07a', '#d89a2a', '#fff'] : C.dark, false); if (on) shine(g, 1, .72, .75, 'rgba(255,225,130,.8)', q); }
+  };
   L.pipe_under = { still(g, m) { stub(g, m, 0, 0, 0, C.pipe, .1); const [x, y, w, h] = m.B(.12, .4, .76, .54); box(g, x, y, w, h, .14, .1, C.dark); const [a, b] = m.P(.5, .62); g.save(); g.translate(a, b - .05); g.rotate(m.d * Math.PI / 2); arrow(g, 0, 0, .12, '#ffd34d'); g.restore(); } };
   L.heat_pipe = {
     still(g, m, x) { rr(g, .28, .32, .6, .6, .14, SH); net(g, x, C.copper, .5, false); box(g, .2, .18, .6, .64, .08, .14, C.copper, false); hole(g, .5, .47, .2, '#4a1e0a'); },
@@ -317,7 +324,7 @@ const LOOK = (() => {
   };
 
   // ---------- логистика ----------
-  const CH1 = {chest: C.wood, iron_chest: C.steel, steel_chest: ['#a9bbe0', '#5f73a0', '#2b3857', '#dbe6ff'], provider: C.red, storage: C.yellow, requester: C.blue, active: C.purple, buffer: C.green};
+  const CH1 = {chest: C.wood, iron_chest: C.steel, steel_chest: ['#a9bbe0', '#5f73a0', '#2b3857', '#dbe6ff'], provider: C.red, storage: C.yellow, requester: C.blue, active: C.purple, buffer: C.green, inf_chest: C.purple};
   for (const [t, c] of Object.entries(CH1)) L[t] = {
     still(g) {
       const net = BUILD[t] && /provider|storage|requester|active|buffer/.test(t); box(g, .1, .1, .8, .82, .3, .1, net ? C.dark : c);

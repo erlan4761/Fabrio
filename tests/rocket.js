@@ -10,7 +10,7 @@ const trun=s=>{for(let i=0;i<s*30;i++){if(dirty)rebuild();for(const e of S.ents)
 while(n!==T.size+I.size+F.size){n=T.size+I.size+F.size;for(const i in SMELT)if(I.has(i)&&(!SMELT[i].tech||T.has(SMELT[i].tech)))I.add(SMELT[i].out);if(I.has('pumpjack'))F.add('crude');if(I.has('drill')&&T.has('uranium_mining')&&F.has('acid'))I.add('uranium_ore');if(I.has('reactor')&&I.has('fuel_cell'))I.add('spent_cell');if(I.has('silo')&&I.has('satellite'))I.add('space');
 for(const r in RECIPES){const R=RECIPES[r];if(LOCK[r]&&!T.has(LOCK[r]))continue;if(R.by&&!I.has(R.by==='assembler'&&R.fin?'assembler2':R.by))continue;if(Object.keys(R.in).every(i=>I.has(i))&&Object.keys(R.fin||{}).every(f=>F.has(f))){if(R.n)I.add(R.out||r);if(R.rare)I.add(R.rare[0]);for(const f in R.fout||{})F.add(f)}}
 for(const t in TECH){const q=TECH[t];if(q.need.every(x=>T.has(x))&&(q.made?I.has(q.made[0])||F.has(q.made[0]):I.has('lab')&&q.packs.every(p=>I.has(p))))T.add(t)}}
-const miss=[...Object.keys(TECH).filter(t=>!T.has(t)),...Object.keys(ITEMS).filter(i=>!I.has(i)&&i!=='rocket_part')];ok(!miss.length,'everything reachable '+miss);ok(I.has('silo')&&Object.keys(FLUIDS).every(f=>f==='steam'||F.has(f)),'fluids '+[...F])}
+const miss=[...Object.keys(TECH).filter(t=>!T.has(t)),...Object.keys(ITEMS).filter(i=>!I.has(i)&&i!=='rocket_part'&&!ITEMS[i].dev)];ok(!miss.length,'everything reachable '+miss);ok(I.has('silo')&&Object.keys(FLUIDS).every(f=>f==='steam'||F.has(f)),'fluids '+[...F])}
 // автомат 2 с жидкостью: порт появляется только с нужным рецептом
 fresh();{const a=P('assembler2',5,5);rebuild();ok(!a.nodes.i0,'no port without recipe');setRecipe(a,'electric_engine');rebuild();a.nodes.i0.net.liq='lube';a.nodes.i0.net.vol=200;put(a,'engine_unit',5);put(a,'circuit',10);trun(68);ok(a.out?.n===5&&Math.abs(a.nodes.i0.net.vol-125)<.1,'electric engines '+a.out?.n);
 setRecipe(a,'proc_unit');rebuild();ok(!a.fl&&a.nodes.i0.net.vol===0,'recipe change washes port');const s=saveData();loadData(s);rebuild();ok(entAt(O+5,5).nodes.i0,'port after load')}
@@ -26,4 +26,4 @@ loadData(mid);ok(entAt(O+5,-5).parts===100&&!flight,'reload in flight keeps rock
 {const s=saveData(),o=JSON.parse(s);delete o.wins;loadData(JSON.stringify(o));trun(1);ok(!S.wins,'old save')}
 ok(GOALS.length===46,'goals '+GOALS.length);
 `;
-globalThis.process=process;vm.runInThisContext(['data','sim','floor','oil','rocket','war','edit','train','robot','atom','car'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);
+globalThis.process=process;vm.runInThisContext(['data','sim','floor','oil','rocket','war','edit','train','robot','atom','car','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);

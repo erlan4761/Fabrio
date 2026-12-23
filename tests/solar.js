@@ -18,8 +18,8 @@ a.charge=5000;clock(0);go(60);ok(near(e.load*900,90,3),'пар добавляе�
 a.charge=0;go(30);ok(near(a.charge,300,15),'пар заряжает аккумулятор не быстрее 300 кВт: '+a.charge.toFixed(0));
 e.sn.pool=0;const c=a.charge;for(let i=0;i<30;i++){e.sn.pool=0;tick()}ok(near(c-a.charge,150,8)&&as.on&&as.net.sat===1,'без пара держит аккумулятор: '+(c-a.charge).toFixed(0))}
 // 25 панелей и 21 аккумулятор держат 1 МВт круглые сутки
-fresh();{for(let i=0;i<4;i++)for(let j=0;j<2;j++)P('big_pole',i*7+3,j*8-3);const n={users:[{use:0}],engines:[],accs:[],suns:25,r:{}};run(1);for(let i=0;i<21;i++)n.accs.push({charge:2500});nets=new Map([[1,n]]);let low=1;for(let t=0;t<30*840;t++){S.t=t;n.users[0].use=1000*DT;tickPower();if(t>30*420)low=Math.min(low,n.sat)}ok(low>.98,'25 панелей и 21 аккумулятор держат 1 МВт сутки: '+low.toFixed(3))}
+fresh();{for(let i=0;i<4;i++)for(let j=0;j<2;j++)P('big_pole',i*7+3,j*8-3);const n={users:[{use:0}],engines:[],accs:[],suns:25,gifts:0,r:{}};run(1);for(let i=0;i<21;i++)n.accs.push({charge:2500});nets=new Map([[1,n]]);let low=1;for(let t=0;t<30*840;t++){S.t=t;n.users[0].use=1000*DT;tickPower();if(t>30*420)low=Math.min(low,n.sat)}ok(low>.98,'25 панелей и 21 аккумулятор держат 1 МВт сутки: '+low.toFixed(3))}
 // сохранение и отмена
 fresh();{const a=P('accumulator',0,0);a.charge=1234;const s=saveData();loadData(s);const b=entAt(O,0);ok(b.charge===1234,'заряд сохраняется');newStep();doRemove(b);undo();ok(entAt(O,0).charge===1234,'и возвращается при отмене')}
 `;
-globalThis.process=process;vm.runInThisContext(['data','sim','floor','oil','rocket','war','edit','train','robot','atom','car'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);
+globalThis.process=process;vm.runInThisContext(['data','sim','floor','oil','rocket','war','edit','train','robot','atom','car','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);

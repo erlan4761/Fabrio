@@ -8,16 +8,19 @@ const {chromium} = require('playwright');
   const r = await p.evaluate(() => {
     S.war = false; const out = []; let n = 0, O; for (let r = 60; !O; r += 2) { let g = 1; for (let y = -10; y < 14 && g; y++) for (let x = -10; x < 14; x++) { const t = tile(r + x, y); if (t.water || t.ore || wellAt(r + x, y)) { g = 0; break; } } if (g) O = r; }
     for (let j = -14; j < 20; j++) for (let i = -14; i < 20; i++) chop(O + i, j); S.me.x = O - 1.5; S.me.y = 1;
-    const states = [['новая игра', () => {}], ['идёт исследование', () => { S.rq = ['automation']; }], ['вся наука, очередь пуста', () => { S.rq = []; for (const t in TECH) if (!endless(t)) S.tech[t] = true; }], ['бесконечное исследование', () => { S.rq = ['mining_inf']; }], ['всё в карманах', () => { S.rq = []; for (const i in ITEMS) S.inv[i] = 300; }]];
+    const states = [['новая игра', () => {}], ['идёт исследование', () => { S.rq = ['automation']; }], ['вся наука, очередь пуста', () => { S.rq = []; for (const t in TECH) if (!endless(t)) S.tech[t] = true; }], ['бесконечное исследование', () => { S.rq = ['mining_inf']; }], ['всё в карманах', () => { S.rq = []; for (const i in ITEMS) S.inv[i] = 300; }], ['творческий режим', () => { S.creative = 1; creativeInit(); }]];
     const rail = () => { for (let k = -2; k < 4; k++) if (!railAt(O + k * 2, -2)) layRail(O + k * 2, -2, true); };
     for (const [name, f] of states) { f(); for (const t of Object.keys(BUILD)) {
       if (isCar(t) || isAuto(t) || isFloor(t)) continue; const near = /signal|station/.test(t); if (near) { S.inv.rail = 300; rail(); }
       const e = newEnt(t, O, 0, 0); attach(e); S.ents.push(e);
       for (const rec of [null, ...(isAsm(t) ? Object.keys(RECIPES).filter(r => canMake(t, r)) : [])]) try {
         if (rec) setRecipe(e, rec); for (const st of [null, 'input', 'power', 'full', '']) { tick(); if (st !== null) e.stat = st; openEnt(e); n++; if ($('sheet').hidden || !$('body').textContent.trim() || $('title').textContent !== ITEMS[t].n) out.push(`${name}: ${t} ${rec || ''} ${st}: окно пустое`); }
+        for (const pg of e.type === 'splitter' || /^inf|_inf$/.test(t) ? ['filter'] : /inserter/.test(t) ? ['only'] : []) { ui.page = pg; drawSheet(true); n++; ui.page = ''; }
       } catch (x) { out.push(`${name}: ${t} ${rec || ''}: ${x.message}`); }
       closeSheet(); if (!e.dead) removeEnt(e); if (near) for (const q of S.ents.filter(q => q.type === 'rail')) removeEnt(q);
-    } } return [n, [...new Set(out)]];
+    } }
+    for (const s of ['menu', 'bag', 'sci', 'plans', 'map']) for (const v of s === 'bag' ? ['log', 'prod', 'inter', 'war', 'more'] : s === 'menu' ? ['', 'set', 'help', 'dev', 'new'] : ['']) try { openSheet(s); if (s === 'bag') ui.tab = v; else ui.page = v; drawSheet(true); n++; for (const i of s === 'bag' ? Object.keys(ITEMS) : []) { ui.item = i; drawSheet(true); } if ($('sheet').hidden) out.push(s + ' ' + v + ' закрылось'); } catch (x) { out.push(`творческий, окно ${s} ${v}: ${x.message}`); } closeSheet(); ui.page = ''; ui.tab = 'log';
+    return [n, [...new Set(out)]];
   });
   for (const l of r[1]) { bad++; console.log('FAIL', l); }
   // колба в лабораторию пальцем

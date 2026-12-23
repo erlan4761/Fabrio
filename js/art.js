@@ -43,7 +43,7 @@ function itemIcon(i) {
   return sprite('i:' + i, 0, 0, g => {       // холст в одну клетку, центр в нуле
     if (BUILD[i] && !isFloor(i)) {
       const d = i === 'engine' || i === 'turbine' || i === 'pump' ? 1 : 0, [w, h] = dims(i, d), arm = /inserter/.test(i), k = arm ? .6 : .92 / Math.max(w, h);
-      g.scale(k, k); g.translate(arm ? -.8 : -w / 2, arm ? -.36 : -h / 2); /* у манипулятора в значок входит и рука */ const s = KD(i) === 'belt' ? beltSprite(1, 1, 0, tierOf(i)) : entSprite(i, d, /^(heat_)?pipe$/.test(i) ? 10 : KD(i) === 'under' ? 'in' : 0);
+      g.scale(k, k); g.translate(arm ? -.8 : -w / 2, arm ? -.36 : -h / 2); /* у манипулятора в значок входит и рука */ const s = KD(i) === 'belt' ? beltSprite(1, 1, 0, tierOf(i)) : entSprite(i, d, /^(heat_)?pipe$|^pipe_inf$/.test(i) ? 10 : KD(i) === 'under' ? 'in' : 0);
       g.drawImage(s, -.5, -.5, w + 1, h + 1);
       const look = LOOK[i]; if (look) { if (look.live && !/^(silo|station)$/.test(i)) look.live(g, {type: i, x: 0, y: 0, d, on: i === 'lamp' || i === 'laser', mask: 10, aim: -.7, charge: 4000, mods: [['s']]}, 0, LOOK.map(i, d), .2); return; }
       if (KD(i) === 'assembler' || KD(i) === 'burner_drill' || i === 'drill') { gearPath(g, w / 2, h / 2, h * .27, 8, .2); g.fillStyle = '#c9d3cc'; g.fill(); circ(g, w / 2, h / 2, h * .12, '#2f3e39'); }
@@ -171,7 +171,7 @@ function drawPlan(g, l, ox, oy, alpha = .55) {
   g.save(); for (const e of [...l].sort((a, b) => (b.type === 'rail') - (a.type === 'rail') || a.y - b.y)) {
     const x = ox + e.x, y = oy + e.y, [w, h] = dims(e.type, e.d), k = KD(e.type); g.globalAlpha = alpha;
     if (k === 'belt' || k === 'under') g.drawImage(beltSprite(e.d, e.d, 0, tierOf(e.type)), 32, 32, 64, 64, x, y, 1, 1);
-    if (k !== 'belt') g.drawImage(entSprite(e.type, BUILD[e.type].dir ? e.d : 0, e.type === 'rail' ? e.con || 0 : /^(heat_)?pipe$/.test(e.type) ? 15 : k === 'under' ? e.io || 'in' : 0), x - .5, y - .5, w + 1, h + 1);
+    if (k !== 'belt') g.drawImage(entSprite(e.type, BUILD[e.type].dir ? e.d : 0, e.type === 'rail' ? e.con || 0 : /^(heat_)?pipe$|^pipe_inf$/.test(e.type) ? 15 : k === 'under' ? e.io || 'in' : 0), x - .5, y - .5, w + 1, h + 1);
     if (/inserter/.test(e.type)) drawArm(g, {type: e.type, x, y, d: e.d, a: 1}); if (e.rec && w > 1) g.drawImage(itemIcon(e.rec), x + w / 2 - .6, y + h / 2 - .6, 1.2, 1.2);
     g.globalAlpha = alpha * .5; g.fillStyle = '#5aa8ff'; g.fillRect(x + .04, y + .04, w - .08, h - .08);
   } g.restore();
@@ -707,7 +707,7 @@ function drawWorld(g, W, H, dpr, now, ui) {
     g.drawImage(itemIcon(o.i), x + .5 + bx - .2, y + .5 + by - .2, .4, .4);
   }
   for (const e of belts) if (e.io || e.sub) { g.drawImage(entSprite(e.type, e.d, e.io || 0), e.x - .5, e.y - .5, e.w + 1, e.h + 1); if (e.sub) drawMarks(g, e); }
-  for (const e of rest) if (KD(e.type) !== 'pole') { g.drawImage(entSprite(e.type, BUILD[e.type].dir ? e.d : 0, /^(heat_)?pipe$/.test(e.type) ? e.mask || 0 : e.ura ? 1 : e.type === 'wall' ? wallMask(e) : e.type === 'gate' ? (e.open ? 1 : 0) + ([0, 2].some(q => /^(wall|gate)$/.test(entAt(e.x, e.y + DY[q])?.type)) && ![1, 3].some(q => /^(wall|gate)$/.test(entAt(e.x + DX[q], e.y)?.type)) ? 2 : 0) : 0), e.x - .5, e.y - .5, e.w + 1, e.h + 1); drawMoving(g, e, now); }
+  for (const e of rest) if (KD(e.type) !== 'pole') { g.drawImage(entSprite(e.type, BUILD[e.type].dir ? e.d : 0, /^(heat_)?pipe$|^pipe_inf$/.test(e.type) ? e.mask || 0 : e.ura ? 1 : e.type === 'wall' ? wallMask(e) : e.type === 'gate' ? (e.open ? 1 : 0) + ([0, 2].some(q => /^(wall|gate)$/.test(entAt(e.x, e.y + DY[q])?.type)) && ![1, 3].some(q => /^(wall|gate)$/.test(entAt(e.x + DX[q], e.y)?.type)) ? 2 : 0) : 0), e.x - .5, e.y - .5, e.w + 1, e.h + 1); drawMoving(g, e, now); }
   drawTrains(g, x0, y0, x1, y1, now);
   drawCars(g, x0, y0, x1, y1, now);
   for (const e of rest) if (/inserter/.test(e.type)) drawArm(g, e);
@@ -782,7 +782,7 @@ function drawOverlay(g, vis, now, ui) {
     else if (BUILD[e.type].electric) { g.fillStyle = '#fff'; g.beginPath(); for (const [a, b] of [[.15, -.75], [-.45, .12], [-.05, .12], [-.15, .75], [.45, -.12], [.05, -.12]]) g.lineTo(x + a * r, y + b * r); g.fill(); }
     else { g.fillStyle = '#fff'; g.beginPath(); g.moveTo(x, y - r * .75); g.bezierCurveTo(x + r * .8, y, x + r * .55, y + r * .7, x, y + r * .7); g.bezierCurveTo(x - r * .55, y + r * .7, x - r * .8, y, x, y - r * .75); g.fill(); }
   }
-  if (type || ui.remove || ui.paste || ui.print || ui.frame === 'raze') { g.setLineDash([.4, .3]); g.lineWidth = .07; g.strokeStyle = 'rgba(255,255,255,.5)'; circ(g, S.me.x, S.me.y, REACH); g.stroke(); g.setLineDash([]); }
+  if (!S.creative && (type || ui.remove || ui.paste || ui.print || ui.frame === 'raze')) { g.setLineDash([.4, .3]); g.lineWidth = .07; g.strokeStyle = 'rgba(255,255,255,.5)'; circ(g, S.me.x, S.me.y, REACH); g.stroke(); g.setLineDash([]); }
   if (type === 'laser') { g.lineWidth = .07; g.strokeStyle = 'rgba(255,120,90,.8)'; for (const e of [...vis.filter(e => e.type === 'laser'), ui.ghost].filter(Boolean)) { circ(g, e.x + 1, e.y + 1, 24); g.stroke(); } }
   if (type === 'turret') { g.lineWidth = .07; g.strokeStyle = 'rgba(255,120,90,.8)'; for (const e of [...vis.filter(e => e.type === 'turret'), ui.ghost].filter(Boolean)) { circ(g, e.x + 1, e.y + 1, 18); g.stroke(); } }
   if (ui.paste) { g.lineWidth = .1; for (const e of vis) if (canMake(e.type, ui.paste)) { g.strokeStyle = e.rec === ui.paste ? '#7fd67f' : '#f3a33c'; rr(g, e.x + .05, e.y + .05, e.w - .1, e.h - .1, .15); g.stroke(); } }
@@ -795,7 +795,7 @@ function drawOverlay(g, vis, now, ui) {
     if (KD(type) === 'pole') { const [a, b, s] = coverOf(type, x, y); g.fillStyle = 'rgba(70,150,255,.25)'; g.fillRect(a, b, s, s); }
     if (KD(type) === 'under') { const s = BUILD[type].span; g.fillStyle = 'rgba(255,211,77,.18)'; for (let k = 1; k <= s; k++) g.fillRect(x + DX[d] * k + .1, y + DY[d] * k + .1, .8, .8); }
     if (type === 'drill') { g.fillStyle = 'rgba(255,255,255,.15)'; g.fillRect(x - 1, y - 1, 5, 5); }
-    g.globalAlpha = .75; if (KD(type) === 'belt') g.drawImage(beltSprite(d, d, 0, tierOf(type)), 32, 32, 64, 64, x, y, 1, 1); else g.drawImage(entSprite(type, BUILD[type].dir ? d : 0, /^(heat_)?pipe$/.test(type) ? 15 : KD(type) === 'under' ? ui.ghost.io || 'in' : 0), x - .5, y - .5, w + 1, h + 1);
+    g.globalAlpha = .75; if (KD(type) === 'belt') g.drawImage(beltSprite(d, d, 0, tierOf(type)), 32, 32, 64, 64, x, y, 1, 1); else g.drawImage(entSprite(type, BUILD[type].dir ? d : 0, /^(heat_)?pipe$|^pipe_inf$/.test(type) ? 15 : KD(type) === 'under' ? ui.ghost.io || 'in' : 0), x - .5, y - .5, w + 1, h + 1);
     if (/inserter/.test(type)) drawArm(g, {type, x, y, d, a: 1});
     g.globalAlpha = .35; g.fillStyle = why ? '#e0301a' : '#3fbf4a'; g.fillRect(x, y, w, h); g.globalAlpha = 1;
     g.strokeStyle = why ? '#ff5a40' : '#d8ffd8'; g.lineWidth = .06; g.strokeRect(x, y, w, h);

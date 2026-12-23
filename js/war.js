@@ -158,7 +158,7 @@ function hitEnt(e, d) {
   detach(e); S.ents.splice(S.ents.indexOf(e), 1); e.dead = true; if (S.tech.construction && covered(...midE(e))) addGhost(pick(e, e.x, e.y)); events.boom(e.x + e.w / 2, e.y + e.h / 2, e.w * .6, 'fire'); events.lost(e);
 }
 function hitMe(d, acid) {
-  if (leaving() || hitDriver(d, acid)) return;
+  if (S.creative || leaving() || hitDriver(d, acid)) return;
   const a = Object.keys(ARMOR).find(i => S.inv[i] > 0); S.hp -= a ? soak(d, ARMOR[a]) : d; S.calm = 0; events.sfx('ouch');
   if (S.hp > 0) return;
   while (S.queue.length) cancelCraft(0);

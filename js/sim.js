@@ -89,9 +89,9 @@ function chop(x, y) {
 }
 
 // ---------- инвентарь игрока и ручной крафт ----------
-function give(i, n) { if (n) { S.inv[i] = (S.inv[i] || 0) + n; events.gain(i, n); } }
+function give(i, n) { if (n) { S.inv[i] = (S.inv[i] || 0) + n; if (!S.creative) events.gain(i, n); } }
 function made(i, n, auto) { S.made[i] = (S.made[i] || 0) + n; if (auto) S.auto[i] = (S.auto[i] || 0) + n; }
-const unlocked = i => !LOCK[i] || !!S.tech[LOCK[i]];
+const unlocked = i => ITEMS[i]?.dev ? !!S.creative : !LOCK[i] || !!S.tech[LOCK[i]];
 // Просчитать крафт вместе с промежуточными деталями
 function planCraft(item, runs) {
   const v = {...S.inv}, mk = {}; let time = 0;
@@ -245,7 +245,8 @@ function rotateEnt(e) {
 
 // ---------- персонаж ----------
 // Через мелочь (ленты, трубы, столбы, манипуляторы) можно перешагнуть, крупное обходим
-const WALK = 6.5, REACH = 10, DIG = 3, STEP_OVER = /belt|under|splitter|pipe|^pole|^medium|inserter|lamp|rail|gate|signal/, R = .24;
+let REACH = 10;                   // в творческом режиме руки достают куда угодно
+const WALK = 6.5, DIG = 3, STEP_OVER = /belt|under|splitter|pipe|^pole|^medium|inserter|lamp|rail|gate|signal/, R = .24;
 function solid(x, y) {
   const a = Math.floor(x), b = Math.floor(y), t = tile(a, b), e = entAt(a, b);
   return !!t.water || inWreck(a, b) || nestGrid.has(K(a, b)) || (e && !STEP_OVER.test(e.type)) || (t.tree > 0 && Math.hypot(x - a - .5, y - b - .5) < .38);
@@ -287,7 +288,7 @@ function findPath(near) {
 const FUEL = i => ITEMS[i].fuel;
 const slotRoom = (s, i, max) => !s || s.n === 0 ? max : s.i === i ? Math.max(0, max - s.n) : 0;
 function room(e, i, hand) {      // сколько предмета i примет постройка; hand — руками или прямо из бура, до полной стопки
-  const b = BUILD[e.type];
+  const b = BUILD[e.type]; if (e.type === 'inf_chest') return LOTS;
   if (KD(e.type) === 'chest') {
     let used = 0; for (const q in e.inv) used += Math.ceil(e.inv[q] / ITEMS[q].stack);
     const st = ITEMS[i].stack, n = e.inv[i] || 0;
@@ -466,11 +467,11 @@ function rebuild() {
   for (const e of S.ents) e.net = null;
   nets = new Map();
   for (const p of poles) {
-    const r = find(p); if (!nets.has(r)) nets.set(r, {users: [], engines: [], accs: [], suns: 0, sun: 0, steam: 0, sat: r.lastSat || 0, need: 0, cap: 0, r});
+    const r = find(p); if (!nets.has(r)) nets.set(r, {users: [], engines: [], accs: [], suns: 0, gifts: 0, sun: 0, steam: 0, sat: r.lastSat || 0, need: 0, cap: 0, r});
     const n = p.net = nets.get(r), [x0, y0, sz] = coverOf(p.type, p.x, p.y);
     for (let j = 0; j < sz; j++) for (let i = 0; i < sz; i++) {
       const e = entAt(x0 + i, y0 + j); if (!e || e.net) continue;
-      if (BUILD[e.type].electric) { e.net = n; n.users.push(e); } else if (e.type === 'engine' || e.type === 'turbine') { e.net = n; n.engines.push(e); } else if (e.type === 'solar') { e.net = n; n.suns++; } else if (e.type === 'accumulator') { e.net = n; n.accs.push(e); }
+      if (BUILD[e.type].electric) { e.net = n; n.users.push(e); } else if (e.type === 'engine' || e.type === 'turbine') { e.net = n; n.engines.push(e); } else if (e.type === 'solar') { e.net = n; n.suns++; } else if (e.type === 'power_inf') { e.net = n; n.gifts++; } else if (e.type === 'accumulator') { e.net = n; n.accs.push(e); }
     }
   }
 }
@@ -494,10 +495,10 @@ function tickPower() {
     for (const e of n.users) need += e.use || 0;
     for (const e of n.engines) { e.can = e.sn.water || e.sn.mix ? 0 : Math.min(topPower(e) * DT, e.sn.pool / e.sn.engines); cap += e.can; }
     for (const e of n.accs) { dis += Math.min(most, e.charge); room += Math.min(most, full - e.charge); }
-    const sun = n.suns * BUILD.solar.power * DT * sunlight(), free = Math.min(sun, need + room), r = cap ? Math.min(1, (need + room - free) / cap) : 0, got = free + cap * r;
+    const sun = (n.suns * BUILD.solar.power * sunlight() + n.gifts * BUILD.power_inf.power) * DT, free = Math.min(sun, need + room), r = cap ? Math.min(1, (need + room - free) / cap) : 0, got = free + cap * r;
     const more = got > need && room > 1e-9 ? (got - need) / room : 0, less = got < need && dis > 1e-9 ? Math.min(1, (need - got) / dis) : 0;
     for (const e of n.accs) { e.flow = more ? Math.min(most, full - e.charge) * more : -Math.min(most, e.charge) * less; e.charge = Math.max(0, Math.min(full, e.charge + e.flow)); }
-    n.sun = sun * TPS; n.steam = cap * TPS; cap += sun + dis;
+    n.sun = n.suns * BUILD.solar.power * sunlight(); n.steam = cap * TPS; cap += sun + dis;
     for (const e of n.engines) { e.sn.pool -= e.can * r; e.load = e.can * r / (topPower(e) * DT); }
     n.sat = need ? Math.min(1, cap / need) : cap > 0 ? 1 : 0; n.need = need * TPS; n.cap = cap * TPS;
     n.r.lastSat = n.sat;
@@ -594,7 +595,7 @@ function tickAsm(e) {
 // Цена бесконечных исследований растёт с уровнем
 const levelOf = t => S.lv[t] || 0, costOf = t => TECH[t].step ? TECH[t].cost + TECH[t].step * levelOf(t) : TECH[t].twice ? TECH[t].cost * 2 ** levelOf(t) : TECH[t].cost, endless = t => !!(TECH[t].step || TECH[t].twice);
 const canStudy = t => !S.tech[t] && !!TECH[t].cost && TECH[t].need.every(q => S.tech[q] || S.rq.includes(q));
-function study(t) { const k = S.rq.indexOf(t); if (k >= 0) { S.rq.splice(k, 1); S.rq = S.rq.filter((q, i) => TECH[q].need.every(w => S.tech[w] || S.rq.slice(0, i).includes(w))); } else if (canStudy(t)) S.rq.push(t); }
+function study(t) { if (S.creative) { if (endless(t)) learn(t); return; } const k = S.rq.indexOf(t); if (k >= 0) { S.rq.splice(k, 1); S.rq = S.rq.filter((q, i) => TECH[q].need.every(w => S.tech[w] || S.rq.slice(0, i).includes(w))); } else if (canStudy(t)) S.rq.push(t); }
 function learn(t) { if (endless(t)) S.lv[t] = levelOf(t) + 1; else S.tech[t] = true; delete S.rp[t]; S.rq = S.rq.filter(q => q !== t); events.tech(t); }
 const labPace = () => [.2, .3, .4, .5, .5, .6].reduce((a, v, i) => a + (S.tech['labs' + (i + 1)] ? v : 0), 1);
 function tickLab(e) {
@@ -672,6 +673,8 @@ function tick() {
       case 'beacon': e.on = energy(e) > 0; e.stat = e.on ? '' : 'power'; break;
       case 'pumpjack': tickPumpjack(e); break;
       case 'lamp': tickLamp(e); break;
+      case 'chest': if (e.type === 'inf_chest') tickSource(e); break;
+      case 'pipe_inf': tickTap(e); break;
       case 'mover': tickMover(e); break;
       case 'gate': tickGate(e); break;
       case 'burner_inserter': case 'inserter': tickInserter(e); break;
@@ -689,9 +692,9 @@ function tick() {
 
 // ---------- новая игра, сохранение, загрузка ----------
 function resetWorld() { grid = new Map(); chunks = new Map(); cells = new Map(); nets = new Map(); steamNets = null; heatNets = []; flight = null; dirty = true; start = startPatches(); }
-function newGame(seed) {
-  S = {seed: seed ?? Math.floor(Math.random() * 1e9), t: 0, ents: [], wires: [], inv: {burner_drill: 1, furnace: 1, iron_plate: 8, wood: 2}, made: {}, auto: {}, queue: [], mined: new Map(), wells: new Map(), goal: 0, tech: {}, rq: [], rp: {}, mode: S?.mode || 1, wreck: true, lv: {}, cam: {x: 0, y: 0, z: 34}};
-  nestGrid = new Map(); floorInit({}); resetWorld(); warInit({}); trainInit({}); robotInit({}); carInit({}); S.ground = new Map(); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
+function newGame(seed, creative) {
+  S = {seed: seed ?? Math.floor(Math.random() * 1e9), t: 0, ents: [], wires: [], inv: {burner_drill: 1, furnace: 1, iron_plate: 8, wood: 2}, made: {}, auto: {}, queue: [], mined: new Map(), wells: new Map(), goal: 0, tech: {}, rq: [], rp: {}, mode: S?.mode || 1, wreck: true, lv: {}, cam: {x: 0, y: 0, z: 34}, creative: creative ? 1 : 0};
+  nestGrid = new Map(); floorInit({}); resetWorld(); warInit({}); trainInit({}); robotInit({}); carInit({}); S.ground = new Map(); if (creative) S.war = false; creativeInit(); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
 }
 const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt', 'hp', 'ammo', 'rounds', 'rk', 'fl', 'mods', 'bonus', 'parts', 'charge', 'con', 'no', 'bag', 'req', 'mark', 'out2', 'cell', 'sat', 'auto', 'temp', 'near', 'po', 'pi', 'flt', 'lim', 'many', 'only', 'not'];
 function packEnt(e) {
@@ -708,8 +711,8 @@ function saveData() {
   if (!dirty) { syncFluids(); syncHeat(); }
   if (steamNets) for (const n of steamNets) for (const e of n.members) e.st = Math.round(n.pool / n.members.length);
   const ents = S.ents.map(packEnt);
-  const {seed, t, inv, made, auto, queue, goal, cam, mode, me, wreck, tech, rq, rp, wins, wonAt, sats} = S;
-  return JSON.stringify({lv: S.lv, ground: [...S.ground], ...warSave(), ...trainSave(), ...carSave(), ...floorSave(), ...robotSave(), v: 1, at: Date.now(), seed, t, inv, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, wins, wonAt, sats, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], wells: [...S.wells], ents});
+  const {seed, t, made, auto, queue, goal, cam, mode, me, wreck, tech, rq, rp, wins, wonAt, sats} = S;
+  return JSON.stringify({lv: S.lv, ground: [...S.ground], ...warSave(), ...trainSave(), ...carSave(), ...floorSave(), ...robotSave(), v: 1, at: Date.now(), seed, t, inv: S.creative ? {} : S.inv, creative: S.creative ? 1 : undefined, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, wins, wonAt, sats, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], wells: [...S.wells], ents});
 }
 function loadData(str) {
   const o = JSON.parse(str); if (o.v !== 1) throw new Error('version');
@@ -725,6 +728,6 @@ function loadData(str) {
     S.tech = {}; S.rq = []; S.rp = {}; S.goal = Math.min(S.goal, 9);
     if (S.made.assembler || S.inv.assembler || has('assembler')) S.tech.automation = true;
   }
-  S.mode = o.mode || 1;      // в старых сохранениях персонажа не было
+  creativeInit(); S.mode = o.mode || 1;      // в старых сохранениях персонажа не было
   S.me = o.me || {...freeSpot(S.cam.x, S.cam.y), fx: 0, fy: 1};
 }

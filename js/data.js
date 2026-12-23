@@ -51,6 +51,7 @@ const ITEMS = {
   satellite: {n: 'Спутник', stack: 1}, space: {n: 'Космическая колба', stack: 2000},
   uranium_ore: {n: 'Урановая руда', stack: 50}, u235: {n: 'Уран-235', stack: 100}, u238: {n: 'Уран-238', stack: 100}, fuel_cell: {n: 'Урановый стержень', stack: 50}, spent_cell: {n: 'Отработанный стержень', stack: 50}, nuclear_fuel: {n: 'Ядерное топливо', stack: 1, fuel: 1210000},
   centrifuge: {n: 'Центрифуга', stack: 50}, reactor: {n: 'Атомный реактор', stack: 10}, heat_pipe: {n: 'Тепловая труба', stack: 50}, exchanger: {n: 'Теплообменник', stack: 50}, turbine: {n: 'Паровая турбина', stack: 10},
+  inf_chest: {n: 'Бесконечный сундук', stack: 50, dev: 1}, pipe_inf: {n: 'Бесконечная труба', stack: 50, dev: 1}, power_inf: {n: 'Бесконечный источник тока', stack: 50, dev: 1},      // только для творческого режима
   assembler3: {n: 'Сборочный автомат 3', stack: 50}, silo: {n: 'Ракетная шахта', stack: 1}, rocket_part: {n: 'Часть ракеты', stack: 5},
 };
 
@@ -80,6 +81,9 @@ const BUILD = {
   long_inserter: {kind: 'inserter', w: 1, h: 1, dir: 1, half: .42, kw: 18, electric: 1, reach: 2, d: 'Берёт и кладёт через одну клетку. Нужен ток.'},
   fast_inserter: {kind: 'inserter', w: 1, h: 1, dir: 1, half: .216, kw: 46, electric: 1, d: 'Почти втрое быстрее обычного. Нужен ток.'},
   lab: {w: 3, h: 3, kw: 60, electric: 1, mods: 2, d: 'Изучает технологии и тратит колбы. Чем больше лабораторий, тем быстрее. Манипулятор может передавать колбы из одной в другую.'},
+  inf_chest: {kind: 'chest', w: 1, h: 1, slots: 48, d: 'Без конца отдаёт выбранный предмет. Всё, что в него положат, исчезает.'},
+  pipe_inf: {w: 1, h: 1, ports: [[0, 0, 0, 'p'], [0, 0, 1, 'p'], [0, 0, 2, 'p'], [0, 0, 3, 'p']], d: 'Держит линию труб полной выбранной жидкостью. Без выбора сливает её.'},
+  power_inf: {w: 2, h: 2, power: 1e6, d: 'Даёт до 1000 МВт без топлива, днём и ночью. Нужен столб рядом.'},
   iron_chest: {kind: 'chest', w: 1, h: 1, slots: 32, d: 'Хранит 32 стопки предметов.'},
   steel_chest: {kind: 'chest', w: 1, h: 1, slots: 48, d: 'Хранит 48 стопок предметов.'},
   steel_furnace: {kind: 'furnace', w: 2, h: 2, kw: 90, burner: 1, speed: 2, d: 'Плавит вдвое быстрее каменной и ест столько же топлива.'},
