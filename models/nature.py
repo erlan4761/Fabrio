@@ -232,9 +232,9 @@ def ore(out, q):
     M = mat('ore', .72, .5, 22, spec=.45)
     for r, (_, a, b) in enumerate(ORE):
         for v in range(24):
-            R.seed(r * 100 + v); H = Heap(); o = V((v * 2.6 + 1, -r * 2.6 - 1, 0)); lv = v // 8; big = [.08, .115, .15][lv]
-            for i in range([18, 34, 52][lv]):
-                d = R.random() ** .6 * [.62, .68, .72][lv]; t = R.random() * math.tau; s = big * R.uniform(.35, 1.) * (1.1 - .55 * d); z = max(0, .5 - d) * [.0, .1, .3][lv]; H.stone(o + V((math.cos(t) * d, math.sin(t) * d, s * .35 + z * R.random())), s, vary(a if R.random() < .84 else b, .25), 7, 1, .85)
+            R.seed(r * 100 + v); H = Heap(); o = V((v * 2.6 + 1, -r * 2.6 - 1, 0)); lv = v // 8; big = [.095, .125, .15][lv]
+            for i in range([36, 60, 84][lv]):
+                d = R.random() ** .6 * [.68, .72, .74][lv]; t = R.random() * math.tau; s = big * R.uniform(.35, 1.) * (1.1 - .55 * d); z = max(0, .5 - d) * [.0, .1, .3][lv]; H.stone(o + V((math.cos(t) * d, math.sin(t) * d, s * .35 + z * R.random())), s, vary(a if R.random() < .84 else b, .25), 7, 1, .85)
             H.put(M)
     cut(out, 'ore', 24, 5, 2.6, 2, 2, 48, q)
 
