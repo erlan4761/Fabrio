@@ -63,7 +63,7 @@ function landfill(g, i, j, x, y) {
   g.drawImage(NAT.fill, i * NP, j * NP, NP, NP, i, j, 1, 1); if (hash(x, y, 92) < .3) { g.save(); g.beginPath(); g.rect(i, j, 1, 1); g.clip(); g.drawImage(NAT.decor, Math.floor(hash(x, y, 93) * 8) * 96, 192, 96, 96, i - .25, j - .5, 1.5, 1.5); g.restore(); }
   for (let q = 0; q < 4; q++) if (tile(x + DX[q], y + DY[q]).water) { g.save(); g.translate(i + .5, j + .5); g.rotate(Math.atan2(DY[q], DX[q])); const z = g.createLinearGradient(.12, 0, .5, 0); z.addColorStop(0, 'rgba(24,20,12,0)'); z.addColorStop(.8, 'rgba(24,20,12,.6)'); z.addColorStop(1, 'rgba(18,24,20,.85)'); g.fillStyle = z; g.fillRect(.12, -.5, .38, 1); g.restore(); }
 }
-const grit = () => sprite('grit', 1, 1, g => { const q = g.createRadialGradient(.5, .5, .1, .5, .5, 1); q.addColorStop(0, 'rgba(30,22,14,.3)'); q.addColorStop(1, 'rgba(30,22,14,0)'); g.fillStyle = q; g.fillRect(-.5, -.5, 2, 2); });      // взрытая тёмная земля под рудой
+const grit = () => sprite('grit', 1, 1, g => { const q = g.createRadialGradient(.5, .5, .1, .5, .5, 1); q.addColorStop(0, 'rgba(30,22,14,.17)'); q.addColorStop(1, 'rgba(30,22,14,0)'); g.fillStyle = q; g.fillRect(-.5, -.5, 2, 2); });      // взрытая тёмная земля под рудой
 function drawOre3(g, c) {
   for (let j = -1; j <= CH; j++) for (let i = -1; i <= CH; i++) {
     const x = c.cx * CH + i, y = c.cy * CH + j, t = tile(x, y); if (!t.ore) continue; const lv = t.amt > 450 ? 2 : t.amt > 160 ? 1 : 0, v = lv * 8 + Math.floor(hash(x, y, 60) * 8);
