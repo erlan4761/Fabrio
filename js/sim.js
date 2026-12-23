@@ -68,6 +68,7 @@ function chunkAt(cx, cy) {
     if (!c.ore[n]) {
       const f = noise(x / 14, y / 14, 41), d = Math.hypot(x, y);
       if (d > 4 && hash(x, y, 42) < (f > .62 + .08 * (1 - gen('tree')) && d > 14 ? .34 : .012 * gen('tree'))) c.tree[n] = 1 + Math.floor(hash(x, y, 43) * 3);
+      else if (S.rocks && d > 9 && hash(x, y, 47) < (noise(x / 24, y / 24, 48) > .6 ? .009 : .0008)) c.tree[n] = hash(x, y, 49) < .3 ? 5 : 4;
     }
     const m = S.mined.get(K(x, y));
     if (m !== undefined) { if (c.tree[n]) c.tree[n] = 0; else { c.amt[n] = m; if (!m) c.ore[n] = 0; } }
@@ -86,10 +87,14 @@ function mineTile(x, y) {     // снять единицу руды
   if (left <= 0) { t.c.ore[t.n] = 0; events.chunk(t.c); }
   return ORES[t.ore];
 }
-function chop(x, y) {
-  const t = tile(x, y); if (!t.tree) return 0;
-  t.c.tree[t.n] = 0; t.c.nt = undefined; S.mined.set(K(x, y), 0); give('wood', 4); return 4;
+// Деревья и камни лежат в одном слое карты: 1-3 дерево, 4 камень, 5 большой камень с углём
+const isRock = k => k > 3, wildOf = k => isRock(k) ? 'rock' : 'tree';
+function cut(x, y) {      // убрать дерево или камень с карты и вернуть, что с него досталось
+  const t = tile(x, y), k = t.tree; if (!k) return null; const some = (a, b, s) => a + Math.floor(hash(x, y, s) * (b - a + 1));
+  t.c.tree[t.n] = 0; t.c.nt = undefined; t.c.map = null; S.mined.set(K(x, y), 0); if (S.fell) S.fell.delete(K(x, y));
+  return k === 5 ? {stone: some(24, 50, 51), coal: some(24, 50, 52)} : k === 4 ? {stone: some(19, 25, 51)} : {wood: 4};
 }
+function chop(x, y) { const l = cut(x, y); for (const i in l) give(i, l[i]); return l; }
 
 // ---------- инвентарь игрока и ручной крафт ----------
 function give(i, n) { if (n) { S.inv[i] = (S.inv[i] || 0) + n; if (!S.creative) events.gain(i, n); } }
@@ -709,7 +714,7 @@ function tick() {
 // ---------- новая игра, сохранение, загрузка ----------
 function resetWorld() { grid = new Map(); chunks = new Map(); cells = new Map(); nets = new Map(); steamNets = null; heatNets = []; flight = null; dirty = true; CELL = 48 / Math.sqrt(gen('of')); start = startPatches(); }
 function newGame(seed, creative, map) {
-  S = {seed: seed ?? Math.floor(Math.random() * 1e9), t: 0, ents: [], wires: [], inv: {burner_drill: 1, furnace: 1, iron_plate: 8, wood: 2}, made: {}, auto: {}, queue: [], mined: new Map(), wells: new Map(), goal: 0, tech: {}, rq: [], rp: {}, mode: S?.mode || 1, wreck: true, lv: {}, cam: {x: 0, y: 0, z: 34}, creative: creative ? 1 : 0, map: map && Object.keys(map).length ? {...map} : undefined};
+  S = {seed: seed ?? Math.floor(Math.random() * 1e9), t: 0, ents: [], wires: [], inv: {burner_drill: 1, furnace: 1, iron_plate: 8, wood: 2}, made: {}, auto: {}, queue: [], mined: new Map(), wells: new Map(), goal: 0, tech: {}, rq: [], rp: {}, rocks: 1, mode: S?.mode || 1, wreck: true, lv: {}, cam: {x: 0, y: 0, z: 34}, creative: creative ? 1 : 0, map: map && Object.keys(map).length ? {...map} : undefined};
   nestGrid = new Map(); statInit({}); floorInit({}); resetWorld(); warInit({}); armsInit({}); trainInit({}); robotInit({}); carInit({}); logicInit({}); packInit({}); S.ground = new Map(); if (creative || !gen('hive')) S.war = false; creativeInit(); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
 }
 const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt', 'hp', 'ammo', 'rounds', 'rk', 'fl', 'mods', 'bonus', 'parts', 'charge', 'con', 'no', 'bag', 'req', 'mark', 'out2', 'cell', 'sat', 'auto', 'temp', 'near', 'po', 'pi', 'flt', 'lim', 'many', 'only', 'not', 'cc', 'sout', 'pw'];
@@ -728,7 +733,7 @@ function saveData() {
   if (steamNets) for (const n of steamNets) for (const e of n.members) e.st = Math.round(n.pool / n.members.length);
   const ents = S.ents.map(packEnt);
   const {seed, t, made, auto, queue, goal, cam, mode, me, wreck, tech, rq, rp, wins, wonAt, sats} = S;
-  return JSON.stringify({...statSave(), lv: S.lv, ground: [...S.ground], ...warSave(), ...armsSave(), ...trainSave(), ...carSave(), ...floorSave(), ...robotSave(), ...logicSave(), ...packSave(), v: 1, at: Date.now(), seed, t, inv: S.creative ? {} : S.inv, creative: S.creative ? 1 : undefined, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, wins, wonAt, sats, map: S.map, guide: S.guide, novice: S.novice, tut: S.tut, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], wells: [...S.wells], ents});
+  return JSON.stringify({...statSave(), lv: S.lv, ground: [...S.ground], ...warSave(), ...armsSave(), ...trainSave(), ...carSave(), ...floorSave(), ...robotSave(), ...logicSave(), ...packSave(), v: 1, at: Date.now(), seed, t, inv: S.creative ? {} : S.inv, creative: S.creative ? 1 : undefined, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, wins, wonAt, sats, rocks: S.rocks, map: S.map, guide: S.guide, novice: S.novice, tut: S.tut, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], wells: [...S.wells], ents});
 }
 function loadData(str) {
   const o = JSON.parse(str); if (o.v !== 1) throw new Error('version');

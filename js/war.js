@@ -47,7 +47,7 @@ function spreadPollution() {      // раз в 64 такта Factorio, то ес
   const add = [];
   for (const [k, v] of S.pol) {
     const [cx, cy] = unK(k), c = chunkAt(cx, cy);
-    if (c.nt === undefined) { c.nt = 0; c.nw = 0; for (let n = 0; n < CH * CH; n++) { if (c.tree[n]) c.nt++; c.nw += c.water[n]; } }
+    if (c.nt === undefined) { c.nt = 0; c.nw = 0; for (let n = 0; n < CH * CH; n++) { if (c.tree[n] && !isRock(c.tree[n])) c.nt++; c.nw += c.water[n]; } }
     const wet = c.nw / CH / CH; let r = v - (1.1 * (1 - wet) + 1.54 * wet) / 56 - c.nt * .001 * 1.07;
     if (r >= 15) { const q = r * .005; r -= q * 4; for (let d = 0; d < 4; d++) add.push([K(cx + DX[d], cy + DY[d]), q]); }
     if (r > .02) S.pol.set(k, r); else S.pol.delete(k);
@@ -61,7 +61,7 @@ const mid = o => o.k in NEST ? [o.x + NEST[o.k].size / 2, o.y + NEST[o.k].size /
 function addNest(k, x, y) {
   const s = NEST[k].size;
   for (let j = -1; j <= s; j++) for (let i = -1; i <= s; i++) if (tile(x + i, y + j).water || nestGrid.has(K(x + i, y + j)) || entAt(x + i, y + j) || wellAt(x + i, y + j)) return false;
-  for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) { const t = tile(x + i, y + j); if (t.tree) { t.c.tree[t.n] = 0; S.mined.set(K(x + i, y + j), 0); } }
+  for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) { cut(x + i, y + j); }
   const n = {k, x, y, hp: NEST[k].hp, ab: 0}; S.nests.push(n); nestTiles(n, true); return true;
 }
 function campAt(a, b) {          // где в клетке карты стоит стоянка жуков; null, если её нет

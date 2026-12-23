@@ -571,7 +571,7 @@ function drawFx(g, now, vis) {
 const MAPC = {1: [92, 140, 175], 2: [222, 110, 50], 3: [30, 28, 26], 4: [225, 208, 170], 5: [110, 255, 60]};
 function mapChunk(c) {
   if (c.map) return c.map; const m = canvas(CH, CH), g = m.getContext('2d'), im = g.createImageData(CH, CH);
-  for (let n = 0; n < CH * CH; n++) { const x = c.cx * CH + n % CH, y = c.cy * CH + Math.floor(n / CH), t = noise(x / 14, y / 14, 41), p = c.water[n] ? [40, 108, 128] : c.ore[n] ? MAPC[c.ore[n]] : c.tree[n] ? [66, 92, 42] : [196 - t * 90, 154 - t * 28, 98 - t * 40]; im.data.set([...p, 255], n * 4); }
+  for (let n = 0; n < CH * CH; n++) { const x = c.cx * CH + n % CH, y = c.cy * CH + Math.floor(n / CH), t = noise(x / 14, y / 14, 41), p = c.water[n] ? [40, 108, 128] : c.ore[n] ? MAPC[c.ore[n]] : c.tree[n] ? isRock(c.tree[n]) ? [122, 116, 108] : [66, 92, 42] : [196 - t * 90, 154 - t * 28, 98 - t * 40]; im.data.set([...p, 255], n * 4); }
   g.putImageData(im, 0, 0); return c.map = m;
 }
 const wellSprite = () => sprite('well', 1, 1, g => {
@@ -711,6 +711,7 @@ function drawOverlay(g, vis, now, ui) {
   if (type === 'roboport' || (ui.sel && ui.sel.type === 'roboport')) drawZones(g, [...ports, ...(ui.ghost ? [ui.ghost] : [])]);
   if (type === 'beacon' || (ui.sel && ui.sel.type === 'beacon')) { g.fillStyle = 'rgba(111,192,255,.1)'; g.strokeStyle = 'rgba(111,192,255,.8)'; g.lineWidth = .08; const l = [ui.ghost && type === 'beacon' ? ui.ghost : null, ui.sel].filter(Boolean); for (const q of l) { g.fillRect(q.x - 3, q.y - 3, 9, 9); g.strokeRect(q.x - 3, q.y - 3, 9, 9); for (const e of vis) if (beaconHits(q.x, q.y, e)) { rr(g, e.x + .05, e.y + .05, e.w - .1, e.h - .1, .15); g.stroke(); } } }
   for (const e of vis) if (e.mark) { g.strokeStyle = '#ff5a40'; g.lineWidth = .12; const [a, b] = midE(e), q = Math.min(e.w, e.h) * .35; g.beginPath(); g.moveTo(a - q, b - q); g.lineTo(a + q, b + q); g.moveTo(a + q, b - q); g.lineTo(a - q, b + q); g.stroke(); }
+  if (S.fell.size) { g.strokeStyle = '#ff5a40'; g.lineWidth = .12; g.beginPath(); for (const {x, y} of S.fell.values()) if (Math.abs(x - v.x) < sx && Math.abs(y - v.y) < sy) { g.moveTo(x + .2, y + .2); g.lineTo(x + .8, y + .8); g.moveTo(x + .8, y + .2); g.lineTo(x + .2, y + .8); } g.stroke(); }
   if (ui.print && ui.sp) { drawPlan(g, ui.print.l, ui.sp[0], ui.sp[1], .7); g.strokeStyle = '#9fd0ff'; g.lineWidth = .08; g.strokeRect(ui.sp[0], ui.sp[1], ui.print.w, ui.print.h); }
   if (ui.box) { const [a, b, c, d] = ui.box, raze = ui.frame === 'raze'; g.fillStyle = raze ? 'rgba(255,80,50,.18)' : 'rgba(90,168,255,.2)'; g.strokeStyle = raze ? '#ff5a40' : '#9fd0ff'; g.lineWidth = .1; g.fillRect(a, b, c - a, d - b); g.strokeRect(a, b, c - a, d - b); }
   if (type && (KD(type) === 'pole' || BUILD[type].electric || /^(engine|turbine|solar|accumulator)$/.test(type))) { g.fillStyle = 'rgba(70,150,255,.2)'; for (const e of vis) if (KD(e.type) === 'pole') { const [a, b, s] = coverOf(e.type, e.x, e.y); g.fillRect(a, b, s, s); } }

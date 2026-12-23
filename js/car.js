@@ -36,7 +36,7 @@ function blockedAt(c, x, y, soft) {
     const p = Math.floor(x + (q < 8 ? Math.cos(q * Math.PI / 4) * r : 0)), w = Math.floor(y + (q < 8 ? Math.sin(q * Math.PI / 4) * r : 0)), t = tile(p, w), e = entAt(p, w);
     if (t.water || (e && !STEP_OVER.test(e.type)) || nestGrid.has(K(p, w)) || inWreck(p, w)) return true;
     if (t.tree && !soft) {
-      if (c.k === 'car' && Math.abs(c.v) < 6) return true; t.c.tree[t.n] = 0; t.c.nt = undefined; S.mined.set(K(p, w), 0); events.sfx('chop', p, w);
+      if (c.k === 'car' && Math.abs(c.v) < 6) return true; events.sfx(isRock(t.tree) ? 'pick' : 'chop', p, w); cut(p, w);
       if (c.k === 'car') { c.v *= .55; hurtCar(c, 4); if (c.dead) return true; }
     }
   }

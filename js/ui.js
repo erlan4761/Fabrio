@@ -84,7 +84,8 @@ function removeAt(x, y, tap) {
   const hit = trainAt(...toTile(x, y));
   if (hit) { if (!tap) return; const c = carPos(hit.t, hit.k); if (Math.hypot(c.x - S.me.x, c.y - S.me.y) > REACH) return refuse(FAR); if (hit.t.v) return refuse('Поезд едет, дождитесь остановки'); dropCar(hit.t, hit.k ? hit.t.cars.length - 1 : 0); play('remove'); return; }
   const [a, b] = toTile(x, y).map(Math.floor), e = entAt(a, b), gh = !e && ghostAt(a, b); if (tap && inWreck(a, b)) { if (distRect(WRECK.x, WRECK.y, WRECK.w, WRECK.h) > REACH) refuse(FAR); else scrapWreck(); return; }
-  if (gh) { S.ghosts.delete(ghostKey(gh)); buzz(); return; }
+  if (gh) { dropGhost(gh); buzz(); return; }
+  if (!e && tile(a, b).tree) { const k = K(a, b); if (S.fell.has(k)) { if (tap) S.fell.delete(k); } else if (botsAt(a + .5, b + .5)) { fellTree(a, b); buzz(); } else if (tap) refuse('Рядом нет строительных роботов. Удерживайте палец, чтобы убрать самому'); return; }
   if (!e && floorAt(a, b)) { if (distTile(a, b) > REACH) { if (tap) refuse(FAR); } else if (!bagRoom(floorAt(a, b))) { if (tap) refuse(FULLBAG); } else if (takeFloor(a, b)) { play('remove'); buzz(); } return; }
   if (e && farEnt(e)) { if (!tap && e.mark) return; if (markFar(e)) buzz(); else refuse(FAR); return; } if (e) { const why = doRemove(e); if (why) { refuse(why); return; } if (ui.sel === e) closeSheet(); buzz(); }
 }
@@ -97,10 +98,12 @@ function boxDone(q) {
     toast([r.n && `Улучшено: ${r.n}`, r.ghosts && `Отмечено: ${r.ghosts}`, lack.length && 'В инвентаре нет: ' + lack.map(i => ITEMS[i].n.toLowerCase()).join(', ')].filter(Boolean).join('. ')); return;
   }
   if (ui.frame === 'raze') {
-    let n = 0, m = 0, far = 0, full = 0; const inside = (x, y) => x > q[0] && x < q[2] && y > q[1] && y < q[3];
-    for (const g of [...S.ghosts.values()]) { const [w, h] = dims(g.type, g.d); if (inside(g.x + w / 2, g.y + h / 2)) { S.ghosts.delete(ghostKey(g)); n++; } }
-    for (const e of S.ents.filter(e => inside(...midE(e)))) { if (!farEnt(e)) { const w = doRemove(e); if (!w) n++; else if (w === FULLBAG) full++; } else if (e.mark || markFar(e)) m++; else far++; }
-    if (n) play('remove'); if (n || m || far || full) toast([full && `Нет места в инвентаре для ${full}`, n && `Снесено: ${n}`, m && `Снесут роботы: ${m}`, far && `Не дотянуться: ${far}`].filter(Boolean).join('. ')); return;
+    const P = ui.razer; let n = 0, m = 0, far = 0, full = 0, wild = 0, lost = 0; const inside = (x, y) => x > q[0] && x < q[2] && y > q[1] && y < q[3];
+    for (const g of [...S.ghosts.values()]) { const [w, h] = dims(g.type, g.d); if (inside(g.x + w / 2, g.y + h / 2) && razes(P, g.type)) { dropGhost(g); n++; } }
+    for (const e of S.ents.filter(e => inside(...midE(e)) && razes(P, e.type))) { if (!farEnt(e)) { const w = doRemove(e); if (!w) n++; else if (w === FULLBAG) full++; } else if (e.mark || markFar(e)) m++; else far++; }
+    if (razes(P, 'tree') || razes(P, 'rock')) for (let y = q[1]; y < q[3]; y++) for (let x = q[0]; x < q[2]; x++) { const k = tile(x, y).tree; if (k && razes(P, wildOf(k))) { if (botsAt(x + .5, y + .5)) { fellTree(x, y); wild++; } else lost++; } }
+    if (n || m || far || full) lost = P ? lost : 0; if (!(n || m || far || full || wild || lost)) return refuse(P ? 'По этому плану здесь убирать нечего' : 'Сносить здесь нечего'); buzz();
+    if (n) play('remove'); toast([full && `Нет места в инвентаре для ${full}`, n && `Снесено: ${n}`, m && `Снесут роботы: ${m}`, wild && `Деревьев и камней уберут роботы: ${wild}`, lost && `Нет строительных роботов рядом, не отмечено деревьев и камней: ${lost}`, far && `Не дотянуться: ${far}`].filter(Boolean).join('. ')); return;
   }
   const p = capture(...q); if (!p) return refuse('Здесь нет построек. Обведите кусок завода');
   usePrint(p); play('set'); toast('Скопировано. Теперь нажмите, где поставить');
@@ -130,11 +133,12 @@ function upHTML() {
   return `<p class="dim2">Выберите, чем заменить старое. Крестик оставляет как есть.</p>${rows || '<p>Пока открыт только первый уровень построек. Следующие даёт наука.</p>'}<div class="row">${rows ? '<button data-a="up" class="go">Обвести участок</button>' : ''}<button data-page="">Назад</button></div><p class="dim2">Рядом с вами постройки меняются сразу, с тем же содержимым и настройками. Дальние отмечаются, их заменят роботы.</p>`;
 }
 function plansHTML() {
-  if (ui.page === 'ask') return askHTML(S.wants); if (ui.page === 'up') return upHTML();
+  if (ui.page === 'ask') return askHTML(S.wants); if (ui.page === 'up') return upHTML(); if (ui.page === 'razer') return razerHTML();
   const m = {}; for (const g of S.ghosts.values()) m[g.type] = (m[g.type] || 0) + 1;
-  return `<div class="mlist"><button data-a="grab" class="go">Скопировать участок</button><button data-page="up">Улучшить участок</button><button data-a="raze">Снести участок</button></div>
+  return `<div class="mlist"><button data-a="grab" class="go">Скопировать участок</button><button data-page="up">Улучшить участок</button><button data-a="raze">Снести участок</button><button data-rz="wild">Убрать только деревья и камни</button></div>${marksHTML()}
   ${S.ghosts.size ? `<h3>Ждут постройки: ${S.ghosts.size}</h3>${partsOf(m)}<p class="dim2">Красным отмечено то, чего не хватает в инвентаре.</p><div class="row"><button data-a="noghost">Убрать призраков</button></div>` : ''}
   <h3>Сохранённые чертежи</h3>${S.prints.map((p, k) => `<div class="rec"><button class="pic" data-pu="${k}" aria-label="Поставить чертёж ${k + 1}">${picOf(p)}</button><div class="t"><strong>Чертёж ${k + 1}, ${p.w} на ${p.h}</strong>${partsOf(needs(p))}</div><button data-pd="${k}" class="ic" aria-label="Удалить чертёж ${k + 1}">${CROSS}</button></div>`).join('') || '<p class="dim2">Скопируйте участок и нажмите «Сохранить», чтобы чертёж остался здесь.</p>'}
+  ${razersHTML()}
   ${S.tech.logistic_bots ? `<h3>Роботы приносят мне</h3><p class="dim2">Работает в оранжевой зоне дронстанции, вещи берутся из сундуков снабжения и хранилищ.</p>${wantHTML(S.wants)}` : ''}`;
 }
 function portHTML(e) {
@@ -233,7 +237,7 @@ function up(ev) {
     const hit = trainAt(...toTile(px(ev), py(ev))); if (hit) { openTrain(hit.t); bar(); return; }
     if (e) { if (!farEnt(e)) openEnt(e); else if (S.mode === 3) goTo((p, q) => Math.hypot(Math.max(e.x - p, 0, p - e.x - e.w), Math.max(e.y - q, 0, q - e.y - e.h)) < 2, () => { if (!e.dead) openEnt(e); }); else toast(FAR); }
     else if (S.mode === 3) { closeSheet(); goTo((p, q) => Math.hypot(tx + .5 - p, ty + .5 - q) < (t.water || t.tree ? 1.6 : .4)); }
-    else { closeSheet(); const w = wellNear(tx, ty, 1); if (w) toast(`Нефтяная скважина, дебит ${Math.round(wellYield(w))}%. Нужна вышка`); else if (t.tree) toast('Дерево: удерживайте палец, чтобы срубить'); else if (fishAt(tx, ty, t)) toast('Рыба: удерживайте палец, чтобы поймать'); else if (t.ore) toast(`${ITEMS[ORES[t.ore]].n}: осталось ${t.amt}. ${t.ore === URAN ? 'Нужен электрический бур и серная кислота' : 'Удерживайте палец, чтобы копать'}`); }
+    else { closeSheet(); const w = wellNear(tx, ty, 1); if (w) toast(`Нефтяная скважина, дебит ${Math.round(wellYield(w))}%. Нужна вышка`); else if (t.tree) toast(isRock(t.tree) ? 'Камень: удерживайте палец, чтобы разбить' : 'Дерево: удерживайте палец, чтобы срубить'); else if (fishAt(tx, ty, t)) toast('Рыба: удерживайте палец, чтобы поймать'); else if (t.ore) toast(`${ITEMS[ORES[t.ore]].n}: осталось ${t.amt}. ${t.ore === URAN ? 'Нужен электрический бур и серная кислота' : 'Удерживайте палец, чтобы копать'}`); }
   }
   if (ev.pointerType !== 'mouse') ui.ghost = null;
   bar();
@@ -265,9 +269,9 @@ function digging(dt) {
   }
   if (!ui.mine) ui.mine = {x, y, q: 0};
   const t = tile(x, y); const scrap = inWreck(x, y); const fish = fishAt(x, y, t); if (!handOre(t) && !t.tree && !scrap && !fish) { ui.mine = null; if (g1) g1.dig = null; return; }
-  if (!scrap && !(bagRoom(fish ? 'fish' : t.tree ? 'wood' : ORES[t.ore]) > 0)) { complain(FULLBAG); ui.mine = null; if (g1) { g1.dig = null; g1.moved = true; } ui.act = false; return; }
-  if ((ui.mine.s = (ui.mine.s || 0) - dt) <= 0) { ui.mine.s = .3; play(t.tree && !scrap ? 'chop' : 'pick', x, y); }
-  if ((ui.mine.q += dt * (S.tech.axe ? 2 : 1) / (scrap ? 3 : t.tree ? .5 : .65)) >= 1) { ui.mine.q = 0; if (scrap) scrapWreck(); else if (fish) catchFish(x, y); else if (t.tree) { chop(x, y); made('wood', 4); } else { const i = mineTile(x, y); give(i, 1); made(i, 1); } play('got'); buzz(); }
+  if (!scrap && !(bagRoom(fish ? 'fish' : t.tree ? isRock(t.tree) ? 'stone' : 'wood' : ORES[t.ore]) > 0)) { complain(FULLBAG); ui.mine = null; if (g1) { g1.dig = null; g1.moved = true; } ui.act = false; return; }
+  if ((ui.mine.s = (ui.mine.s || 0) - dt) <= 0) { ui.mine.s = .3; play(t.tree && !isRock(t.tree) && !scrap ? 'chop' : 'pick', x, y); }
+  if ((ui.mine.q += dt * (S.tech.axe ? 2 : 1) / (scrap ? 3 : t.tree ? isRock(t.tree) ? 1.6 : .5 : .65)) >= 1) { ui.mine.q = 0; if (scrap) scrapWreck(); else if (fish) catchFish(x, y); else if (t.tree) { const l = chop(x, y); for (const i in l) made(i, l[i]); } else { const i = mineTile(x, y); give(i, 1); made(i, 1); } play('got'); buzz(); }
 }
 
 // ---------- персонаж: джойстик, кнопка действия, камера ----------
@@ -369,9 +373,9 @@ function bar() {
   setHTML($('slots'), own.map(i => `<button data-b="${i}" class="slot${ui.build === i || ui.wire === i ? ' on' : ''}" aria-label="${ITEMS[i].n}">${img(i)}<b>${num(S.inv[i] || 0)}</b></button>`).join('') + '<div class="slot empty"></div>'.repeat(Math.max(0, 12 - own.length)));
   $('tools').hidden = !ui.build && !ui.wire && !ui.remove && !ui.paste && !ui.print && !ui.frame; $('keep').hidden = !ui.print || S.prints.includes(ui.print); $('undo').disabled = !undoSteps().length; $('turn').hidden = !ui.print && (!ui.build || !BUILD[ui.build].dir);
   $('remove').classList.toggle('on', ui.remove);
-  $('hint').textContent = ui.wire ? wireHint() : ui.frame ? (ui.frame === 'raze' ? 'Снос участка' : ui.frame === 'up' ? 'Улучшение' : 'Копирование') + ': обведите постройки пальцем' : ui.print ? 'Чертёж: нажмите, где поставить' : ui.remove ? 'Снос: нажмите или проведите по постройкам' : ui.paste ? `${nameOf(ui.paste)}: нажмите на машины или проведите по ним` : ui.build ? ITEMS[ui.build].n + (isCar(ui.build) ? ': нажмите на рельсы' : KD(ui.build) === 'pole' ? ': нажмите или ведите пальцем' : BUILD[ui.build].line || ui.build === 'rail' ? ': ведите пальцем' : ': нажмите, где поставить') : '';
+  $('hint').textContent = ui.wire ? wireHint() : ui.frame ? (ui.frame === 'raze' ? razeName(ui.razer) : ui.frame === 'up' ? 'Улучшение' : 'Копирование') + ': обведите участок пальцем' : ui.print ? 'Чертёж: нажмите, где поставить' : ui.remove ? 'Снос: нажмите или проведите по постройкам' : ui.paste ? `${nameOf(ui.paste)}: нажмите на машины или проведите по ним` : ui.build ? ITEMS[ui.build].n + (isCar(ui.build) ? ': нажмите на рельсы' : KD(ui.build) === 'pole' ? ': нажмите или ведите пальцем' : BUILD[ui.build].line || ui.build === 'rail' ? ': ведите пальцем' : ': нажмите, где поставить') : '';
   $('joy').hidden = S.mode === 3; $('act').hidden = S.mode !== 2 || !!ui.build || !!ui.wire || ui.remove || !!ui.paste || !!ui.print || !!ui.frame;
-  setHTML($('act'), !ui.near ? 'Действие' : ui.near.e ? 'Открыть' : inWreck(ui.near.x, ui.near.y) ? 'Разобрать' : tile(ui.near.x, ui.near.y).tree ? 'Рубить' : fishAt(ui.near.x, ui.near.y) ? 'Ловить' : 'Копать'); $('act').classList.toggle('off', !ui.near);
+  setHTML($('act'), !ui.near ? 'Действие' : ui.near.e ? 'Открыть' : inWreck(ui.near.x, ui.near.y) ? 'Разобрать' : tile(ui.near.x, ui.near.y).tree ? isRock(tile(ui.near.x, ui.near.y).tree) ? 'Разбить' : 'Рубить' : fishAt(ui.near.x, ui.near.y) ? 'Ловить' : 'Копать'); $('act').classList.toggle('off', !ui.near);
   $('turnarrow').style.transform = `rotate(${ui.dir * 90}deg)`;
 }
 function setBuild(b, rec) { if (WIRE[b]) return setWire(b); ui.wire = ui.from = ui.wireTo = null; ui.build = b; ui.brec = rec || null; ui.paste = null; ui.remove = false; ui.ghost = ui.frame = ui.print = ui.box = ui.sp = null; if (b) closeSheet(); bar(); }
@@ -542,7 +546,7 @@ function bagHTML() {
   return `<div class="worn">${wear.map(([n, q]) => { const arm = n === 'Броня' && q && (GRIDS[q] || armors().length > 1), pick = arm || n === 'Оружие' && guns().length > 1; return `<div><${pick ? arm ? 'button data-a="suit" aria-label="Открыть броню"' : 'button data-a="gun" aria-label="Сменить оружие"' : 'div'} class="sl${q ? '' : ' empty'}">${q ? img(q) : ''}</${pick ? 'button' : 'div'}><span>${arm ? GRIDS[q] ? 'Модули' : 'Сменить' : pick ? 'Сменить' : n}</span></div>`; }).join('')}<div class="hp"><span>Здоровье ${Math.ceil(S.hp)} из ${HP}</span><div class="prog"><i style="width:${S.hp / HP * 100}%"></i></div></div></div>${pickRow()}
   <div class="tip about">${i ? `<strong>${ITEMS[i].n}: ${S.inv[i]}</strong>${aboutItem(i)}${i === 'fish' ? `<div class="row"><button data-a="eat" class="go" ${S.hp < HP ? '' : 'disabled'}>Съесть</button></div>` : ''}${GRIDS[i] && !BUILD[i] && i === worn() ? '<div class="row"><button data-a="suit" class="go">Модули</button></div>' : ''}${BUILD[i] || WIRE[i] ? `<div class="row"><button data-put="${i}" class="go">${WIRE[i] ? 'Соединять' : 'Строить'}</button></div>` : ''}` : `<p>${cells.length ? 'Нажмите на предмет, чтобы узнать о нём. Второе нажатие берёт постройку в руку.' : 'Пусто. Удерживайте палец на руде или дереве, чтобы собрать ресурсы.'}</p>`}</div>
   <p class="${used > size ? 'no' : 'dim2'}">Занято ${used} из ${size} ячеек${used > size ? '. Уберите лишнее в сундуки, иначе новое не взять' : ''}</p>
-  <div class="deep"><div class="slots8">${cells.map(([q, n]) => `<button class="sl${q === i ? ' sel' : ''}" data-i="${q}" aria-label="${ITEMS[q].n}">${img(q)}<b>${num(n)}</b></button>`).join('')}${'<div class="sl empty"></div>'.repeat(total - cells.length)}</div></div>`;
+  <div class="deep"><div class="slots8">${cells.map(([q, n]) => `<button class="sl${q === i ? ' sel' : ''}" data-i="${q}" aria-label="${ITEMS[q].n}">${img(q)}<b>${num(n)}</b></button>`).join('')}${'<div class="sl empty"></div>'.repeat(total - cells.length)}</div></div>${plansRow()}`;
 }
 // Каталог творческого режима: все предметы по вкладкам, каждого сколько угодно
 function allHTML() {
@@ -550,7 +554,7 @@ function allHTML() {
   const rows = [...(T === TABS[0] ? [Object.keys(ITEMS).filter(i => ITEMS[i].dev)] : []), ...T[3]].map(r => r.filter(solid)).filter(r => r.length), i = ITEMS[ui.item] && rows.flat().includes(ui.item) ? ui.item : null;
   return `<div class="tabs">${tabs.map(t => `<button data-tab="${t[0]}" class="${t === T ? 'on' : ''}" aria-label="${t[1]}">${img(t[2])}<span>${t[0] === 'prod' ? 'Машины' : t[1]}</span></button>`).join('')}</div>${T[0] === 'war' && gun() ? `<div class="row picks"><button data-a="suit">${img(worn())}Модули брони</button><button data-a="gun">${img(gun())}${ITEMS[gun()].n}</button></div>${pickRow()}` : ''}
   <div class="tip about">${i ? `<strong>${ITEMS[i].n}</strong>${aboutItem(i)}${BUILD[i] || WIRE[i] ? `<div class="row"><button data-put="${i}" class="go">${WIRE[i] ? 'Соединять' : 'Строить'}</button></div>` : ''}` : '<p>Все предметы бесконечны. Второе нажатие берёт постройку в руку, остальное кладите прямо в окнах машин и сундуков.</p>'}</div>
-  <div class="deep">${rows.map(r => `<div class="slots8">${r.map(q => `<button class="sl${q === i ? ' sel' : ''}" data-i="${q}" aria-label="${ITEMS[q].n}">${img(q)}</button>`).join('')}</div>`).join('')}</div>`;
+  <div class="deep">${rows.map(r => `<div class="slots8">${r.map(q => `<button class="sl${q === i ? ' sel' : ''}" data-i="${q}" aria-label="${ITEMS[q].n}">${img(q)}</button>`).join('')}</div>`).join('')}</div>${plansRow()}`;
 }
 const PACE = [1, 2, 5, 10]; let pace = 1;      // во сколько раз ускорено время, только в творческом режиме
 function devHTML() {
@@ -650,7 +654,7 @@ function drawSheet(force) {
   } else if (ui.sheet === 'sci') {
     t = 'Исследования'; h = sciHTML();
   } else if (ui.sheet === 'plans') {
-    t = ui.page === 'up' ? 'Улучшение' : ui.page ? 'Что приносить' : 'Чертежи'; h = plansHTML();
+    t = ui.page === 'razer' ? 'План сноса' : ui.page === 'up' ? 'Улучшение' : ui.page ? 'Что приносить' : 'Чертежи'; h = plansHTML();
   } else if (ui.sheet === 'map') {
     t = 'Карта'; h = `<canvas id="map"></canvas><div class="row"><button data-z=".7">Дальше</button><button data-z="1.45">Ближе</button>${S.inv.arty_remote > 0 && (has('arty') || S.trains.some(t => t.cars.some(c => c.type === 'arty_wagon'))) ? `<button data-a="aim" class="${ui.aim === true ? 'on' : ''}">Прицел</button>${S.aims.length ? `<button data-a="unaim">Отменить цели: ${S.aims.length}</button>` : ''}` : ''}${S.inv.spider_remote > 0 ? spiders().map((c, k, l) => `<button data-spi="${c.id}" class="${ui.aim === c.id ? 'on' : ''}">Паукотрон${l.length > 1 ? ' ' + (k + 1) : ''}</button>`).join('') : ''}</div><p class="legend"><span><i style="background:#fff"></i>вы</span><span><i style="background:#f0562e"></i>обломки</span><span><i style="background:#ff2f5e"></i>гнёзда и жуки</span><span><i style="background:#d82814aa"></i>дым завода</span><span><i style="background:#6eff3c"></i>уран</span><span><i style="background:#1a0f1f;box-shadow:0 0 0 2px #c79be0"></i>нефть</span></p><p class="dim2">${S.war ? `Дым притягивает жуков. Развитие жуков: ${Math.round(S.evo * 100)}%, убито ${S.kills}, гнёзд уничтожено ${S.hives}.` : 'Враги выключены в меню.'}</p>`;
   } else if (ui.sheet === 'car') {
@@ -723,6 +727,7 @@ for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { grHe
 $('body').addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b) return; const q = b.dataset, e = ui.sel; held = false;
   if (q.lg && e) { logicClick(q.lg, e); bar(); drawSheet(true); return; }
+  if (q.rz) { razeClick(q.rz); return; }
   if (ui.sheet === 'car') { carClick(q); bar(); if (ui.sheet) drawSheet(true); return; }
   if (ui.sheet === 'suit') { suitClick(q); bar(); if (ui.sheet) drawSheet(true); return; }
   if (ui.sheet === 'stat') { grClick(q); drawSheet(true); return; }
@@ -752,9 +757,9 @@ $('body').addEventListener('click', ev => {
   else if (q.ri) wantClick(ui.sheet === 'plans' ? S.wants : e.req, q.ri, +q.rn);
   else if (q.pu) return usePrint(S.prints[+q.pu]);
   else if (q.pd) { S.prints.splice(+q.pd, 1); toast('Чертёж удалён'); }
-  else if (q.a === 'grab' || q.a === 'raze' || q.a === 'up') { setBuild(null); closeSheet(); ui.frame = q.a === 'grab' ? 'copy' : q.a; bar(); return; }
+  else if (q.a === 'grab' || q.a === 'raze' || q.a === 'up') { setBuild(null); closeSheet(); ui.frame = q.a === 'grab' ? 'copy' : q.a; ui.razer = null; bar(); return; }
   else if (q.up) S.ups[q.up] = q.ut;
-  else if (q.a === 'noghost') { S.ghosts.clear(); toast('Призраки убраны'); }
+  else if (q.a === 'noghost') { for (const g of [...S.ghosts.values()]) dropGhost(g); toast('Призраки убраны'); }
   else if (q.a === 'take') { for (const k of ['out', 'out2']) if (e[k]) { const n = Math.min(e[k].n, bagRoom(e[k].i)); if (!n) { refuse(FULLBAG); break; } give(e[k].i, n); if (!(e[k].n -= n)) e[k] = null; } }
   else if (q.a === 'pick') { ui.picking = true; $('body').scrollTop = 0; }
   else if (q.a === 'rot') rotateSel(e);

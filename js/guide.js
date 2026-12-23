@@ -55,7 +55,7 @@ function set(t, x, y, d = 0, say) {
 }
 // Ближайшая клетка, которую можно копать
 function digSpot(i) {
-  const ok = (x, y) => { const t = tile(x, y); return !entAt(x, y) && !inWreck(x, y) && (i === 'wood' ? t.tree : t.ore && ORES[t.ore] === i); }, m = ui.mine; if (m && ok(m.x, m.y)) return [m.x, m.y];
+  const ok = (x, y) => { const t = tile(x, y); return !entAt(x, y) && !inWreck(x, y) && (i === 'wood' ? t.tree && !isRock(t.tree) : t.ore && ORES[t.ore] === i); }, m = ui.mine; if (m && ok(m.x, m.y)) return [m.x, m.y];
   const o = memo['d' + i]; if (o && o.s === S && ok(...o.v) && performance.now() - o.at < 1500) return o.v;
   let best = null, bd = 1e9; const X = Math.floor(S.me.x), Y = Math.floor(S.me.y);
   for (let r = 0; r < 90 && r < bd + 1; r++) for (let q = -r; q <= r; q++) for (const [x, y] of [[X + q, Y - r], [X + q, Y + r], [X - r, Y + q], [X + r, Y + q]]) if (ok(x, y)) { const d = distTile(x, y); if (d < bd) { bd = d; best = [x, y]; } }
@@ -65,7 +65,7 @@ function dig(i, n) {
   const p = digSpot(i), f = free(); if (f) return f; if (!p) return {t: i === 'wood' ? 'Найдите дерево.' : `Найдите на карте: ${low(i)}.`}; const [x, y] = p, wood = i === 'wood', far = distTile(x, y) > DIG - .2 && reach([x, y, 1, 1], 0, wood ? 'к дереву' : 'к месту, где лежит ' + DIGNAME[i][0]), got = `Есть ${Math.min(HAVE(i), n)} из ${n}.`;
   if (far && distTile(x, y) > DIG - .2) return {...far, t: far.walk ? far.t + ` Нужно: ${low(i)}. ${got}` : far.t};
   // Кнопка действия берёт ближайшее: если это не то, что нужно, копаем пальцем по карте
-  const c = S.mode === 2 && nearest(), k = c && !c.e && tile(c.x, c.y), act = k && (wood ? k.tree : !k.tree && ORES[k.ore] === i);
+  const c = S.mode === 2 && nearest(), k = c && !c.e && tile(c.x, c.y), act = k && (wood ? k.tree && !isRock(k.tree) : !k.tree && ORES[k.ore] === i);
   return {t: act ? `Держите кнопку действия справа. ${got}` : `Держите палец на ${wood ? 'дереве' : DIGNAME[i][1]}, не отпуская. ${got}`, at: [x, y, 1, 1], hold: 1, el: act ? '#act' : null};
 }
 function craftIt(i, runs) {

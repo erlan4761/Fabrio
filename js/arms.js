@@ -21,7 +21,7 @@ const armsSave = () => ({...suitSave(), cap: S.cap, pick: S.pick, rkt: S.rkt, fl
 const every = f => { for (const o of [...S.foes, ...S.nests]) if (!o.dead) f(o, ...mid(o)); };
 const sizeOf = o => o.k in NEST ? NEST[o.k].size / 2 : FOES[o.k].r;
 function blast(x, y, r, d) { every((o, p, q) => { if (Math.hypot(p - x, q - y) < r + sizeOf(o) * .7) hitFoe(o, d, true); }); events.boom(x, y, Math.min(9, r * .6), 'fire'); }
-function clearTrees(x, y, r) { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (i * i + j * j < r * r) { const p = Math.floor(x + i), q = Math.floor(y + j), t = tile(p, q); if (t.tree) { t.c.tree[t.n] = 0; t.c.nt = undefined; t.c.map = null; S.mined.set(K(p, q), 0); } } }
+function clearTrees(x, y, r) { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (i * i + j * j < r * r) cut(Math.floor(x + i), Math.floor(y + j)); }
 function addCloud(k, x, y) {
   if (k === 'fire') { const o = S.clouds.find(c => c.k === k && Math.hypot(c.x - x, c.y - y) < 1); if (o) { o.t = CLOUDS.fire.life; o.n = Math.min(4, o.n + .25); return; } if (S.clouds.length > 150) return; }
   S.clouds.push({k, x, y, t: CLOUDS[k].life, n: 1});
