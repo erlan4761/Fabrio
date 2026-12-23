@@ -61,10 +61,10 @@ def metal(color, wear=.85, rust=.85, rough=.5, bare=(.36, .34, .31), metallic=.3
             else: L(q, n.inputs[i])
         return n.outputs[2]
 
-    geo = N('ShaderNodeNewGeometry')
+    geo = N('ShaderNodeNewGeometry'); own = N('ShaderNodeTexCoord').outputs['Object']      # узор привязан к детали: в любой клетке листа и при повороте он одинаков
 
     def noisy(scale, stretch=(1, 1, 1), detail=6):
-        mp = N('ShaderNodeMapping'); mp.inputs['Scale'].default_value = stretch; L(geo.outputs['Position'], mp.inputs[0])
+        mp = N('ShaderNodeMapping'); mp.inputs['Scale'].default_value = stretch; L(own, mp.inputs[0])
         n = N('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = scale; n.inputs['Detail'].default_value = detail; n.inputs['Roughness'].default_value = .65; L(mp.outputs[0], n.inputs['Vector'])
         return n.outputs[0]
 
@@ -74,7 +74,7 @@ def metal(color, wear=.85, rust=.85, rough=.5, bare=(.36, .34, .31), metallic=.3
     edge = ramp(math_('ADD', math_('SUBTRACT', 1, dot.outputs['Value']), math_('MULTIPLY', math_('SUBTRACT', fine, .5), .16)), .1 - .07 * wear, .17 - .07 * wear)
     ao = N('ShaderNodeAmbientOcclusion'); ao.samples = 6; ao.inputs['Distance'].default_value = .3
     crev = ramp(math_('ADD', math_('SUBTRACT', 1, ao.outputs['AO']), math_('MULTIPLY', math_('SUBTRACT', big, .5), .7)), .28, .8)
-    sep = N('ShaderNodeSeparateXYZ'); L(geo.outputs['Position'], sep.inputs[0])
+    sep = N('ShaderNodeSeparateXYZ'); L(own, sep.inputs[0])
     low = math_('MULTIPLY', ramp(math_('SUBTRACT', .5, sep.outputs[2]), 0, .6), ramp(big, .3, .6))
     rst = math_('MULTIPLY', ramp(math_('ADD', math_('MULTIPLY', drip, .6), math_('MULTIPLY', big, .4)), .62 - .16 * rust, .7 - .12 * rust), min(1, rust * 1.5))
     dark = tuple(c * .42 for c in color)
@@ -113,7 +113,7 @@ def fire(power=1.7):
     """Раскалённое нутро: пятна от тёмно-красного до жёлтого."""
     key = ('f', power)
     if key not in _mats:
-        m, t, b = _nodes('fire'); g = t.nodes.new('ShaderNodeNewGeometry'); n = t.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 5; n.inputs['Detail'].default_value = 4; t.links.new(g.outputs['Position'], n.inputs['Vector']); r = t.nodes.new('ShaderNodeValToRGB'); t.links.new(n.outputs[0], r.inputs[0])
+        m, t, b = _nodes('fire'); g = t.nodes.new('ShaderNodeTexCoord'); n = t.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 5; n.inputs['Detail'].default_value = 4; t.links.new(g.outputs['Object'], n.inputs['Vector']); r = t.nodes.new('ShaderNodeValToRGB'); t.links.new(n.outputs[0], r.inputs[0])
         e = r.color_ramp.elements; e[0].position, e[0].color = .34, (.16, .006, 0, 1); e[1].position, e[1].color = .68, (1, .42, .03, 1); q = e.new(.5); q.color = (.95, .11, .004, 1)
         t.links.new(r.outputs[0], b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value = power; b.inputs['Base Color'].default_value = (.03, .01, .005, 1); _mats[key] = m
     return _mats[key]
@@ -122,7 +122,7 @@ def fire(power=1.7):
 def hazard():
     if 'hz' not in _mats:
         m = metal((.6, .36, .03), .7, .35).copy(); t = m.node_tree; b = next(n for n in t.nodes if n.type == 'BSDF_PRINCIPLED'); src = b.inputs['Base Color'].links[0].from_socket
-        g = t.nodes.new('ShaderNodeNewGeometry'); s = t.nodes.new('ShaderNodeSeparateXYZ'); t.links.new(g.outputs['Position'], s.inputs[0])
+        g = t.nodes.new('ShaderNodeTexCoord'); s = t.nodes.new('ShaderNodeSeparateXYZ'); t.links.new(g.outputs['Object'], s.inputs[0])
         a = t.nodes.new('ShaderNodeMath'); a.operation = 'ADD'; t.links.new(s.outputs[0], a.inputs[0]); t.links.new(s.outputs[2], a.inputs[1])
         w = t.nodes.new('ShaderNodeMath'); w.operation = 'PINGPONG'; t.links.new(a.outputs[0], w.inputs[0]); w.inputs[1].default_value = .1
         k = t.nodes.new('ShaderNodeMath'); k.operation = 'GREATER_THAN'; t.links.new(w.outputs[0], k.inputs[0]); k.inputs[1].default_value = .05

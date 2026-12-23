@@ -457,5 +457,5 @@ const LOOK = (() => {
     const m = mapper(t, d); if (e.rec && BUILD[t].ports) { if (RECIPES[e.rec].fin) stub(g, m, 1, 0, 0, C.pipe, .1); if (RECIPES[e.rec].fout) stub(g, m, 1, 2, 2, C.pipe, .1); }
     g.drawImage(c, -.5, -.5, W, H); if (e.rec) { if (t === 'centrifuge') item(g, e.rec, 1.5, 1.28, .62); else if (/^assembler/.test(t)) g.drawImage(itemIcon(e.rec), 1.06, .88, .88, .88); } g.restore();
   };
-  L.map = mapper; L.box = box; L.bolt = bolt; L.K = K; L.C = C; return L;
+  L.map = mapper; L.smoke = smoke; L.shine = shine; L.box = box; L.bolt = bolt; L.K = K; L.C = C; return L;
 })();
