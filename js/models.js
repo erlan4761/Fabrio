@@ -35,14 +35,14 @@ const MODELS = (() => {
   const flick = now => .86 + .14 * Math.sin(now / 90) * Math.sin(now / 37);
   const GLOW = 'rgba(255,140,40,.55)';
   const set = (types, files, make) => Promise.all(files.map(f => load(f + '.webp'))).then(L => { make(...L); types.forEach(fresh); });
-  const RUN = {};      // рамки кадров движения, их печатает models/sheets.py pack
+  const RUN = {'lab-on': [60, 3, 319, 324, 7, 14], 'engine_h-run': [43, 36, 528, 264, 4, 16], 'engine_v-run': [63, 3, 278, 526, 4, 16], 'assembler1-run': [32, 15, 338, 319, 4, 16], 'assembler3-run': [31, 4, 349, 330, 4, 16]};      // рамки кадров движения, их печатает models/sheets.py pack
   const jobs = [
     // Печи: холодная картинка и наложение с огнём
-    ...[['furnace', 2, [0, .0, 1.05], [0, -.8, .24]], ['steel_furnace', 2, [0, .05, 1.1], [0, -.87, .32]], ['electric_furnace', 3, [0, 0, .95], null]].map(([t, n, top, door]) => set([t], [t], img => {
+    ...[['furnace', 2, [0, .0, 1.05], [0, -.8, .24]], ['steel_furnace', 2, [0, .05, 1.1], [0, -.87, .32]], ['electric_furnace', 3, [0, 0, .95], null, .25]].map(([t, n, top, door, hi = 0]) => set([t], [t], img => {
       LOOK[t] = {
-        quick: 1, still(g) { fit(g, n, n); cell(g, img, 0, 2, n + 1, n + 1, -.5, -.5); },
+        quick: 1, still(g) { fit(g, n, n); cell(g, img, 0, 2, n + 1, n + 1 + hi, -.5, -.5 - hi); },
         live(g, e, now) {
-          if (!e.on) return; g.save(); fit(g, n, n); g.globalAlpha *= flick(now); cell(g, img, 1, 2, n + 1, n + 1, -.5, -.5); g.restore();
+          if (!e.on) return; g.save(); fit(g, n, n); g.globalAlpha *= flick(now); cell(g, img, 1, 2, n + 1, n + 1 + hi, -.5, -.5 - hi); g.restore();
           g.save(); fit(g, n, n); const p = at(n, n, 0, ...top); LOOK.shine(g, ...p, n === 3 ? 1 : .55, GLOW, flick(now) * .8); if (door) { LOOK.shine(g, ...at(n, n, 0, ...door), .5, GLOW, flick(now + 300)); LOOK.smoke(g, p[0], p[1] - .1, now, 3, '#cfc6b8', .9); } g.restore();
         }
       };
@@ -50,10 +50,10 @@ const MODELS = (() => {
     // Угольный бур: 4 направления, 4 наложения с огнём, ротор
     set(['burner_drill'], ['burner_drill', 'burner_rotor'], (img, rotor) => {
       LOOK.burner_drill = {
-        quick: 1, still(g, m) { fit(g, 2, 2); cell(g, img, m.d, 8, 3, 3, -.5, -.5); },
+        quick: 1, still(g, m) { fit(g, 2, 2); cell(g, img, m.d, 8, 3, 3.25, -.5, -.75); },
         live(g, e, now, m, s) {
           g.save(); fit(g, 2, 2); part(g, rotor, RUN.burner_rotor, turn(s, 1.6, 40) % 10); const f = m.d === 1 ? -1 : 1;
-          if (e.on) { g.save(); g.globalAlpha *= flick(now); cell(g, img, m.d + 4, 8, 3, 3, -.5, -.5); g.restore(); LOOK.shine(g, ...at(2, 2, 0, .68 * f, .36, .24), .4, GLOW, flick(now)); LOOK.smoke(g, ...at(2, 2, 0, .7 * f, .68, 1.2), now, 3, '#8d857a', .8); }
+          if (e.on) { g.save(); g.globalAlpha *= flick(now); cell(g, img, m.d + 4, 8, 3, 3.25, -.5, -.75); g.restore(); LOOK.shine(g, ...at(2, 2, 0, .68 * f, .36, .24), .4, GLOW, flick(now)); LOOK.smoke(g, ...at(2, 2, 0, .7 * f, .68, 1.2), now, 3, '#8d857a', .8); }
           g.restore();
         }
       };
@@ -83,8 +83,8 @@ const MODELS = (() => {
     set(['boiler'], ['boiler_h', 'boiler_v'], (h, v) => {
       const size = m => m.d & 1 ? [v, 2, 3] : [h, 3, 2];
       LOOK.boiler = {
-        quick: 1, still(g, m) { const [i, a, b] = size(m); fit(g, a, b); cell(g, i, m.d >> 1, 4, a + 1, b + 1, -.5, -.5); },
-        live(g, e, now, m) { if (!e.on) return; const [i, a, b] = size(m); g.save(); fit(g, a, b); g.save(); g.globalAlpha *= flick(now); cell(g, i, 2 + (m.d >> 1), 4, a + 1, b + 1, -.5, -.5); g.restore(); if (m.d !== 2) LOOK.shine(g, ...at(a, b, m.d, 0, -.8, .4), .6, GLOW, flick(now)); LOOK.smoke(g, ...at(a, b, m.d, .68, .3, 1.55), now, 4, '#a89f93'); g.restore(); }
+        quick: 1, still(g, m) { const [i, a, b] = size(m); fit(g, a, b); cell(g, i, m.d >> 1, 4, a + 1, b + 1.25, -.5, -.75); },
+        live(g, e, now, m) { if (!e.on) return; const [i, a, b] = size(m); g.save(); fit(g, a, b); g.save(); g.globalAlpha *= flick(now); cell(g, i, 2 + (m.d >> 1), 4, a + 1, b + 1.25, -.5, -.75); g.restore(); if (m.d !== 2) LOOK.shine(g, ...at(a, b, m.d, 0, -.8, .4), .6, GLOW, flick(now)); LOOK.smoke(g, ...at(a, b, m.d, .68, .3, 1.55), now, 4, '#a89f93'); g.restore(); }
       };
     }),
     // Паровой двигатель: маховик и шатуны, 16 кадров на оборот

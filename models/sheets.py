@@ -11,7 +11,7 @@ import wave1 as W
 from kit import *
 
 C = 96                                             # точек на клетку игры
-TIERS = [(.68, .36, .012), (.62, .07, .025), (.05, .27, .66)]
+TIERS = [(.6, .27, .004), (.55, .035, .012), (.02, .17, .6)]
 COLS = {'burner_inserter': (.2, .13, .085), 'inserter': W.YEL, 'fast_inserter': (.05, .16, .34), 'long_inserter': (.4, .07, .03), 'bulk_inserter': (.1, .24, .06)}
 
 
@@ -45,16 +45,17 @@ def lane(frm, d, ph, tier):
     strip(-.5, .5, -.2, .1, plain((.02, .018, .016), .9)); st = STEEL()
     for k in range(-4, 11):
         p = (k + ph * 3) / 6
-        if -.44 < p < 1.4: strip(-.385, .385, -.04, .032, plain((.03, .028, .026), .7), p - .068, p + .068, .006, 6)
+        if -.44 < p < 1.4: strip(-.38, .38, -.04, .032, plain((.03, .028, .026), .7), p - .068, p + .068, .006, 6)
     for k in range(-1, 4):
         p = (k + ph) / 2 - .02
         if not -.3 < p < 1.3: continue
         pts = [at(p + dp, o)[0].xy for dp, o in [(.13, 0), (-.03, .25), (-.15, .25), (.01, 0), (-.15, -.25), (-.03, -.25)]]; poly([tuple(q) for q in pts], .006, plain(TIERS[tier], .7), -.006, 0)
     for s in (-1, 1):
-        lo, hi = sorted((s * .395, s * .485)); strip(lo, hi, -.1, .15, st, bev=.018)
-        for k in (0, .5, 1): p = at(k + (.25 if frm == d else 0), s * .44)[0]; cyl((p.x, p.y, .05), (p.x, p.y, .07), .02, IRON(), n=6, bev=.003)
+        lo, hi = sorted((s * .39, s * .465)); strip(lo, hi, -.1, .145, st, bev=.018)
+        for k in (0, .5, 1): p = at(k + (.25 if frm == d else 0), s * .428)[0]; cyl((p.x, p.y, .045), (p.x, p.y, .06), .02, IRON(), n=6, bev=.003)
 
 
+TOP = {'electric_furnace': .25, 'burner_drill': .25, 'boiler_h': .25, 'boiler_v': .25}      # запас сверху для высоких труб
 LANES = [(f, d) for d in range(4) for f in (d, (d + 1) % 4, (d + 3) % 4)]
 # имя: (ширина и высота в клетках, столбцов, запас между клетками, [строитель каждой клетки])
 SHEETS = {
@@ -87,7 +88,7 @@ def layout(name):
 def shoot_sheet(name, out):
     w, h, cols, F, sx, sy, TW, TH, flat = layout(name); reset(3)
     for i, f in enumerate(F): random.seed(3); W.put(f, (i % cols + .5) * sx - TW / 2, TH / 2 - (i // cols + .5) * sy)
-    shoot(f'{out}/{name}.png', TW, TH, px=C, pad=0, up=0, samples=24, shadow=not flat)
+    shoot(f'{out}/{name}.png', TW, TH, px=C, pad=0, up=0, samples=16, shadow=not flat)
 
 
 def pack(out):
@@ -97,8 +98,8 @@ def pack(out):
     to = lambda im, f, q=86: im.save(f'../img/{f}.webp', quality=q, method=6, alpha_quality=90)
 
     def cells(name):
-        w, h, cols, F, sx, sy, TW, TH, flat = layout(name); im = Image.open(f'{out}/{name}.png').convert('RGBA'); m = 0 if flat else .5; cw, ch = round((w + 2 * m) * C), round((h + 2 * m) * C); L = []
-        for i in range(len(F)): x, y = round(((i % cols + .5) * sx - w / 2 - m) * C), round(((i // cols + .5) * sy - h / 2 - m) * C); L.append(im.crop((x, y, x + cw, y + ch)))
+        w, h, cols, F, sx, sy, TW, TH, flat = layout(name); im = Image.open(f'{out}/{name}.png').convert('RGBA'); m = 0 if flat else .5; t = TOP.get(name, 0); cw, ch = round((w + 2 * m) * C), round((h + 2 * m + t) * C); L = []
+        for i in range(len(F)): x, y = round(((i % cols + .5) * sx - w / 2 - m) * C), round(((i // cols + .5) * sy - h / 2 - m - t) * C); L.append(im.crop((x, y, x + cw, y + ch)))
         if flat: return L
         yy, xx = np.mgrid[:ch, :cw]; k = np.clip(np.minimum(np.minimum(xx, cw - 1 - xx), np.minimum(yy, ch - 1 - yy)) / 12, 0, 1)      # тень гаснет у края
         for i, q in enumerate(L): a = np.asarray(q).copy(); a[..., 3] = (a[..., 3] * k).astype('uint8'); L[i] = Image.fromarray(a)
