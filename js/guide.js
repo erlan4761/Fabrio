@@ -20,13 +20,12 @@ const boxOf = e => { const r = e.getBoundingClientRect(); return turned90 ? [r.t
 const lidAt = (a, b, m) => { for (const id of ['joy', 'act', 'hint', 'keep', 'turn', 'stop', 'fire', 'swap', 'ride', 'info', 'sci']) { const e = $(id); if (!e || !e.getClientRects().length) continue; const [x, y, w, h] = boxOf(e); if (w && a > x - m && a < x + w + m && b > y - m && b < y + h + m) return [x, y, w, h]; } return null; };
 const onView = (x, y, m = 0) => { const [a, b] = toScreen(x, y), q = safeBox(); return a > q[0] + m && a < q[2] - m && b > q[1] + m && b < q[3] - m && !lidAt(a, b, 10); };
 const hid = {r: '', at: 0};
-// Подойти к месту; null, если дотянуться уже можно: карту к нему подвинет uncover
+// Подойти к месту; null, если дотянуться уже можно: карту отдалит uncover
 function reach(r, far, name) {
-  const [a, b] = toScreen(S.me.x, S.me.y), q = safeBox(), d = distRect(...r), now = performance.now();
+  const d = distRect(...r), now = performance.now();
   if (d <= far) {      // место рядом, но не помещается на экран вместе с персонажем: подойти ближе
-    if (d <= 4 || onView(r[0] + r[2] / 2, r[1] + r[3] / 2)) { hid.r = ''; return null; } if (hid.r !== r + '') { hid.r = r + ''; hid.at = now; } if (now - hid.at < 1500) return null;
+    if (d <= 3 || onView(r[0] + r[2] / 2, r[1] + r[3] / 2)) { hid.r = ''; return null; } if (hid.r !== r + '') { hid.r = r + ''; hid.at = now; } if (now - hid.at < 1500) return null;
   }
-  if (a < 0 || a > W || b < q[1] - 40 || b > q[3] + 30) return {t: 'Верните камеру к персонажу: эта кнопка сверху.', el: '#home'};
   return {t: `Идите ${name}. ${S.mode === 3 ? 'Нажимайте на землю, персонаж придёт сам' : 'Тяните джойстик слева в сторону стрелки'}.`, at: r, walk: 1};
 }
 
@@ -103,6 +102,8 @@ const cross = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] 
 const home = k => (S.tut ??= {})[k] ??= digSpot(k);      // место запоминается, чтобы план не прыгал за игроком
 const oresUnder = (x, y, i) => [0, 1, 2, 3].filter(q => { const t = tile(x + (q & 1), y + (q >> 1)); return t.ore && ORES[t.ore] === i; }).length;
 const frontOf = (x, y, d) => drillOut({type: 'burner_drill', x, y, d});
+// Печь занята другой рудой: вторая линия в неё не пойдёт
+const alien = (e, ore) => (e.inp?.n > 0 && e.inp.i !== ore) || (e.out?.n > 0 && SMELT_OF[e.out.i] !== ore);
 // Бур на руде и печь за ним: вплотную или через конвейер из пяти клеток с манипулятором
 function minePlan(ore, line) {
   const at = home(ore); if (!at) return null;
@@ -110,7 +111,7 @@ function minePlan(ore, line) {
     let best = null, bs = 1e9; for (let y = at[1] - 12; y <= at[1] + 12; y++) for (let x = at[0] - 12; x <= at[0] + 12; x++) if (oresUnder(x, y, ore) > 3) for (let d = 0; d < 4; d++) {
       const a = fitAt('burner_drill', x, y, d); if (!a || (!line && a === 2)) continue; let s = Math.hypot(x - at[0], y - at[1]) + (d ? 1.5 : 0) - (a === 2 ? 30 : 0), [p, q] = frontOf(x, y, d); if (s >= bs + (line ? 30 : 0)) continue; const belts = []; let ins = null;
       if (line) { let ok = true; for (let k = 0; k < 5 && ok; k++, p += DX[d], q += DY[d]) { const f = fitAt('belt', p, q, d); if (!f) ok = false; else { belts.push([p, q]); if (f === 2) s -= 5; } } const f = ok && fitAt('burner_inserter', p, q, d); if (!f) continue; if (f === 2) s -= 8; ins = [p, q]; p += DX[d]; q += DY[d]; }
-      for (const o of [0, -1]) { const fx = d & 1 ? d === 1 ? p : p - 1 : p + o, fy = d & 1 ? q + o : d === 2 ? q : q - 1, f = fitAt('furnace', fx, fy, 0); if (!f || cross([x, y, 2, 2], [fx, fy, 2, 2])) continue; const r = s - (f === 2 ? 8 : 0) + oresUnder(fx, fy, ore) * .2; if (r < bs) { bs = r; best = {x, y, d, belts, ins, f: [fx, fy]}; } }
+      for (const o of [0, -1]) { const fx = d & 1 ? d === 1 ? p : p - 1 : p + o, fy = d & 1 ? q + o : d === 2 ? q : q - 1, f = fitAt('furnace', fx, fy, 0); if (!f || (f === 2 && alien(entAt(fx, fy), ore)) || cross([x, y, 2, 2], [fx, fy, 2, 2])) continue; const r = s - (f === 2 ? 8 : 0) + oresUnder(fx, fy, ore) * .2; if (r < bs) { bs = r; best = {x, y, d, belts, ins, f: [fx, fy]}; } }
     }
     return best;
   });
@@ -222,11 +223,10 @@ function wayTo(r, now) {
   const key = r + '|' + Math.floor(S.me.x) + ',' + Math.floor(S.me.y); if (key !== trail.key && (now - trail.at > 500 || r + '' !== trail.r)) trail = {key, r: r + '', at: now, l: findPath(beside(r))};
   const l = trail.l || []; let k = 0, b = 1e9; l.forEach(([x, y], i) => { const d = Math.hypot(x - S.me.x, y - S.me.y); if (d < b) { b = d; k = i; } }); return l.slice(k + 1);
 }
-// Место, куда надо нажать, спряталось под плашкой или кнопкой: карта сама плавно отъезжает
+// Место, куда надо нажать, спряталось под плашкой или кнопкой: карта сама плавно отдаляется, персонаж остаётся в центре
 function uncover([x, y, w, h]) {
-  if (ptr.size || S.drive || distRect(x, y, w, h) > REACH) return; const z = S.cam.z, [a, b] = toScreen(x + w / 2, y + h / 2), q = safeBox(), lim = (v, l, r) => Math.max(l, Math.min(r, v)), top = q[1] + 26;
-  let u = lim(a, q[0] + 26, q[2] - 26), v = lim(b, top, Math.max(top, q[3] - 26)); for (let k = 0; k < 3; k++) { const o = lidAt(u, v, 24); if (!o) break; if (o[1] - 26 >= top) v = o[1] - 26; else u = o[0] + o[2] / 2 < W / 2 ? o[0] + o[2] + 26 : o[0] - 26; }
-  if (Math.abs(a - u) + Math.abs(b - v) < 2) return; S.cam.x += (a - u) / z * .14; S.cam.y += (b - v) / z * .14;
+  if (ptr.size || ui.map || S.drive || S.cam.z <= 24 || distRect(x, y, w, h) > REACH || onView(x + w / 2, y + h / 2, 12)) return;
+  const z = S.cam.z; S.cam.z = Math.max(24, z * .985); if (S.tut?.z) S.tut.z *= S.cam.z / z;      // урок про масштаб ждёт пальцев игрока
 }
 // Место из подсказки попало под мини-карту: она бледнеет и пропускает касания
 function miniAside(T) {
