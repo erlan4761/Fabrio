@@ -21,7 +21,7 @@
 - `js/art.js`: графика, всё рисуется кодом
 - `js/ui.js`: управление, панели, сохранение, главный цикл
 
-Проверка симуляции: `node tests/sim.js`, врагов и обороны: `node tests/war.js`, нефти: `node tests/oil.js`, ракеты: `node tests/rocket.js`, отмены: `node tests/edit.js`, солнца: `node tests/solar.js`, поездов: `node tests/train.js`, светофоров, цистерн и бочек: `node tests/fluidtrain.js`, буров: `node tests/drill.js`, чертежей и роботов: `node tests/robot.js`, урана, маяков и спутника: `node tests/atom.js`, машины и танка: `node tests/car.js`, дорожек и новой логистики: `node tests/floor.js`
+Проверка симуляции: `node tests/sim.js`, врагов и обороны: `node tests/war.js`, нефти: `node tests/oil.js`, ракеты: `node tests/rocket.js`, отмены: `node tests/edit.js`, солнца: `node tests/solar.js`, поездов: `node tests/train.js`, светофоров, цистерн и бочек: `node tests/fluidtrain.js`, буров: `node tests/drill.js`, чертежей и роботов: `node tests/robot.js`, окон построек в браузере: `node tests/windows.js`, урана, маяков и спутника: `node tests/atom.js`, машины и танка: `node tests/car.js`, дорожек и новой логистики: `node tests/floor.js`
 
 ## Ступени
 
