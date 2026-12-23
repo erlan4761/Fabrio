@@ -27,6 +27,8 @@ function setGhost(x, y) {
   let [a, b] = anchor(x, y), d = ui.dir;
   // Насос сам поворачивается к берегу
   if (ui.build === 'pump' && cantPlace('pump', a, b, d)) { const [p, q] = toTile(x, y).map(Math.floor); out: for (const r of [0, 1]) for (let i = 0; i < 4; i++) for (let j = -r; j <= r; j++) for (let k = -r; k <= r; k++) if (!cantPlace('pump', p + k, q + j, i)) { a = p + k; b = q + j; d = i; break out; } }
+  // Вышка сама встаёт на ближайшую скважину
+  if (ui.build === 'pumpjack') { const w = wellNear(a + 1, b + 1, 2); if (w) { a = w.x - 1; b = w.y - 1; } }
   const pair = dirty ? null : findPair(ui.build, a, b, d); if (pair && pair.d !== undefined) d = pair.d;
   ui.ghost = {x: a, y: b, d, io: pair?.io, why: cantPlace(ui.build, a, b, d) || (S.mode !== 3 && farPlace(ui.build, a, b, d) ? FAR : null)};
 }
@@ -97,7 +99,7 @@ function up(ev) {
     if (inWreck(tx, ty)) { openSheet('story'); return; }
     if (e) { if (!farEnt(e)) openEnt(e); else if (S.mode === 3) goTo((p, q) => Math.hypot(Math.max(e.x - p, 0, p - e.x - e.w), Math.max(e.y - q, 0, q - e.y - e.h)) < 2, () => { if (!e.dead) openEnt(e); }); else toast(FAR); }
     else if (S.mode === 3) { closeSheet(); goTo((p, q) => Math.hypot(tx + .5 - p, ty + .5 - q) < (t.water || t.tree ? 1.6 : .4)); }
-    else { closeSheet(); if (t.tree) toast('Дерево: удерживайте палец, чтобы срубить'); else if (t.ore) toast(`${ITEMS[ORES[t.ore]].n}: осталось ${t.amt}. Удерживайте палец, чтобы копать`); }
+    else { closeSheet(); const w = wellNear(tx, ty, 1); if (w) toast(`Нефтяная скважина, дебит ${Math.round(wellYield(w))}%. Нужна вышка`); else if (t.tree) toast('Дерево: удерживайте палец, чтобы срубить'); else if (t.ore) toast(`${ITEMS[ORES[t.ore]].n}: осталось ${t.amt}. Удерживайте палец, чтобы копать`); }
   }
   if (ev.pointerType !== 'mouse') ui.ghost = null;
   bar();
@@ -190,7 +192,7 @@ function combat(dt, now) {
   $('nade').hidden = sh || !(S.inv.grenade > 0); if (ui.alarm && now - ui.alarm.t > 6000) ui.alarm = null; $('alarm').hidden = !ui.alarm; $('toast').classList.toggle('low', !!ui.alarm);
 }
 // ---------- нижняя панель ----------
-const ORDER = ['turret', 'wall', 'belt', 'fast_belt', 'under', 'fast_under', 'splitter', 'fast_splitter', 'burner_inserter', 'inserter', 'long_inserter', 'fast_inserter', 'burner_drill', 'drill', 'furnace', 'steel_furnace', 'assembler', 'assembler2', 'lab', 'chest', 'iron_chest', 'steel_chest', 'pole', 'medium_pole', 'big_pole', 'pump', 'pipe', 'pipe_under', 'boiler', 'engine'];
+const ORDER = ['turret', 'wall', 'belt', 'fast_belt', 'under', 'fast_under', 'splitter', 'fast_splitter', 'burner_inserter', 'inserter', 'long_inserter', 'fast_inserter', 'burner_drill', 'drill', 'pumpjack', 'furnace', 'steel_furnace', 'electric_furnace', 'assembler', 'assembler2', 'refinery', 'chem', 'tank', 'lab', 'chest', 'iron_chest', 'steel_chest', 'pole', 'medium_pole', 'big_pole', 'pump', 'pipe', 'pipe_under', 'boiler', 'engine'];
 function bar() {
   const own = ORDER.filter(i => S.inv[i] > 0 || i === ui.build);
   setHTML($('slots'), own.map(i => `<button data-b="${i}" class="slot${ui.build === i ? ' on' : ''}" aria-label="${ITEMS[i].n}">${img(i)}<b>${num(S.inv[i] || 0)}</b></button>`).join('') || '<p>Постройки, которые вы сделаете, появятся здесь</p>');
@@ -237,12 +239,18 @@ function status(e) {
   if (e.type === 'turret') return e.stat ? ['bad', 'Нет патронов: положите магазин'] : ['ok', e.tg ? 'Стреляет' : 'На страже'];
   if (KD(e.type) === 'pole') { const n = e.net; return !n ? ['bad', 'Подключается'] : n.cap ? [n.sat < 1 ? 'bad' : 'ok', `Нужно ${kw(n.need)}, доступно ${kw(n.cap)}`] : ['bad', 'В сети нет работающего двигателя']; }
   if (e.type === 'pipe_under' && !e.pair) return ['bad', 'Нет второго конца: поставьте такую же трубу напротив, до 9 клеток между ними'];
+  if (/^pipe|^tank/.test(e.type) && e.nodes?.p.net.mix) return ['bad', 'Соединились разные жидкости: ' + e.nodes.p.net.mix.map(f => FLUIDS[f].n.toLowerCase()).join(', ') + '. Уберите лишнюю трубу или слейте'];
+  if (/^pipe|^tank/.test(e.type) && e.nodes?.p.net.vol > .01) { const s = e.nodes.p.net; return ['ok', `${FLUIDS[s.liq].n}: ${Math.round(s.vol)} из ${s.lcap} во всей линии`]; }
+  if (e.type === 'tank') return e.nodes?.p.net.water ? ['ok', 'Подключена вода, её запасать не нужно'] : ['', 'Цистерна пустая'];
+  if (e.type === 'pumpjack' && e.stat !== 'power') { const w = wellAt(e.x + 1, e.y + 1), y = w ? wellYield(w) : 0; return e.stat === 'full' ? ['bad', e.mask ? 'Некуда качать: труба полна или в ней другая жидкость' : 'Подключите трубу к выходу вышки'] : ['ok', `Качает ${(y / 10).toFixed(1).replace('.', ',')} нефти в секунду, дебит ${Math.round(y)}%`]; }
+  if (e.stat === 'fluid') return ['bad', 'Нет жидкости на входе: ' + lacks(e).map(f => FLUIDS[f].n.toLowerCase()).join(', ')];
+  if (e.stat === 'full' && e.rec && RECIPES[e.rec].fout) return ['bad', 'Выход занят: ' + blocked(e).map(f => FLUIDS[f].n.toLowerCase()).join(', ') + '. Отведите трубой или в цистерну'];
   if (/^pipe/.test(e.type)) return e.nodes?.p.net.water ? ['ok', 'В трубе вода'] : e.nodes?.p.net.pool > 0 ? ['ok', 'В трубе пар'] : ['', 'Труба пустая'];
   if (KD(e.type) === 'under' && !e.pair) return ['bad', e.io === 'in' ? 'Это вход. Поставьте выход дальше по стрелке' : 'Это выход, но входа позади нет'];
   if (isLane(e)) return ['', `Две полосы, ${BUILD[e.type].v * 8} предметов в секунду`];
   if (KD(e.type) === 'chest') return ['', `Занято ${Object.keys(e.inv).reduce((a, i) => a + Math.ceil(e.inv[i] / ITEMS[i].stack), 0)} из ${BUILD[e.type].slots} ячеек`];
   const slow = el && e.net && e.net.sat < .99 && e.on;
-  return {power: ['bad', el ? (e.net ? 'В сети нет тока' : 'Нет тока: поставьте рядом столб') : 'Нет топлива: положите уголь или дерево'], full: ['bad', /inserter/.test(e.type) ? 'Ждёт места, куда положить' : 'Некуда выдавать: заберите готовое'], input: ['', /inserter/.test(e.type) ? 'Ждёт предмет' : e.type === 'lab' ? 'Ждёт колбы: ' + TECH[S.rq[0]].packs.map(p => ITEMS[p].n.toLowerCase()).join(' и ') : 'Ждёт сырьё'], empty: ['bad', 'Руда под буром закончилась'], recipe: ['bad', 'Выберите рецепт'], study: ['bad', 'Выберите, что изучать'], target: ['bad', 'По стрелке нет постройки']}[e.stat] || (slow ? ['bad', `Мало энергии: работает на ${Math.round(e.net.sat * 100)}%`] : ['ok', 'Работает']);
+  return {power: ['bad', el ? (e.net ? 'В сети нет тока' : 'Нет тока: поставьте рядом столб') : 'Нет топлива: положите уголь или дерево'], full: ['bad', /inserter/.test(e.type) ? 'Ждёт места, куда положить' : 'Некуда выдавать: заберите готовое'], input: ['', /inserter/.test(e.type) ? 'Ждёт предмет' : e.type === 'lab' ? 'Ждёт колбы: ' + TECH[S.rq[0]].packs.map(p => ITEMS[p].n.toLowerCase()).join(', ') : 'Ждёт сырьё'], empty: ['bad', 'Руда под буром закончилась'], recipe: ['bad', 'Выберите рецепт'], study: ['bad', 'Выберите, что изучать'], target: ['bad', 'По стрелке нет постройки']}[e.stat] || (slow ? ['bad', `Мало энергии: работает на ${Math.round(e.net.sat * 100)}%`] : ['ok', 'Работает']);
 }
 function sciHTML() {
   const cur = S.rq[0], labs = S.ents.filter(e => e.type === 'lab'), done = Object.keys(TECH).filter(i => S.tech[i]);
@@ -250,7 +258,7 @@ function sciHTML() {
     const T = TECH[i], k = S.rq.indexOf(i), miss = T.need.filter(q => !S.tech[q]), ok = canStudy(i);
     const cost = T.cost ? `${T.packs.map(p => `<span>${img(p)}${T.cost}</span>`).join('')}<span>${T.t} с</span>` : `<span>${img(T.made[0])}сделайте ${T.made[1]}, готово ${Math.min(T.made[1], S.made[T.made[0]] || 0)}</span>`;
     const btn = S.tech[i] ? '<span class="ok">Изучено</span>' : k === 0 ? `<button data-s="${i}">Отменить</button>` : k > 0 ? `<button data-s="${i}">В очереди ${k + 1}</button>` : T.cost ? `<button data-s="${i}" class="${ok && !S.rq.length ? 'go' : ''}" ${ok ? '' : 'disabled'}>${S.rq.length ? 'В очередь' : 'Изучать'}</button>` : '';
-    return `<div class="rec tech"><div class="t"><strong>${T.n}</strong><div class="ing">${cost}</div><div class="opens">${T.open.map(q => `<span>${img(q)}${ITEMS[q].n}</span>`).join('') || T.note}</div>${miss.length && !S.tech[i] ? `<div class="no">Сначала: ${miss.map(q => TECH[q].n.toLowerCase()).join(', ')}</div>` : ''}${S.rp[i] || k === 0 ? `<div class="prog"><i style="width:${studyPct(i)}%"></i></div>` : ''}</div>${btn}</div>`;
+    return `<div class="rec tech"><div class="t"><strong>${T.n}</strong><div class="ing">${cost}</div><div class="opens">${T.open.map(q => `<span>${img(q)}${nameOf(q)}</span>`).join('') || T.note}</div>${miss.length && !S.tech[i] ? `<div class="no">Сначала: ${miss.map(q => TECH[q].n.toLowerCase()).join(', ')}</div>` : ''}${S.rp[i] || k === 0 ? `<div class="prog"><i style="width:${studyPct(i)}%"></i></div>` : ''}</div>${btn}</div>`;
   };
   const rest = Object.keys(TECH).filter(i => !S.tech[i] && !S.rq.includes(i)), can = rest.filter(canStudy), no = rest.filter(i => !canStudy(i));
   return `<p class="st ${cur && labs.some(e => e.on) ? 'ok' : 'bad'}">${!labs.length ? 'Сначала сделайте и поставьте лабораторию' : !cur ? 'Выберите, что изучать' : `Работает лабораторий: ${labs.filter(e => e.on).length} из ${labs.length}`}</p>`
@@ -261,22 +269,22 @@ const studyPct = i => Math.min(100, Math.round(((S.rp[i] || 0) + S.ents.reduce((
 events.tech = t => { if (playing) toast(`Изучено: ${TECH[t].n}`); };
 function recipeRow(i, attr, count) {
   const R = RECIPES[i];
-  return `<div class="rec"><div class="box">${img(i)}</div><div class="t"><strong>${ITEMS[i].n}${R.n > 1 ? ' ×' + R.n : ''}</strong><div class="ing">${Object.keys(R.in).map(q => `<span class="${count && (S.inv[q] || 0) < R.in[q] ? 'no' : ''}">${img(q)}${R.in[q]}</span>`).join('')}</div></div>${attr}</div>`;
+  return `<div class="rec"><div class="box">${img(i)}</div><div class="t"><strong>${nameOf(i)}${R.n > 1 ? ' ×' + R.n : ''}</strong><div class="ing">${Object.keys(R.in).map(q => `<span class="${count && (S.inv[q] || 0) < R.in[q] ? 'no' : ''}">${img(q)}${R.in[q]}</span>`).join('')}${Object.keys(R.fin || {}).map(f => `<span>${img(f)}${R.fin[f]}</span>`).join('')}${R.fout ? '<span>→</span>' + Object.keys(R.fout).map(f => `<span>${img(f)}${R.fout[f]}</span>`).join('') : ''}</div></div>${attr}</div>`;
 }
-const SECTIONS = [['Детали', ['gear', 'cable', 'circuit', 'stick']], ['Наука', ['red', 'green', 'lab']], ['Добыча и плавка', ['burner_drill', 'drill', 'furnace', 'steel_furnace']], ['Логистика', ['belt', 'under', 'splitter', 'fast_belt', 'fast_under', 'fast_splitter', 'burner_inserter', 'inserter', 'long_inserter', 'fast_inserter', 'chest', 'iron_chest', 'steel_chest']], ['Сборка', ['assembler', 'assembler2']], ['Оборона', ['mag', 'pmag', 'turret', 'wall', 'repair', 'grenade', 'pistol', 'smg', 'light_armor', 'heavy_armor']], ['Электричество', ['pole', 'medium_pole', 'big_pole', 'pump', 'pipe', 'pipe_under', 'boiler', 'engine']]];
+const SECTIONS = [['Детали', ['gear', 'cable', 'circuit', 'stick', 'adv_circuit', 'engine_unit', 'plastic', 'sulfur']], ['Наука', ['red', 'green', 'blue', 'lab']], ['Добыча и плавка', ['burner_drill', 'drill', 'furnace', 'steel_furnace', 'electric_furnace']], ['Логистика', ['belt', 'under', 'splitter', 'fast_belt', 'fast_under', 'fast_splitter', 'burner_inserter', 'inserter', 'long_inserter', 'fast_inserter', 'chest', 'iron_chest', 'steel_chest']], ['Сборка', ['assembler', 'assembler2']], ['Нефть и химия', ['pumpjack', 'refinery', 'chem', 'tank']], ['Оборона', ['mag', 'pmag', 'turret', 'wall', 'repair', 'grenade', 'pistol', 'smg', 'light_armor', 'heavy_armor']], ['Электричество', ['pole', 'medium_pole', 'big_pole', 'pump', 'pipe', 'pipe_under', 'boiler', 'engine']]];
 function drawSheet(force) {
   if (!ui.sheet || (held && !force)) return;
   let t = '', h = ''; const e = ui.sel;
   if (ui.sheet === 'craft') {
     t = 'Крафт';
-    h = SECTIONS.map(([n, l]) => [n, l.filter(unlocked)]).filter(q => q[1].length).map(([n, l]) => `<h3>${n}</h3>` + l.map(i => { const a = !!planCraft(i, 1), b = !!planCraft(i, 5); return recipeRow(i, `<div class="btns"><button data-c="${i}" data-n="1" ${a ? '' : 'disabled'}>+${RECIPES[i].n}</button><button data-c="${i}" data-n="5" ${b ? '' : 'disabled'}>+${RECIPES[i].n * 5}</button></div>`, true); }).join('')).join('') + '<p class="dim2">Новые рецепты открываются в разделе «Наука».</p>';
+    h = SECTIONS.map(([n, l]) => [n, l.filter(unlocked)]).filter(q => q[1].length).map(([n, l]) => `<h3>${n}</h3>` + l.map(i => { if (RECIPES[i].by) return recipeRow(i, `<span class="dim2">${RECIPES[i].by === 'chem' ? 'Химзавод' : 'Автомат'}</span>`, true); const a = !!planCraft(i, 1), b = !!planCraft(i, 5); return recipeRow(i, `<div class="btns"><button data-c="${i}" data-n="1" ${a ? '' : 'disabled'}>+${RECIPES[i].n}</button><button data-c="${i}" data-n="5" ${b ? '' : 'disabled'}>+${RECIPES[i].n * 5}</button></div>`, true); }).join('')).join('') + '<p class="dim2">Новые рецепты открываются в разделе «Наука».</p>';
   } else if (ui.sheet === 'sci') {
     t = 'Наука'; h = sciHTML();
   } else if (ui.sheet === 'bag') {
     t = 'Инвентарь'; const l = bagList();
     h = l.length ? `<div class="grid">${l.map(i => `<button class="item" data-i="${i}">${img(i)}<b>${num(S.inv[i])}</b><span>${ITEMS[i].n}</span></button>`).join('')}</div>` : '<p>Пусто. Удерживайте палец на руде или дереве, чтобы собрать ресурсы.</p>';
   } else if (ui.sheet === 'map') {
-    t = 'Карта'; h = `<canvas id="map"></canvas><div class="row"><button data-z=".7">Дальше</button><button data-z="1.45">Ближе</button></div><p class="legend"><span><i style="background:#fff"></i>вы</span><span><i style="background:#f0562e"></i>обломки</span><span><i style="background:#ff2f5e"></i>гнёзда и жуки</span><span><i style="background:#d82814aa"></i>дым завода</span></p><p class="dim2">${S.war ? `Дым притягивает жуков. Развитие жуков: ${Math.round(S.evo * 100)}%, убито ${S.kills}, гнёзд уничтожено ${S.hives}.` : 'Враги выключены в меню.'}</p>`;
+    t = 'Карта'; h = `<canvas id="map"></canvas><div class="row"><button data-z=".7">Дальше</button><button data-z="1.45">Ближе</button></div><p class="legend"><span><i style="background:#fff"></i>вы</span><span><i style="background:#f0562e"></i>обломки</span><span><i style="background:#ff2f5e"></i>гнёзда и жуки</span><span><i style="background:#d82814aa"></i>дым завода</span><span><i style="background:#1a0f1f;box-shadow:0 0 0 2px #c79be0"></i>нефть</span></p><p class="dim2">${S.war ? `Дым притягивает жуков. Развитие жуков: ${Math.round(S.evo * 100)}%, убито ${S.kills}, гнёзд уничтожено ${S.hives}.` : 'Враги выключены в меню.'}</p>`;
   } else if (ui.sheet === 'story') {
     t = 'Крушение'; h = STORY.map(p => `<p>${p}</p>`).join('') + '<div class="row"><button data-a="go" class="go">За работу</button></div>';
   } else if (ui.sheet === 'menu') {
@@ -286,23 +294,24 @@ function drawSheet(force) {
   } else if (e) {
     if (e.dead) return closeSheet();
     const b = BUILD[e.type], [c, s] = status(e); t = ITEMS[e.type].n;
-    if (ui.picking) { t = 'Выберите рецепт'; h = Object.keys(RECIPES).filter(unlocked).map(i => recipeRow(i, `<div class="btns"><button data-r="${i}">Выбрать</button></div>`)).join(''); }
+    if (ui.picking) { t = 'Выберите рецепт'; h = Object.keys(RECIPES).filter(i => unlocked(i) && madeIn(i) === KD(e.type)).map(i => recipeRow(i, `<div class="btns"><button data-r="${i}">Выбрать</button></div>`)).join(''); }
     else {
       h = `<p class="st ${c}">${s}</p>`; const cells = [];
       if (b.burner) cells.push(slot(e.fuel || (e.burn > 0 ? null : null), 'Топливо'));
       if (e.hp !== undefined && e.hp < maxHp(e)) h += `<p>Прочность ${Math.ceil(e.hp)} из ${maxHp(e)}</p>`;
       if (e.type === 'turret') cells.push(slot(e.ammo, 'Магазины'), `<div class="cell"><span>Патроны</span><div class="box">${e.rounds || 0}</div></div>`);
       if (KD(e.type) === 'furnace') cells.push(slot(e.in, 'Сырьё'));
-      if (e.type === 'lab') for (const i of ['red', 'green']) if (i === 'red' || S.tech.green) cells.push(slot({i, n: e.inp[i] || 0}, i === 'red' ? 'Красные' : 'Зелёные').replace('<div class="box"></div>', `<div class="box dim">${img(i)}</div>`));
-      if (KD(e.type) === 'assembler' && e.rec) for (const i in RECIPES[e.rec].in) cells.push(slot({i, n: e.inp[i] || 0}, 'Нужно ' + RECIPES[e.rec].in[i]).replace('<div class="box"></div>', `<div class="box dim">${img(i)}</div>`));
+      if (e.type === 'lab') for (const i of PACKS) if (i === 'red' || S.tech[i]) cells.push(slot({i, n: e.inp[i] || 0}, {red: 'Красные', green: 'Зелёные', blue: 'Синие'}[i]).replace('<div class="box"></div>', `<div class="box dim">${img(i)}</div>`));
+      if (e.rec && RECIPES[e.rec].fin) h += recipeRow(e.rec, '');
+      if (isAsm(e.type) && e.rec) for (const i in RECIPES[e.rec].in) cells.push(slot({i, n: e.inp[i] || 0}, 'Нужно ' + RECIPES[e.rec].in[i]).replace('<div class="box"></div>', `<div class="box dim">${img(i)}</div>`));
       if (KD(e.type) === 'chest') for (const i in e.inv) cells.push(`<button class="cell" data-t="${i}"><span>Забрать</span><div class="box">${img(i)}<b>${num(e.inv[i])}</b></div></button>`);
-      else if (/furnace|assembler|drill/.test(e.type)) cells.push(slot(e.out, 'Готово'));
+      else if (/furnace|assembler|drill|chem/.test(e.type) && !(e.rec && !RECIPES[e.rec].n)) cells.push(slot(e.out, 'Готово'));
       if (cells.length) h += `<div class="cells">${cells.join('')}</div>`;
-      if (/furnace|assembler|lab/.test(e.type)) h += `<div class="prog"><i style="width:${Math.round((e.cur ? e.prog : 0) * 100)}%"></i></div>`;
+      if (/furnace|assembler|lab|chem|refinery/.test(e.type)) h += `<div class="prog"><i style="width:${Math.round((e.cur ? e.prog : 0) * 100)}%"></i></div>`;
       const acc = bagList(i => room(e, i, true) > 0);
       if (acc.length) h += `<h3>Положить из инвентаря</h3><div class="chips">${acc.map(i => `<button data-p="${i}">${img(i)}<b>${num(S.inv[i])}</b></button>`).join('')}</div>`;
       else if (b.burner && !e.fuel) h += '<p>В инвентаре нет угля и дерева.</p>';
-      h += '<div class="row">' + (e.out && e.out.n ? '<button data-a="take" class="go">Забрать готовое</button>' : '') + (e.type === 'lab' ? `<button data-a="sci" class="${S.rq.length ? '' : 'go'}">${S.rq.length ? 'Изучается: ' + TECH[S.rq[0]].n.toLowerCase() : 'Выбрать исследование'}</button>` : '') + (KD(e.type) === 'assembler' ? `<button data-a="pick" class="${e.rec ? '' : 'go'}">${e.rec ? 'Сменить рецепт' : 'Выбрать рецепт'}</button>` : '') + (e.hp < maxHp(e) ? `<button data-a="fix" ${S.inv.repair > 0 ? '' : 'disabled'}>Починить${S.inv.repair > 0 ? '' : ': нужен ремкомплект'}</button>` : '') + (b.dir ? '<button data-a="rot">Повернуть</button>' : '') + '<button data-a="del">Снести</button></div>' + `<p class="dim2">${b.d}</p>`;
+      h += '<div class="row">' + (e.out && e.out.n ? '<button data-a="take" class="go">Забрать готовое</button>' : '') + (e.type === 'lab' ? `<button data-a="sci" class="${S.rq.length ? '' : 'go'}">${S.rq.length ? 'Изучается: ' + TECH[S.rq[0]].n.toLowerCase() : 'Выбрать исследование'}</button>` : '') + (/^pipe|^tank/.test(e.type) && (e.nodes?.p.net.mix || e.nodes?.p.net.vol > .01) ? '<button data-a="flush">Слить линию</button>' : '') + (isAsm(e.type) ? `<button data-a="pick" class="${e.rec ? '' : 'go'}">${e.rec ? 'Сменить рецепт' : 'Выбрать рецепт'}</button>` : '') + (e.hp < maxHp(e) ? `<button data-a="fix" ${S.inv.repair > 0 ? '' : 'disabled'}>Починить${S.inv.repair > 0 ? '' : ': нужен ремкомплект'}</button>` : '') + (b.dir ? '<button data-a="rot">Повернуть</button>' : '') + '<button data-a="del">Снести</button></div>' + `<p class="dim2">${b.d}</p>`;
     }
   }
   $('title').textContent = t; setHTML($('body'), h); if (ui.sheet === 'map') drawMap($('map'), ui.mapz, ui.mapx, ui.mapy);
@@ -318,6 +327,7 @@ $('body').addEventListener('click', ev => {
   else if (q.a === 'take') { if (e.out) { give(e.out.i, e.out.n); e.out = null; } }
   else if (q.a === 'pick') { ui.picking = true; $('body').scrollTop = 0; }
   else if (q.a === 'rot') rotateSel(e);
+  else if (q.a === 'flush') flushNet(e.nodes.p.net);
   else if (q.a === 'del') { removeEnt(e); closeSheet(); }
   else if (q.a === 'go') closeSheet();
   else if (q.z) ui.mapz = Math.max(.35, Math.min(4, ui.mapz * q.z));

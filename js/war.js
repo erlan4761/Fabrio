@@ -10,8 +10,8 @@ const FOES = [
 const NEST = {hive: {hp: 350, size: 3, arm: [2, .15]}, worm: {hp: 200, size: 2, arm: [0, 0], range: 16, dmg: 20}};
 const AMMO = {mag: 5, pmag: 8}, MAGSIZE = 10, GUNS = {smg: {rate: 10, range: 18}, pistol: {rate: 4, range: 15}};
 const ARMOR = {heavy_armor: [6, .3], light_armor: [3, .2]};
-const POLLUTE = {burner_drill: 12, drill: 10, furnace: 2, steel_furnace: 4, boiler: 30, assembler: 4, assembler2: 3};   // в минуту
-const MAXHP = {burner_drill: 150, drill: 300, furnace: 200, steel_furnace: 300, assembler: 300, assembler2: 350, chest: 100, iron_chest: 200, steel_chest: 350, boiler: 200, engine: 400, turret: 400, wall: 350, splitter: 170, fast_splitter: 180, big_pole: 150, lab: 150, pump: 150, inserter: 150};
+const POLLUTE = {burner_drill: 12, drill: 10, furnace: 2, steel_furnace: 4, boiler: 30, assembler: 4, assembler2: 3, pumpjack: 10, refinery: 6, chem: 4, electric_furnace: 1};   // в минуту
+const MAXHP = {burner_drill: 150, drill: 300, furnace: 200, steel_furnace: 300, assembler: 300, assembler2: 350, chest: 100, iron_chest: 200, steel_chest: 350, boiler: 200, engine: 400, turret: 400, wall: 350, splitter: 170, fast_splitter: 180, big_pole: 150, lab: 150, pump: 150, inserter: 150, pumpjack: 200, refinery: 350, chem: 300, tank: 500, electric_furnace: 350};
 const maxHp = e => MAXHP[e.type] || 100, HP = 250, SAFE = 130, NCELL = 64;
 Object.assign(events, {shot() {}, boom() {}, lost() {}, hurt() {}, died() {}, found() {}});
 let nestGrid = new Map(), alive = [];
@@ -55,7 +55,7 @@ function nestTiles(n, on) { const s = NEST[n.k].size; for (let j = 0; j < s; j++
 const mid = o => o.k in NEST ? [o.x + NEST[o.k].size / 2, o.y + NEST[o.k].size / 2] : [o.x, o.y];
 function addNest(k, x, y) {
   const s = NEST[k].size;
-  for (let j = -1; j <= s; j++) for (let i = -1; i <= s; i++) if (tile(x + i, y + j).water || nestGrid.has(K(x + i, y + j)) || entAt(x + i, y + j)) return false;
+  for (let j = -1; j <= s; j++) for (let i = -1; i <= s; i++) if (tile(x + i, y + j).water || nestGrid.has(K(x + i, y + j)) || entAt(x + i, y + j) || wellAt(x + i, y + j)) return false;
   for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) { const t = tile(x + i, y + j); if (t.tree) { t.c.tree[t.n] = 0; S.mined.set(K(x + i, y + j), 0); } }
   const n = {k, x, y, hp: NEST[k].hp, ab: 0}; S.nests.push(n); nestTiles(n, true); return true;
 }

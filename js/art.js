@@ -39,6 +39,7 @@ function nugget(g, x, y, r, c, a) {
 
 // ---------- предметы ----------
 function itemIcon(i) {
+  if (!ITEMS[i] && !FLUIDS[i]) return itemIcon(RECIPES[i].out);
   return sprite('i:' + i, 0, 0, g => {       // холст в одну клетку, центр в нуле
     if (BUILD[i]) {
       const d = i === 'engine' || i === 'pump' ? 1 : 0, [w, h] = dims(i, d), k = .92 / Math.max(w, h);
@@ -48,10 +49,11 @@ function itemIcon(i) {
       if (/inserter/.test(i)) drawArm(g, {type: i, x: 0, y: 0, d: 1, a: .8, hold: null, short: true});
       return;
     }
+    if (FLUIDS[i]) { const drop = (k, f) => { g.beginPath(); g.moveTo(0, -.42 * k); g.bezierCurveTo(.12 * k, -.16 * k, .3 * k, -.02, .3 * k, .14); g.arc(0, .14, .3 * k, 0, Math.PI); g.bezierCurveTo(-.3 * k, -.02, -.12 * k, -.16 * k, 0, -.42 * k); g.fillStyle = f; g.fill(); }; drop(1.16, '#f4f1e6'); drop(1, FLUIDS[i].c); circ(g, -.11, .12, .07, '#fff9'); return; }
     circ(g, .03, .3, .3, 'rgba(0,0,0,.18)');
     if (ORE_COL[i]) { const c = ORE_COL[i]; nugget(g, -.17, .08, .21, c, .3); nugget(g, .19, .1, .19, c, 2); nugget(g, .02, -.17, .22, c, 1); return; }
-    if (i === 'red' || i === 'green') {
-      const [a, b, c] = i === 'red' ? ['#ff8a72', '#d8351c', '#7a1608'] : ['#a5ea72', '#43a52e', '#1b5512'];
+    if (PACKS.includes(i)) {
+      const [a, b, c] = i === 'red' ? ['#ff8a72', '#d8351c', '#7a1608'] : i === 'green' ? ['#a5ea72', '#43a52e', '#1b5512'] : ['#8fd0ff', '#2f7fd8', '#0f3570'];
       const flask = (k, f) => { g.beginPath(); g.moveTo(-.1 * k, -.34); g.lineTo(-.1 * k, -.12); g.lineTo(-.33 * k, .27); g.quadraticCurveTo(-.36 * k, .38 * k, -.24 * k, .38 * k); g.lineTo(.24 * k, .38 * k); g.quadraticCurveTo(.36 * k, .38 * k, .33 * k, .27); g.lineTo(.1 * k, -.12); g.lineTo(.1 * k, -.34); g.closePath(); g.fillStyle = f; g.fill(); };
       flask(1.12, c); flask(1, '#e8f4f2'); g.save(); g.beginPath(); g.rect(-.5, 0, 1, .5); g.clip(); flask(.9, grad(g, 0, 0, 0, .4, a, b)); g.restore();
       circ(g, -.08, .2, .05, '#fff9'); circ(g, .09, .12, .035, '#fff9'); rr(g, -.15, -.42, .3, .1, .03, c); return;
@@ -72,8 +74,12 @@ function itemIcon(i) {
     }
     if (i === 'gear') { gearPath(g, .02, .04, .4, 8, .1); g.fillStyle = '#4e5d64'; g.fill(); gearPath(g, 0, 0, .39, 8, .1); g.fillStyle = grad(g, -.3, -.3, .3, .3, '#e9eff1', '#94a5ad'); g.fill(); circ(g, 0, 0, .13, '#4e5d64'); return; }
     if (i === 'cable') { for (const [r, c] of [[.3, '#7c3812'], [.27, '#e98a4c'], [.2, '#7c3812'], [.17, '#ffae78']]) { g.lineWidth = .07; g.strokeStyle = c; g.beginPath(); g.ellipse(0, 0, r + .06, r, .5, 0, TAU); g.stroke(); } g.strokeStyle = '#e98a4c'; g.beginPath(); g.moveTo(.25, .15); g.quadraticCurveTo(.4, .3, .28, .4); g.stroke(); return; }
-    if (i === 'circuit') {
-      rr(g, -.38, -.27, .76, .6, .06, '#1d5a26'); rr(g, -.38, -.31, .76, .58, .06, grad(g, 0, -.3, 0, .3, '#6fd05c', '#2f8f36'));
+    if (i === 'engine_unit') { rr(g, -.36, -.12, .72, .4, .08, '#2f3b36'); rr(g, -.33, -.12, .66, .32, .06, '#8b9ba2'); for (const x of [-.24, 0, .24]) { rr(g, x - .1, -.36, .2, .3, .04, '#2f3b36'); rr(g, x - .07, -.34, .14, .24, .03, '#dfe8eb'); } gearPath(g, .1, .14, .2, 8, .2); g.fillStyle = '#e8b53a'; g.fill(); circ(g, .1, .14, .07, '#2f3b36'); return; }
+    if (i === 'plastic') { for (const [x, y] of [[-.06, .12], [.04, -.08]]) { rr(g, -.36 + x, -.12 + y, .72, .28, .09, '#8a8f96'); rr(g, -.36 + x, -.15 + y, .72, .25, .09, grad(g, 0, -.2, 0, .2, '#ffffff', '#cfd6dc')); } return; }
+    if (i === 'sulfur') { const c = ['#ecd63a', '#9c8412', '#fff6a0']; nugget(g, -.16, .1, .22, c, .5); nugget(g, .18, .12, .19, c, 2.2); nugget(g, .02, -.16, .2, c, 1.1); return; }
+    if (i === 'solid') { for (const [x, y] of [[-.17, .1], [.17, .1], [0, -.16]]) { rr(g, x - .16, y - .13, .33, .32, .05, '#1c1410'); rr(g, x - .15, y - .15, .3, .27, .05, grad(g, 0, y - .15, 0, y + .15, '#77604f', '#3b2c22')); rr(g, x - .09, y - .1, .18, .04, .02, '#ffb45a'); } return; }
+    if (i === 'circuit' || i === 'adv_circuit') {
+      const c = i === 'circuit' ? ['#1d5a26', '#6fd05c', '#2f8f36'] : ['#6b140b', '#f5705a', '#b52a19']; rr(g, -.38, -.27, .76, .6, .06, c[0]); rr(g, -.38, -.31, .76, .58, .06, grad(g, 0, -.3, 0, .3, c[1], c[2]));
       g.strokeStyle = '#d9f5a8'; g.lineWidth = .03; g.beginPath(); g.moveTo(-.3, -.18); g.lineTo(-.1, -.18); g.lineTo(-.1, .15); g.moveTo(.3, .18); g.lineTo(.12, .18); g.lineTo(.12, -.2); g.lineTo(.3, -.2); g.stroke();
       rr(g, -.14, -.14, .24, .22, .03, '#1f2a22'); circ(g, .24, 0, .055, '#ffd34d'); circ(g, -.26, .12, .055, '#ff7a4d'); return;
     }
@@ -114,6 +120,7 @@ function entSprite(type, d, extra = 0) {
     const kind = KD(type), tc = TIER[tierOf(type)];
     if (kind === 'chest') { const c = {chest: ['#c98f4e', '#94602b', '#5a3615', '#6b4319'], iron_chest: ['#d3dcdf', '#8b9ba2', '#434f55', '#62717a'], steel_chest: ['#a9b8d6', '#5e6f92', '#2a3349', '#3c4a68']}[type]; body(g, .08, .1, .84, .82, .07, c[0], c[1], c[2]); g.strokeStyle = c[3]; g.lineWidth = .04; for (const y of [.33, .55]) { g.beginPath(); g.moveTo(.13, y); g.lineTo(.87, y); g.stroke(); } rr(g, .42, .4, .16, .2, .03, '#e6dcc4'); }
     if (kind === 'furnace') {
+      if (type === 'electric_furnace') { body(g, .1, .1, 2.8, 2.8, .25, '#e6e0d2', '#9a9384', '#3b3730'); bolts(g, .34, .34, 2.32, 2.24); rr(g, .55, .5, 1.9, 1.75, .3, '#3b3730'); rr(g, .65, .58, 1.7, 1.55, .25, '#1b1613'); for (const x of [.35, 2.35]) rr(g, x, 2.42, .3, .14, .05, '#4fb0c8'); return; }
       if (type === 'furnace') body(g, .1, .08, 1.8, 1.82, .5, '#cbbd9f', '#8d7d61', '#51442f'); else body(g, .1, .08, 1.8, 1.82, .22, '#b3bfd2', '#5f6d86', '#2a3349');
       g.strokeStyle = '#6d5f4699'; g.lineWidth = .045;
       for (const [x, y, w] of [[.35, .45, .5], [1.05, .42, .55], [.25, .8, .35], [1.4, .8, .35]]) { rr(g, x, y - .16, w, .28, .08); g.stroke(); }
@@ -145,6 +152,15 @@ function entSprite(type, d, extra = 0) {
       const m = extra, seg = (w, c, o) => { g.strokeStyle = c; g.lineWidth = w; for (let i = 0; i < 4; i++) if (m >> i & 1) { g.beginPath(); g.moveTo(.5 + o, .5 + o); g.lineTo(.5 + DX[i] * .5 + (DX[i] ? 0 : o), .5 + DY[i] * .5 + (DY[i] ? 0 : o)); g.stroke(); } };
       seg(.56, '#33261b', 0); circ(g, .5, .5, .33, '#33261b'); seg(.42, '#9a7f66', 0); circ(g, .5, .5, .26, '#9a7f66'); seg(.1, '#dcc3a6', -.09); circ(g, .46, .46, .1, '#dcc3a6');
       for (let i = 0; i < 4; i++) if (m >> i & 1) { const h = DX[i]; rr(g, .5 + DX[i] * .43 - (h ? .06 : .32), .5 + DY[i] * .43 - (h ? .32 : .06), h ? .12 : .64, h ? .64 : .12, .03, '#5d4836'); }
+    }
+    if (BUILD[type].ports && /pumpjack|refinery|chem|tank/.test(type)) turned(g, type, d, g => { for (const [x, y, q] of BUILD[type].ports) { g.save(); g.translate(x + .5, y + .5); g.rotate(q * Math.PI / 2); rr(g, -.28, -.52, .56, .7, .05, '#33261b'); rr(g, -.21, -.52, .42, .7, .04, '#9a7f66'); rr(g, -.32, -.5, .64, .12, .03, '#5d4836'); g.restore(); } });
+    if (type === 'tank') { body(g, .22, .22, 2.56, 2.56, 1.2, '#c3ccd0', '#6d7f88', '#2b373d'); circ(g, 1.5, 1.42, .95, '#2b373d'); circ(g, 1.5, 1.42, .87, '#93a4ac'); }
+    if (type === 'pumpjack') { body(g, .2, .3, 2.6, 2.5, .2, '#8d7d6c', '#5a4d40', '#2a221a'); bolts(g, .42, .52, 2.16, 1.96); circ(g, 1.5, 1.5, .62, '#2a221a'); circ(g, 1.5, 1.5, .5, '#120d12'); }
+    if (type === 'chem') { body(g, .14, .2, 2.72, 2.66, .3, '#d9d6c6', '#8f9384', '#3b4038'); bolts(g, .38, .44, 2.24, 2.08); for (const [x, y, r] of [[.98, 1.15, .52], [2.05, 1.2, .5], [1.5, 2.02, .48]]) { circ(g, x, y, r + .07, '#3b4038'); circ(g, x, y, r, '#23302f'); } }
+    if (type === 'refinery') {
+      body(g, .15, .25, 4.7, 4.6, .3, '#a9a493', '#6b6757', '#2f2c22'); bolts(g, .42, .52, 4.16, 4.02);
+      g.strokeStyle = '#4a4538'; g.lineWidth = .26; g.beginPath(); g.moveTo(1.2, 3.6); g.lineTo(3.8, 3.6); g.moveTo(1.2, 1.6); g.lineTo(3.8, 1.6); g.stroke(); g.strokeStyle = '#c9bfa9'; g.lineWidth = .13; g.stroke();
+      for (const [x, y, r, h, a, b] of [[1.25, 3.5, .62, 2.1, '#e8e0d0', '#9b907a'], [2.55, 3.7, .55, 2.6, '#d8765a', '#8e3520'], [3.8, 3.5, .62, 1.9, '#e8e0d0', '#9b907a']]) { rr(g, x - r + .12, y - h + .2, r * 2, h, r * .7, 'rgba(20,14,8,.35)'); rr(g, x - r, y - h, r * 2, h + .1, r * .7, '#2f2c22'); rr(g, x - r + .06, y - h + .05, r * 2 - .12, h - .05, r * .65, grad(g, x - r, 0, x + r, 0, a, b)); for (let q = .6; q < h - .3; q += .5) rr(g, x - r + .06, y - h + q, r * 2 - .12, .07, 0, '#2f2c2266'); circ(g, x, y - h + .32, .17, '#2f2c22'); }
     }
     if (type === 'pipe_under') turned(g, type, d, g => {
       rr(g, .2, -.02, .6, .62, .04, '#33261b'); rr(g, .27, -.02, .46, .6, .03, '#9a7f66'); rr(g, .34, -.02, .1, .6, .02, '#dcc3a6');
@@ -220,6 +236,17 @@ function drawMoving(g, e, now) {
     gearPath(g, cx, cy, r, 6, s); g.fillStyle = e.type === 'drill' ? '#9fc4c6' : '#a59787'; g.fill();
     circ(g, cx, cy, r * .5, '#00000070'); circ(g, cx, cy, r * .3, '#e8e0d0');
     if (e.on) { g.globalAlpha = .5; for (let k = 0; k < 3; k++) { const q = (now / 900 + k / 3) % 1; g.globalAlpha = (1 - q) * .35; circ(g, e.type === 'drill' ? cx + .9 : e.x + 1.6 + q * .3, e.y + (e.type === 'drill' ? 2.4 : 1.5) - q * 1.1, .1 + q * .22, '#efe7da'); } g.globalAlpha = 1; }
+  } else if (e.type === 'electric_furnace') { if (e.on) { g.globalAlpha = .75 + .25 * Math.sin(now / 160); rr(g, e.x + .75, e.y + .68, 1.5, 1.35, .2, grad(g, 0, e.y + .6, 0, e.y + 2, '#ff6a21', '#ffd36a')); g.globalAlpha = 1; } }
+  else if (/^pipe/.test(e.type) || e.type === 'tank') {
+    const n = e.nodes && e.nodes.p.net, f = n && (n.water ? 'water' : n.pool > 0 ? 'steam' : n.vol > .01 ? n.liq : null); if (e.type === 'tank') { circ(g, cx, cy - .08, .62, '#2b373d'); circ(g, cx, cy - .08, .55, '#e3eaea'); if (f) { const q = n.water ? 1 : Math.min(1, n.vol / n.lcap); g.save(); circ(g, cx, cy - .08, .55); g.clip(); g.fillStyle = FLUIDS[f].c; g.fillRect(cx - .6, cy + .47 - 1.1 * q, 1.2, 1.1 * q + .02); g.restore(); } } else if (f && e.type === 'pipe') { circ(g, cx, cy, .17, '#f4e6d2'); circ(g, cx, cy, .12, n.mix && now % 600 < 300 ? '#ff3a20' : FLUIDS[f].c); }
+  } else if (e.type === 'pumpjack') {
+    const a = Math.sin(s * .55) * .22; g.save(); g.translate(cx, cy - .1); g.strokeStyle = '#2a221a'; g.lineWidth = .2; g.beginPath(); g.moveTo(-.45, .9); g.lineTo(-.1, -.1); g.lineTo(.3, .9); g.stroke(); g.rotate(a); rr(g, -1.15, -.2, 2.2, .32, .06, '#4d1206'); rr(g, -1.12, -.19, 2.14, .22, .05, '#f0562e'); rr(g, .75, -.34, .42, .72, .14, '#4d1206'); rr(g, .79, -.31, .34, .62, .12, '#f0562e'); circ(g, -.95, 0, .3, '#2a221a'); circ(g, -.95, 0, .22, '#c9bfa9'); circ(g, -.05, -.05, .12, '#ffd34d'); g.restore();
+  } else if (e.type === 'chem') {
+    const R = e.rec && RECIPES[e.rec], fs = R ? [...Object.keys(R.fin || {}), ...Object.keys(R.fout || {})] : [], P = [[-.52, -.35], [.55, -.3], [0, .52]];
+    P.forEach(([x, y], k) => { const f = fs[k % Math.max(1, fs.length)]; if (!f) return; g.globalAlpha = e.on ? 1 : .45; circ(g, cx + x, cy + y, .4, FLUIDS[f].c); if (e.on) for (let q = 0; q < 3; q++) { const t = (now / 900 + q / 3 + k * .2) % 1; circ(g, cx + x + Math.sin(q * 3 + k) * .2, cy + y + .25 - t * .5, .05 + t * .05, '#ffffff99'); } g.globalAlpha = 1; });
+    if (e.rec) g.drawImage(itemIcon(e.rec), cx - .42, cy - .5, .84, .84);
+  } else if (e.type === 'refinery') {
+    if (e.on) { const f = .8 + .2 * Math.sin(now / 70); circ(g, e.x + 2.55, e.y + 1.05, .2 * f, '#ff8a2b'); circ(g, e.x + 2.55, e.y + .98, .12 * f, '#ffe48a'); for (let k = 0; k < 4; k++) { const q = (now / 2200 + k / 4) % 1; g.globalAlpha = (1 - q) * .35; circ(g, e.x + (k % 2 ? 1.25 : 3.8) + q * .5, e.y + 1.5 - q * 2, .16 + q * .4, '#d8d0c4'); } g.globalAlpha = 1; }
   } else if (KD(e.type) === 'furnace' && e.on) {
     const f = .8 + .2 * Math.sin(now / 90 + e.x);
     g.globalAlpha = f; g.beginPath(); g.moveTo(e.x + .62, e.y + 1.57); g.lineTo(e.x + .62, e.y + 1.35); g.arc(cx, e.y + 1.35, .38, Math.PI, 0); g.lineTo(e.x + 1.38, e.y + 1.57); g.closePath(); g.fillStyle = grad(g, 0, e.y + 1, 0, e.y + 1.6, '#ff6a21', '#ffe07a'); g.fill();
@@ -385,12 +412,17 @@ function mapChunk(c) {
   for (let n = 0; n < CH * CH; n++) { const x = c.cx * CH + n % CH, y = c.cy * CH + Math.floor(n / CH), t = noise(x / 14, y / 14, 41), p = c.water[n] ? [40, 108, 128] : c.ore[n] ? MAPC[c.ore[n]] : c.tree[n] ? [66, 92, 42] : [196 - t * 90, 154 - t * 28, 98 - t * 40]; im.data.set([...p, 255], n * 4); }
   g.putImageData(im, 0, 0); return c.map = m;
 }
+const wellSprite = () => sprite('well', 1, 1, g => {
+  g.translate(.5, .5); for (const [x, y, r, c] of [[.1, .1, .95, 'rgba(30,18,30,.35)'], [0, 0, .74, '#2a1c2e'], [-.55, .35, .34, '#2a1c2e'], [.55, -.4, .3, '#2a1c2e'], [0, 0, .6, '#43304a'], [0, .02, .46, '#17101a']]) circ(g, x * .75, y * .75, r * .8, c);
+  circ(g, -.12, -.12, .1, '#c79be0'); circ(g, .16, .1, .05, '#c79be0aa');
+});
 function drawMap(cv, z, ox, oy) {      // ox, oy: сдвиг карты пальцем, в клетках
   const mx = S.me.x + ox, my = S.me.y + oy;
   const w = cv.clientWidth, h = cv.clientHeight; if (!w) return; if (cv.width !== w * 2) { cv.width = w * 2; cv.height = h * 2; }
-  const g = cv.getContext('2d'); g.setTransform(2, 0, 0, 2, 0, 0); g.imageSmoothingEnabled = false; g.fillStyle = '#1d2521'; g.fillRect(0, 0, w, h); let budget = 10;
+  const g = cv.getContext('2d'); g.setTransform(2, 0, 0, 2, 0, 0); g.imageSmoothingEnabled = false; g.fillStyle = '#1d2521'; g.fillRect(0, 0, w, h); let budget = 10; const wells = [];
   const X = x => w / 2 + (x - mx) * z, Y = y => h / 2 + (y - my) * z, on = (x, y, m) => X(x) > -m && X(x) < w + m && Y(y) > -m && Y(y) < h + m;
-  for (const k of S.seen) { const [cx, cy] = unK(k); if (!on(cx * CH, cy * CH, CH * z + 2)) continue; const c = chunkAt(cx, cy); if (!c.map && budget-- <= 0) continue; g.drawImage(mapChunk(c), X(cx * CH), Y(cy * CH), CH * z + .6, CH * z + .6); }
+  for (const k of S.seen) { const [cx, cy] = unK(k); if (!on(cx * CH, cy * CH, CH * z + 2)) continue; const c = chunkAt(cx, cy); if (!c.map && budget-- <= 0) continue; g.drawImage(mapChunk(c), X(cx * CH), Y(cy * CH), CH * z + .6, CH * z + .6); for (const q of c.wells) wells.push(q); }
+  for (const q of wells) { circ(g, X(q.x + .5), Y(q.y + .5), Math.max(2.6, 1.3 * z), '#c79be0'); circ(g, X(q.x + .5), Y(q.y + .5), Math.max(1.8, z), '#1a0f1f'); }
   for (const [k, v] of S.pol) if (v > .5 && S.seen.has(k)) { const [cx, cy] = unK(k); g.fillStyle = `rgba(216,40,20,${Math.min(.55, .06 + v / 200)})`; g.fillRect(X(cx * CH), Y(cy * CH), CH * z, CH * z); }
   for (const e of S.ents) if (on(e.x, e.y, 9)) { g.fillStyle = e.type === 'turret' ? '#7dff6a' : isLane(e) ? '#ffd34d' : '#f4f1e6'; g.fillRect(X(e.x), Y(e.y), Math.max(1.4, e.w * z), Math.max(1.4, e.h * z)); }
   for (const n of S.nests) if (S.seen.has(polKey(n.x, n.y))) circ(g, X(n.x + 1), Y(n.y + 1), Math.max(3, 1.8 * z), n.k === 'hive' ? '#ff2f5e' : '#ff8fb0');
@@ -414,6 +446,7 @@ function drawWorld(g, W, H, dpr, now, ui) {
   if (used.length > 40) { used.sort((a, b) => b.seen - a.seen); for (const c of used.splice(36)) { c.cv.width = 0; c.cv = null; c.painted = false; } }
   g.setTransform(k, 0, 0, k, ox, oy);
   const vis = S.ents.filter(e => e.x + e.w > x0 - 1 && e.x < x1 + 1 && e.y + e.h > y0 - 1 && e.y < y1 + 1);
+  for (let j = Math.floor(y0 / CH); j <= Math.floor(y1 / CH); j++) for (let i = Math.floor(x0 / CH); i <= Math.floor(x1 / CH); i++) for (const w of chunkAt(i, j).wells) g.drawImage(wellSprite(), w.x - .5, w.y - .5, 2, 2);
   const belts = vis.filter(isLane), rest = vis.filter(e => !isLane(e)).sort((a, b) => a.y + a.h - b.y - b.h), phase = v => Math.floor(S.t * DT * v * 16) % 8;
   const tilesOf = e => e.sub ? e.sub.map((s, i) => { const [a, b] = rot(e.type, i, 0, e.d); return [s, e.x + a, e.y + b]; }) : [[e, e.x, e.y]];
   for (const e of belts) for (const [, x, y] of tilesOf(e)) g.drawImage(beltSprite(e.d, e.from ?? e.d, phase(BUILD[e.type].v), tierOf(e.type)), 32, 32, 64, 64, x, y, 1.01, 1.01);
@@ -451,7 +484,7 @@ function drawOverlay(g, vis, now, ui) {
   if (type === 'turret') { g.lineWidth = .07; g.strokeStyle = 'rgba(255,120,90,.8)'; for (const e of [...vis.filter(e => e.type === 'turret'), ui.ghost].filter(Boolean)) { circ(g, e.x + 1, e.y + 1, 18); g.stroke(); } }
   if (ui.path && ui.path.length) { const [a, b] = ui.path[ui.path.length - 1]; g.lineWidth = .08; g.strokeStyle = '#fff'; circ(g, a, b, .25 + .06 * Math.sin(now / 150)); g.stroke(); }
   if (ui.near && S.mode === 2 && !type) { const n = ui.near; g.strokeStyle = '#ffd34d'; g.lineWidth = .09; if (n.e) rr(g, n.e.x - .03, n.e.y - .03, n.e.w + .06, n.e.h + .06, .15); else rr(g, n.x + .03, n.y + .03, .94, .94, .2); g.stroke(); }
-  if (ui.sel && !ui.sel.dead) { const e = ui.sel; g.strokeStyle = '#fff'; g.lineWidth = .08; rr(g, e.x - .04, e.y - .04, e.w + .08, e.h + .08, .15); g.stroke(); if (/drill/.test(e.type)) markOut(g, e.type, e.x, e.y, e.d); }
+  if (ui.sel && !ui.sel.dead) { const e = ui.sel; g.strokeStyle = '#fff'; g.lineWidth = .08; rr(g, e.x - .04, e.y - .04, e.w + .08, e.h + .08, .15); g.stroke(); if (/drill/.test(e.type)) markOut(g, e.type, e.x, e.y, e.d); drawPorts(g, e.type, e.x, e.y, e.d, e.rec); }
   if (ui.ghost) {
     const {x, y, d, why} = ui.ghost, [w, h] = dims(type, d);
     if (KD(type) === 'pole') { const [a, b, s] = coverOf(type, x, y); g.fillStyle = 'rgba(70,150,255,.25)'; g.fillRect(a, b, s, s); }
@@ -461,8 +494,17 @@ function drawOverlay(g, vis, now, ui) {
     if (/inserter/.test(type)) drawArm(g, {type, x, y, d, a: 1});
     g.globalAlpha = .35; g.fillStyle = why ? '#e0301a' : '#3fbf4a'; g.fillRect(x, y, w, h); g.globalAlpha = 1;
     g.strokeStyle = why ? '#ff5a40' : '#d8ffd8'; g.lineWidth = .06; g.strokeRect(x, y, w, h);
-    if (/drill/.test(type)) markOut(g, type, x, y, d);
+    if (/drill/.test(type)) markOut(g, type, x, y, d); drawPorts(g, type, x, y, d);
   }
   if (ui.mine) { const {x, y, q} = ui.mine; g.lineWidth = .16; g.strokeStyle = 'rgba(0,0,0,.45)'; circ(g, x + .5, y + .5, .62); g.stroke(); g.strokeStyle = '#fff'; g.beginPath(); g.arc(x + .5, y + .5, .62, -Math.PI / 2, -Math.PI / 2 + q * TAU); g.stroke(); }
+}
+// Входы синие, выходы жёлтые; у выходов нефтезавода видно, что из какого пойдёт
+function drawPorts(g, type, x, y, d, rec) {
+  if (!/pumpjack|refinery|chem|boiler|engine|tank/.test(type)) return;
+  for (const [lx, ly, pd, f] of BUILD[type].ports) {
+    const [a, b] = rot(type, lx, ly, d), q = (pd + d) % 4, px = x + a + .5 + DX[q], py = y + b + .5 + DY[q], out = f[0] === 'o' || (type === 'boiler' && f === 's');
+    circ(g, px, py, .42, '#1c1410cc'); const fl = type === 'refinery' && out ? Object.keys(OUTPORT).find(k => OUTPORT[k] === f) : null; if (fl) { g.drawImage(itemIcon(fl), px - .45, py - .45, .9, .9); continue; }
+    g.save(); g.translate(px, py); g.rotate((out ? q : q + 2) * Math.PI / 2); if (type === 'tank') circ(g, 0, 0, .18, '#fff'); else arrow(g, 0, 0, .24, out ? '#ffd34d' : '#6fd0ff'); g.restore();
+  }
 }
 function markOut(g, type, x, y, d) { const [a, b] = drillOut({type, x, y, d}); g.fillStyle = 'rgba(255,211,77,.4)'; g.fillRect(a, b, 1, 1); g.strokeStyle = '#ffd34d'; g.lineWidth = .06; g.strokeRect(a, b, 1, 1); }
