@@ -34,5 +34,5 @@ fresh();{let p=null;for(let y=-200;y<200&&!p;y++)for(let x=-200;x<200&&!p;x++)if
 // смерть: модули ждут вместе с бронёй
 fresh();{const s=wear('modular_armor','shield_eq');s.sh=0;hitMe(9999);ok(!mySuit()&&S.suits.modular_armor.l.length===1,'броня осталась на месте гибели');const c=S.corpses[0];S.me.x=c.x;S.me.y=c.y;run(2);ok(mySuit()&&mySuit().l.length===1,'вернулась с модулями')}
 `;
-const src=['data','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'');
+const src=['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'');
 vm.runInThisContext(src+test);

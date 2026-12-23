@@ -35,4 +35,4 @@ const ins=['i0','i1'].map(i=>r.nodes[i].net);const free=ins.find(n=>!n.liq);ok(f
 // старое сохранение и торможение
 fresh();{const x=brake();for(let i=1;i<8;i++)S.tech['brakes'+i]=true;ok(brake()>x*1.9,'тормоза лучше: '+x+' и '+brake().toFixed(1));lay(0,0,[[1,10]]);P('station',0,2);addCar('loco',O+10,0);const o=JSON.parse(saveData());for(const t of o.trains)delete t.res;loadData(JSON.stringify(o));run(2);ok(S.trains.length===1,'старый поезд открывается')}
 `;
-globalThis.process=process;vm.runInThisContext(['data','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);
+globalThis.process=process;vm.runInThisContext(['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);

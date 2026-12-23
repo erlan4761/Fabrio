@@ -231,7 +231,7 @@ cv.addEventListener('wheel', e => { e.preventDefault(); if (playing) zoomAt(px(e
 for (const t of ['gesturestart', 'dblclick']) document.addEventListener(t, e => e.preventDefault());
 document.addEventListener('touchmove', e => { if (!e.target.closest('.scroll')) e.preventDefault(); }, {passive: false});
 const keys = new Set(); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
-addEventListener('keydown', e => { if (!playing) return; if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); undoLast(); return; } keys.add(e.code); if (e.key === 'Alt') { e.preventDefault(); if (!e.repeat) flipInfo(true); } if (e.code === 'KeyR') turn(); if (e.code === 'Escape' || e.code === 'KeyQ') { setBuild(null); closeSheet(); } if (e.code === 'KeyE') openSheet('craft'); if (e.code === 'KeyM') openSheet('map'); if (e.code === 'KeyB') openSheet('plans'); if (e.code === 'Space') e.preventDefault(); });
+addEventListener('keydown', e => { if (!playing) return; if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); undoLast(); return; } keys.add(e.code); if (e.key === 'Alt') { e.preventDefault(); if (!e.repeat) flipInfo(true); } if (e.code === 'KeyR') turn(); if (e.code === 'Escape' || e.code === 'KeyQ') { setBuild(null); closeSheet(); } if (e.code === 'KeyE') openSheet('craft'); if (e.code === 'KeyM') openSheet('map'); if (e.code === 'KeyB') openSheet('plans'); if (e.code === 'KeyP') openSheet('stat'); if (e.code === 'Space') e.preventDefault(); });
 function scrapWreck() { breakWreck(); play('remove'); toast('Обломки разобраны, материалы в инвентаре'); }
 function digging(dt) {
   if (S.drive) { ui.mine = null; if (g1 && g1.dig) { g1.dig = null; g1.moved = true; } return; }      // из машины не копают
@@ -543,7 +543,7 @@ function menuHTML() {
   if (p === 'help') return '<ul><li>Проведите пальцем по карте, чтобы осмотреться. Два пальца меняют масштаб.</li><li>Строить можно в пределах 10 клеток от персонажа, копать в пределах 3.</li><li>Удерживайте палец на руде или дереве, чтобы добывать.</li><li>Нажмите на постройку, чтобы открыть её. Ряд «Сколько» задаёт, по сколько предметов класть и забирать за одно нажатие. Кнопка с буквой i под меню показывает значками, что лежит внутри всех построек, на клавиатуре это Alt.</li><li>Бур кладёт руду туда, куда смотрит стрелка: на землю, конвейер, в сундук, печь или другой бур. С земли руда подбирается, когда вы подходите или нажимаете на неё.</li><li>Корабль у места крушения можно разобрать на материалы: удерживайте на нём палец.</li><li>Когда выбрана постройка, один палец строит, а ходить можно джойстиком.</li><li>Столбы тоже можно вести пальцем: следующий встаёт сам на длину провода и соединяется с прежним. Чтобы тянуть линию далеко, держите палец на карте и идите джойстиком.</li><li>Рядом с врагами появляются кнопки. Красная стреляет. Круглая с капсулой бросает её, а долгое нажатие меняет капсулу. Кнопка над ними меняет оружие. Патроны выбирают в инвентаре.</li><li>Артиллерия сама бьёт по гнёздам, которые уже видны на карте. С пультом откройте карту, нажмите «Прицел» и укажите точку.</li><li>Рельсы ведите пальцем. Поставьте паровоз и вагоны на путь, станции рядом с ним, потом нажмите на поезд и составьте расписание. Поезд сам ждёт, пока путь освободится, и умеет ехать задним ходом.</li><li>Сутки длятся 7 минут. Ночью солнечные панели не работают, а лампы светят.</li><li>Кнопка с корзиной включает снос, а кнопка со стрелкой отменяет последнее действие, до 50 подряд.</li><li>В окне машины «Копировать рецепт» переносит рецепт на другие машины.</li><li>Кнопка с квадратами открывает чертежи: обведите кусок завода и поставьте его копию. Сначала появятся синие призраки. Их строите вы сами, когда подойдёте с нужными вещами, или роботы.</li><li>Роботы живут в дронстанции. Они берут вещи из красных и жёлтых сундуков, строят призраков, чинят, сносят и носят грузы.</li><li>Конвейер и трубы ведите пальцем, линия поворачивает сама.</li></ul>' + back;
   if (p === 'dev') return devHTML();
   if (p === 'new') return S.creative ? '<p>Творческий мир будет удалён, вместо него появится пустой. Обычный завод не изменится. Продолжить?</p><div class="row"><button data-page="">Оставить мир</button><button data-a="wipe" class="danger">Да, начать заново</button></div>' : '<p>Текущий завод будет удалён без возможности вернуть. Точно начать заново?</p><div class="row"><button data-page="">Оставить завод</button><button data-a="wipe" class="danger">Да, начать заново</button></div>';
-  return `<div class="mlist"><button data-a="go" class="go">Продолжить игру</button>${S.creative ? '<button data-page="dev">Инструменты</button><button data-a="home">Вернуться на обычный завод</button>' : '<button data-a="lab">Творческий режим</button>'}<button data-a="save">Сохранить игру</button>${tall() ? `<button data-a="flip">${flipText()}</button>` : ''}<button data-page="set">Настройки</button><button data-page="help">Как играть</button><button data-a="story">История</button><button data-page="new">Новая карта</button></div><p class="dim2">${saveNote()}</p>`;
+  return `<div class="mlist"><button data-a="go" class="go">Продолжить игру</button>${S.creative ? '<button data-page="dev">Инструменты</button><button data-a="home">Вернуться на обычный завод</button>' : '<button data-a="lab">Творческий режим</button>'}<button data-a="stat">Графики производства</button><button data-a="save">Сохранить игру</button>${tall() ? `<button data-a="flip">${flipText()}</button>` : ''}<button data-page="set">Настройки</button><button data-page="help">Как играть</button><button data-a="story">История</button><button data-page="new">Новая карта</button></div><p class="dim2">${saveNote()}</p>`;
 }
 function trainHTML(t) {
   const stops = S.ents.filter(e => e.type === 'station').sort((a, b) => a.no - b.no), bad = /топлива|дороги|разобран|нет рельсов|снесли/.test(t.say || ''), fuel = bagList(FUEL), can = !t.v;
@@ -635,6 +635,8 @@ function drawSheet(force) {
     const c = suitCtx(); if (!c) return closeSheet(); t = ITEMS[c[0]].n; h = suitHTML(c);
   } else if (ui.sheet === 'train') {
     const q = S.trains.find(t => t.id === ui.train); if (!q) return closeSheet(); t = 'Поезд'; h = trainHTML(q);
+  } else if (ui.sheet === 'stat') {
+    t = 'Графики'; h = grHTML();
   } else if (ui.sheet === 'win') {
     const time = s => { const m = Math.floor(s / 60); return m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч ${m % 60} мин`; };
     t = 'Вы улетели!'; h = FINALE.map(p => `<p>${p}</p>`).join('') + `<h3>Итоги</h3><ul><li>Время до первой ракеты: ${time(S.wonAt / TPS)}</li><li>Запущено ракет: ${S.wins}</li><li>Построек на заводе: ${S.ents.length}</li><li>Убито жуков: ${S.kills}, уничтожено гнёзд: ${S.hives}</li></ul><div class="row"><button data-a="go" class="go">Вернуться к заводу</button></div>`;
@@ -672,7 +674,7 @@ function drawSheet(force) {
       if (/furnace|assembler|lab|chem|refinery|centrifuge/.test(e.type)) h += `<div class="prog"><i style="width:${Math.round((e.cur ? e.prog : 0) * 100)}%"></i></div>`;
       if (e.type === 'reactor' || e.type === 'heat_pipe' || e.type === 'exchanger') h += `<div class="prog"><i style="width:${(e.hn?.T || 0) / 10}%"></i></div>`;
       if (e.type === 'accumulator') h += `<div class="prog"><i style="width:${e.charge / 50}%"></i></div>`;
-      if (KD(e.type) === 'pole' && e.net) { const n = e.net, q = n.accs.reduce((a, o) => a + o.charge, 0); h += `<ul class="dim2"><li>Пар: до ${kw(n.steam)}</li><li>Солнце: ${kw(n.sun)} из ${kw(n.suns * 60)}, сейчас ${dayPart()}</li><li>Аккумуляторы: ${n.accs.length ? `${(q / 1000).toFixed(1).replace('.', ',')} из ${n.accs.length * 5} МДж` : 'нет'}</li></ul>`; }
+      if (KD(e.type) === 'pole' && e.net) { const n = e.net, q = n.accs.reduce((a, o) => a + o.charge, 0); h += `<ul class="dim2"><li>Пар: до ${kw(n.steam)}</li><li>Солнце: ${kw(n.sun)} из ${kw(n.suns * 60)}, сейчас ${dayPart()}</li><li>Аккумуляторы: ${n.accs.length ? `${(q / 1000).toFixed(1).replace('.', ',')} из ${n.accs.length * 5} МДж` : 'нет'}</li></ul><div class="row"><button data-a="amp">График тока</button></div>`; }
       if (e.type === 'silo') h += `<div class="prog"><i style="width:${Math.min(100, e.parts || 0)}%"></i></div>`;
       if (modSlots(e) && (e.mods || e.bcs || bagList(i => fits(e, i)).length)) { const m = e.mods || [], f = modEff(e), free = m.length < modSlots(e); h += `<h3>Модули ${m.length} из ${modSlots(e)}</h3><div class="chips">${m.map((i, k) => `<button data-u="${k}" class="on" aria-label="Вынуть: ${ITEMS[i].n}">${img(i)}</button>`).join('')}${free ? bagList(i => fits(e, i)).map(i => `<button data-w="${i}" aria-label="Вставить: ${ITEMS[i].n}">${img(i)}<b>+</b></button>`).join('') : ''}</div>${(m.length || e.bcs) && e.type !== 'beacon' ? `<p class="dim2">${e.bcs ? `Маяков рядом: ${e.bcs.length}. ` : ''}Скорость ${Math.round(f.speed * 100)}%, расход тока ${Math.round(f.kw * 100)}%${f.prod ? `, бесплатная продукция ${Math.round(f.prod * 100)}%` : m.some(i => MODS[i].prod) ? '. На этот рецепт продуктивность не действует' : ''}</p>` : ''}`; }
       if (KD(e.type) === 'splitter') h += splitHTML(e); if (/^(inf_chest|pipe_inf)$/.test(e.type)) h += sourceHTML(e); else if (KD(e.type) === 'chest') h += `<div class="amt even"><span>Ячеек для машин: ${e.lim ?? b.slots}</span><button data-li="-5">−5</button><button data-li="-1">−1</button><button data-li="1">+1</button><button data-li="5">+5</button></div>`;
@@ -682,12 +684,18 @@ function drawSheet(force) {
       h += '<div class="row">' + (e.out && e.out.n ? '<button data-a="take" class="go">Забрать готовое</button>' : '') + (e.type === 'lab' ? `<button data-a="sci" class="${S.rq.length ? '' : 'go'}">${S.rq.length ? 'Изучается: ' + TECH[S.rq[0]].n.toLowerCase() : 'Выбрать исследование'}</button>` : '') + (/^pipe|^tank/.test(e.type) && (e.nodes?.p.net.mix || e.nodes?.p.net.vol > .01) ? '<button data-a="flush">Слить линию</button>' : '') + (e.type === 'silo' && e.parts >= PARTS ? `<button data-a="fly" class="go">${e.sat ? 'Запустить спутник' : 'Улететь с планеты'}</button>` : '') + (e.sat && e.launch === undefined ? '<button data-a="unsat">Достать спутник</button>' : '') + (e.type === 'silo' && (e.sat || S.sats) ? `<button data-a="auto" class="${e.auto ? 'on' : ''}">Спутники запускать сразу: ${e.auto ? 'да' : 'нет'}</button>` : '') + (isAsm(e.type) && e.type !== 'silo' ? `<button data-a="pick" class="${e.rec ? '' : 'go'}">${e.rec ? 'Сменить рецепт' : 'Выбрать рецепт'}</button>` : '') + (e.hp < maxHp(e) ? `<button data-a="fix" ${S.inv.repair > 0 ? '' : 'disabled'}>Починить${S.inv.repair > 0 ? '' : ': нужен ремкомплект'}</button>` : '') + (b.dir ? '<button data-a="rot">Повернуть</button>' : '') + (e.rec && e.type !== 'silo' ? '<button data-a="copy">Копировать рецепт</button>' : '') + (S.inv[e.type] > 0 ? '<button data-a="same">Ещё такой же</button>' : '') + '<button data-a="del">Снести</button></div>' + `<p class="dim2">${b.d}</p>`;
     }
   }
-  $('title').textContent = t; setHTML($('body'), h); if (ui.sheet === 'map') drawMap($('map'), ui.mapz, ui.mapx, ui.mapy);
+  $('title').textContent = t; setHTML($('body'), h); if (ui.sheet === 'map') drawMap($('map'), ui.mapz, ui.mapx, ui.mapy); else if (ui.sheet === 'stat') drawGraph();
 }
+let grHeld = false;      // палец на графике показывает числа под ним
+function grMove(e) { const m = $('graph'); if (!m) return; const r = m.getBoundingClientRect(); gr.at = px(e) - (turned90 ? r.top : r.left); drawGraph(); }
+$('body').addEventListener('pointerdown', e => { if (e.target.id === 'graph') { grHeld = true; grMove(e); } });
+addEventListener('pointermove', e => { if (grHeld || (e.pointerType === 'mouse' && e.target.id === 'graph')) grMove(e); });
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { grHeld = false; });
 $('body').addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b) return; const q = b.dataset, e = ui.sel; held = false;
   if (ui.sheet === 'car') { carClick(q); bar(); if (ui.sheet) drawSheet(true); return; }
   if (ui.sheet === 'suit') { suitClick(q); bar(); if (ui.sheet) drawSheet(true); return; }
+  if (ui.sheet === 'stat') { grClick(q); drawSheet(true); return; }
   if (ui.sheet === 'train') { trainClick(q); bar(); drawSheet(true); return; }
   if (q.m) { S.mode = +q.m; ui.path = null; toast('Управление: ' + MODES[S.mode][0].toLowerCase()); }
   else if (q.c) { craft(q.c, +q.n); maxAt = 0; }
@@ -738,7 +746,7 @@ $('body').addEventListener('click', ev => {
   else if (q.li) { const m = BUILD[e.type].slots, v = Math.max(0, Math.min(m, (e.lim ?? m) + +q.li)); if (v === m) delete e.lim; else e.lim = v; }
   else if (q.a === 'fix') { if (S.inv.repair > 0) { S.inv.repair--; e.hp = Math.min(maxHp(e), e.hp + 600); if (e.hp === maxHp(e)) delete e.hp; } }
   else if (q.s) study(q.s);
-  else if (q.a === 'sci') return openSheet('sci');
+  else if (q.a === 'sci') return openSheet('sci'); else if (q.a === 'stat' || q.a === 'amp') { if (q.a === 'amp') gr.tab = 'amp'; return openSheet('stat'); }
   else if (q.a === 'story') return openSheet('story');
   else if (q.a === 'save') { save(true); }
   else if (q.a === 'wipe') { const c = S.creative; newGame(undefined, c); settleIn(); save(true); if (!c) openSheet('story'); }
@@ -775,7 +783,8 @@ async function save(loud) {
   if (loud) toast(localOK || cloud ? 'Сохранено' : 'Сохранить не получилось');
   if (cloud && !S.creative && !cloudBusy && (loud || Date.now() - lastCloud > 45000)) {
     cloudBusy = true; lastCloud = Date.now();
-    try { await cloud.set({at: JSON.parse(s).at, data: s}); cloudState = 'ok'; } catch { cloudState = 'err'; }
+    // графики остаются на устройстве
+    try { const o = JSON.parse(s); delete o.hist; await cloud.set({at: o.at, data: JSON.stringify(o)}); cloudState = 'ok'; } catch { cloudState = 'err'; }
     cloudBusy = false;
   }
 }

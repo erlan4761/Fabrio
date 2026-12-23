@@ -90,7 +90,7 @@ function chop(x, y) {
 
 // ---------- инвентарь игрока и ручной крафт ----------
 function give(i, n) { if (n) { S.inv[i] = (S.inv[i] || 0) + n; if (!S.creative) events.gain(i, n); } }
-function made(i, n, auto) { S.made[i] = (S.made[i] || 0) + n; if (auto) S.auto[i] = (S.auto[i] || 0) + n; }
+function made(i, n, auto) { plus(nowStat.m, i, n); S.made[i] = (S.made[i] || 0) + n; if (auto) S.auto[i] = (S.auto[i] || 0) + n; }
 const unlocked = i => ITEMS[i]?.dev ? !!S.creative : !LOCK[i] || !!S.tech[LOCK[i]];
 // Просчитать крафт вместе с промежуточными деталями
 function planCraft(item, runs) {
@@ -502,11 +502,13 @@ function tickPower() {
     n.sun = n.suns * BUILD.solar.power * sunlight(); n.steam = cap * TPS; cap += sun + dis;
     for (const e of n.engines) { e.sn.pool -= e.can * r; e.load = e.can * r / (topPower(e) * DT); }
     n.sat = need ? Math.min(1, cap / need) : cap > 0 ? 1 : 0; n.need = need * TPS; n.cap = cap * TPS;
-    n.r.lastSat = n.sat;
+    n.r.lastSat = n.sat; nowStat.n += n.need / TPS; nowStat.c += n.cap / TPS - Math.max(0, n.gifts * BUILD.power_inf.power * DT - free); for (const e of n.users) if (e.use) plus(nowStat.e, e.type, e.use * n.sat);
+    if (free > 0) { const all = n.suns * BUILD.solar.power * sunlight() + n.gifts * BUILD.power_inf.power || 1; if (n.suns) plus(nowStat.s, 'solar', free * n.sun / all); if (n.gifts) plus(nowStat.s, 'power_inf', free * (1 - n.sun / all)); }
+    if (r) for (const e of n.engines) plus(nowStat.s, e.type, e.can * r); for (const e of n.accs) if (e.flow < 0) plus(nowStat.s, 'accumulator', -e.flow);
   }
 }
 function burn(e, kj) {
-  if (e.burn < kj) { if (!e.fuel || !e.fuel.n) return false; e.burn += FUEL(e.fuel.i); if (!--e.fuel.n) e.fuel = null; }
+  if (e.burn < kj) { if (!e.fuel || !e.fuel.n) return false; e.burn += FUEL(e.fuel.i); usedUp(e.fuel.i, 1); if (!--e.fuel.n) e.fuel = null; }
   e.burn -= kj; return true;
 }
 // Доля скорости, доступная сейчас: топливо или ток
@@ -560,7 +562,7 @@ function tickFurnace(e) {
     if (s.n < c) { e.stat = 'input'; return; }
     if (e.out && (e.out.i !== R.out || e.out.n >= 100)) { e.stat = 'full'; return; }
     if (BUILD[e.type].electric ? !e.net || !e.net.sat : e.burn < 3 && !(e.fuel && e.fuel.n)) { if (BUILD[e.type].electric) e.use = BUILD[e.type].kw * DT; e.stat = 'power'; return; }
-    e.cur = s.i; if (!(s.n -= c)) e.in = null; e.prog = 0;
+    e.cur = s.i; usedUp(s.i, c); if (!(s.n -= c)) e.in = null; e.prog = 0;
   }
   const v = energy(e); if (!v) { e.stat = 'power'; return; }
   const R = SMELT[e.cur]; e.on = true; e.prog += DT / R.t * v * modEff(e).speed * (BUILD[e.type].speed || 1);
@@ -576,7 +578,7 @@ function tickAsm(e) {
     for (const i in R.in) if ((e.inp[i] || 0) < R.in[i]) { e.stat = 'input'; return; }
     if (R.fin && lacks(e).length) { e.stat = 'fluid'; return; }
     if (!e.net || !e.net.sat) { e.use = BUILD[e.type].kw * DT; e.stat = 'power'; return; }
-    for (const i in R.in) e.inp[i] -= R.in[i];
+    for (const i in R.in) { e.inp[i] -= R.in[i]; usedUp(i, R.in[i]); }
     if (R.fin) takeFluids(e, R.fin);
     e.cur = true; e.prog = 0;
   }
@@ -605,7 +607,7 @@ function tickLab(e) {
     if (!t) { e.stat = 'study'; return; }
     if (R.packs.some(p => !(e.inp[p] > 0))) { e.stat = 'input'; return; }
     if (!e.net || !e.net.sat) { e.use = BUILD.lab.kw * DT; e.stat = 'power'; return; }
-    for (const p of R.packs) e.inp[p]--;
+    for (const p of R.packs) { e.inp[p]--; usedUp(p, 1); }
     e.cur = t; e.prog = 0;
   }
   const v = energy(e); if (!v) { e.stat = 'power'; return; }
@@ -683,10 +685,10 @@ function tick() {
   }
   tickPower();
   tickTrains(); tickBots();
-  tickWar(); tickArms();
+  tickWar(); tickArms(); tickStats();
   if (flight) tickFlight();
   const q = S.queue[0];
-  if (q && (q.left -= DT) <= 0) { S.queue.shift(); for (const i in q.get) give(i, q.get[i]); for (const i in q.mk) made(i, q.mk[i]); events.sfx('craft'); }
+  if (q && (q.left -= DT) <= 0) { S.queue.shift(); for (const i in q.get) give(i, q.get[i]); for (const i in q.mk) { made(i, q.mk[i]); const R = RECIPES[i]; for (const j in R.in) usedUp(j, R.in[j] * q.mk[i] / R.n); } events.sfx('craft'); }
   if (S.t % 15 === 0) for (const t in TECH) { const m = TECH[t].made; if (m && !S.tech[t] && TECH[t].need.every(q => S.tech[q]) && S.made[m[0]] >= m[1]) learn(t); }
   if (S.t % 15 === 0 && S.goal < GOALS.length && GOALS[S.goal][1]()) S.goal++;
 }
@@ -695,7 +697,7 @@ function tick() {
 function resetWorld() { grid = new Map(); chunks = new Map(); cells = new Map(); nets = new Map(); steamNets = null; heatNets = []; flight = null; dirty = true; start = startPatches(); }
 function newGame(seed, creative) {
   S = {seed: seed ?? Math.floor(Math.random() * 1e9), t: 0, ents: [], wires: [], inv: {burner_drill: 1, furnace: 1, iron_plate: 8, wood: 2}, made: {}, auto: {}, queue: [], mined: new Map(), wells: new Map(), goal: 0, tech: {}, rq: [], rp: {}, mode: S?.mode || 1, wreck: true, lv: {}, cam: {x: 0, y: 0, z: 34}, creative: creative ? 1 : 0};
-  nestGrid = new Map(); floorInit({}); resetWorld(); warInit({}); armsInit({}); trainInit({}); robotInit({}); carInit({}); S.ground = new Map(); if (creative) S.war = false; creativeInit(); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
+  nestGrid = new Map(); statInit({}); floorInit({}); resetWorld(); warInit({}); armsInit({}); trainInit({}); robotInit({}); carInit({}); S.ground = new Map(); if (creative) S.war = false; creativeInit(); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
 }
 const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt', 'hp', 'ammo', 'rounds', 'rk', 'fl', 'mods', 'bonus', 'parts', 'charge', 'con', 'no', 'bag', 'req', 'mark', 'out2', 'cell', 'sat', 'auto', 'temp', 'near', 'po', 'pi', 'flt', 'lim', 'many', 'only', 'not'];
 function packEnt(e) {
@@ -713,12 +715,12 @@ function saveData() {
   if (steamNets) for (const n of steamNets) for (const e of n.members) e.st = Math.round(n.pool / n.members.length);
   const ents = S.ents.map(packEnt);
   const {seed, t, made, auto, queue, goal, cam, mode, me, wreck, tech, rq, rp, wins, wonAt, sats} = S;
-  return JSON.stringify({lv: S.lv, ground: [...S.ground], ...warSave(), ...armsSave(), ...trainSave(), ...carSave(), ...floorSave(), ...robotSave(), v: 1, at: Date.now(), seed, t, inv: S.creative ? {} : S.inv, creative: S.creative ? 1 : undefined, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, wins, wonAt, sats, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], wells: [...S.wells], ents});
+  return JSON.stringify({...statSave(), lv: S.lv, ground: [...S.ground], ...warSave(), ...armsSave(), ...trainSave(), ...carSave(), ...floorSave(), ...robotSave(), v: 1, at: Date.now(), seed, t, inv: S.creative ? {} : S.inv, creative: S.creative ? 1 : undefined, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, wins, wonAt, sats, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], wells: [...S.wells], ents});
 }
 function loadData(str) {
   const o = JSON.parse(str); if (o.v !== 1) throw new Error('version');
   S = {...o, wires: [], mined: new Map(o.mined), wells: new Map(o.wells || []), ents: []};
-  S.lv = o.lv || {}; floorInit(o); resetWorld(); warInit(o); armsInit(o); trainInit(o); robotInit(o); carInit(o); S.ground = new Map(o.ground || []);
+  S.lv = o.lv || {}; statInit(o); floorInit(o); resetWorld(); warInit(o); armsInit(o); trainInit(o); robotInit(o); carInit(o); S.ground = new Map(o.ground || []);
   for (const s of o.ents) {
     if (!BUILD[s.type]) continue;
     const e = unpackEnt(s);

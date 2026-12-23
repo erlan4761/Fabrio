@@ -69,7 +69,7 @@ const takePipe = (s, n) => { s.vol -= n; if (s.vol < .01) { s.vol = 0; s.liq = n
 const addFluid = (s, f, n) => { s.liq = f; s.vol += n; };
 const lacks = e => Object.keys(RECIPES[e.rec].fin || {}).filter(f => !findFluid(e, f, RECIPES[e.rec].fin[f]));
 const blocked = e => Object.keys(RECIPES[e.rec].fout || {}).filter(f => !outNet(e, f, RECIPES[e.rec].fout[f]));
-function takeFluids(e, fin) { for (const f in fin) { const s = findFluid(e, f, fin[f]); if (f === 'steam') { s.pool -= fin[f] * 30; continue; } if (!s.water) { s.vol -= fin[f]; if (s.vol < .01) { s.vol = 0; s.liq = null; } } } }
+function takeFluids(e, fin) { for (const f in fin) { usedUp(f, fin[f]); const s = findFluid(e, f, fin[f]); if (f === 'steam') { s.pool -= fin[f] * 30; continue; } if (!s.water) { s.vol -= fin[f]; if (s.vol < .01) { s.vol = 0; s.liq = null; } } } }
 function tickPumpjack(e) {
   e.on = false; e.stat = ''; const w = wellAt(e.x + 1, e.y + 1); if (!w || !e.nodes) { e.stat = 'empty'; return; }
   const s = e.nodes.o0.net, n = wellYield(w) / 10;

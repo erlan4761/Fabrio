@@ -50,7 +50,7 @@ function tickReactor(e) {
   if (!(e.burn > 0)) {
     if (e.out && e.out.n >= 50) { e.on = false; e.stat = 'full'; return; }
     if (!e.cell || !e.cell.n) { e.on = false; e.stat = 'cell'; return; }
-    if (!--e.cell.n) e.cell = null; e.burn = CELLTIME;
+    if (!--e.cell.n) e.cell = null; usedUp('fuel_cell', 1); e.burn = CELLTIME;
   }
   e.on = true; e.burn -= DT; e.hn.T = Math.min(HOT, e.hn.T + reactorPower(e) * DT / e.hn.cap);
   if (e.burn <= 1e-6) { e.burn = 0; addOut(e, 'spent_cell', 1); made('spent_cell', 1, 1); }
