@@ -4,7 +4,7 @@ const {chromium} = require('playwright');
 (async () => {
   const b = await chromium.launch(), c = await b.newContext({viewport: {width: 390, height: 844}, hasTouch: true, isMobile: true}), p = await c.newPage(); let bad = 0;
   p.setDefaultTimeout(5000); p.on('pageerror', e => { bad++; console.log('FAIL ошибка на странице:', e.message); });
-  await p.goto('http://localhost:8123/index.html'); await p.waitForTimeout(700); await p.tap('#play'); await p.waitForTimeout(200); await p.tap('[data-a=go]');
+  await p.goto('http://localhost:8123/index.html'); await p.waitForTimeout(700); await p.tap('#play'); await p.waitForTimeout(200); await p.tap('[data-mk="0"]'); await p.waitForTimeout(200); await p.tap('[data-a=go]');
   const r = await p.evaluate(() => {
     S.war = false; const out = []; let n = 0, O; for (let r = 60; !O; r += 2) { let g = 1; for (let y = -10; y < 14 && g; y++) for (let x = -10; x < 14; x++) { const t = tile(r + x, y); if (t.water || t.ore || wellAt(r + x, y)) { g = 0; break; } } if (g) O = r; }
     for (let j = -14; j < 20; j++) for (let i = -14; i < 20; i++) chop(O + i, j); S.me.x = O - 1.5; S.me.y = 1;

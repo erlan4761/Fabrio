@@ -8,7 +8,7 @@ function uraniumAround(x, y) {
   const a = Math.floor(x / 220), b = Math.floor(y / 220), r = [firstUranium()];
   for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) {
     const k = `u${a + i},${b + j}`; let p = cells.get(k);
-    if (p === undefined) { const X = (a + i + .2 + .6 * hash(a + i, b + j, 301)) * 220, Y = (b + j + .2 + .6 * hash(a + i, b + j, 302)) * 220, d = Math.hypot(X, Y); p = d > 230 && hash(a + i, b + j, 303) < .5 ? {t: URAN, x: X, y: Y, r: 5 + 3 * hash(a + i, b + j, 304), rich: 900 + d * 3} : null; cells.set(k, p); }
+    if (p === undefined) { const X = (a + i + .2 + .6 * hash(a + i, b + j, 301)) * 220, Y = (b + j + .2 + .6 * hash(a + i, b + j, 302)) * 220, d = Math.hypot(X, Y); p = d > 230 && hash(a + i, b + j, 303) < .5 ? {t: URAN, x: X, y: Y, r: (5 + 3 * hash(a + i, b + j, 304)) * oreSpan(), rich: (900 + d * 3) * gen('or')} : null; cells.set(k, p); }
     if (p) r.push(p);
   }
   return r;
@@ -20,7 +20,7 @@ function firstUranium() {
     const x = Math.cos(a0 + i * 2.4) * (104 + i), y = Math.sin(a0 + i * 2.4) * (104 + i); let s = i * .01;
     for (let q = -4; q < 5; q += 4) for (let p = -4; p < 5; p += 4) if (waterField(x + p, y + q) > -.03) s += 1;
     for (let q = -1; q < 2; q++) for (let p = -1; p < 2; p++) { const o = patch(Math.floor(x / CELL) + p, Math.floor(y / CELL) + q); if (o) s += Math.max(0, o.r + 7 - Math.hypot(o.x - x, o.y - y)) * .4; }
-    if (s < bs) { bs = s; best = {t: URAN, x, y, r: 6, rich: 1200}; }
+    if (s < bs) { bs = s; best = {t: URAN, x, y, r: 6, rich: 1200 * gen('or')}; }
   }
   cells.set('u', best); return best;
 }
