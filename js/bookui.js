@@ -44,7 +44,7 @@ function bookClick(q) {
   if (q.ba === 'hand') { usePrint(bookPrint(ui.bp)); S.cam.z = Math.min(S.cam.z, 16); return; }
   if (q.ba === 'lay') {
     const r = layPage(ui.bp); if (r.need) return refuse(`Под страницей вода: нужно насыпи ${r.need}, у вас ${r.have}`); if (!r.n) return refuse(r.no ? 'Здесь мешают другие постройки' : 'Эта страница уже стоит');
-    const near = buildNear().n; closeSheet(); play('place'); S.cam.x = r.x + r.p.w / 2; S.cam.y = r.y + r.p.h / 2; S.cam.z = Math.min(S.cam.z, 14); toast(r.n === near ? 'Построено' : `Призраков: ${r.n - near}. Подойдите к ним и нажимайте «Построить», или пусть строят роботы` + (r.no ? `. Не поместилось: ${r.no}` : ''));
+    const near = buildNear().n; closeSheet(); play('place'); openMap(r.x + r.p.w / 2, r.y + r.p.h / 2, 14); toast(r.n === near ? 'Построено' : `Призраков: ${r.n - near}. Подойдите к ним и нажимайте «Построить», или пусть строят роботы` + (r.no ? `. Не поместилось: ${r.no}` : ''));
   }
 }
 
