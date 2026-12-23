@@ -358,7 +358,7 @@ const bagList = f => Object.keys(ITEMS).filter(i => S.inv[i] > 0 && (!f || f(i))
 const slot = (s, label) => `<div class="cell"><span>${label}</span><div class="box">${s && s.n ? img(s.i) + `<b>${num(s.n)}</b>` : ''}</div></div>`;
 // Ячейка постройки: нажатие забирает столько, сколько выбрано в ряду «Сколько»
 const cell = (g, s, label) => s && s.n ? `<button class="cell" data-t="${s.i}" data-g="${g}" aria-label="Забрать: ${ITEMS[s.i].n}"><span>${label}</span><div class="box">${img(s.i)}<b>${num(s.n)}</b></div></button>` : slot(null, label);
-const AMT = [['1', '1'], ['5', '5'], ['10', '10'], ['half', 'Половина'], ['all', 'Всё']];
+const AMT = [['1', '1'], ['10', '10'], ['half', 'Половина'], ['all', 'Всё']];
 try { const v = localStorage.getItem('fabrio-amount'); ui.amt = AMT.some(a => a[0] === v) ? v : 'all'; } catch { ui.amt = 'all'; }
 const amount = n => ui.amt === 'all' ? n : ui.amt === 'half' ? Math.ceil(n / 2) : Math.min(n, +ui.amt);
 const amtHTML = () => `<div class="amt"><span>Сколько</span>${AMT.map(([k, t]) => `<button data-am="${k}" class="${ui.amt === k ? 'on' : ''}" aria-pressed="${ui.amt === k}">${t}</button>`).join('')}</div>`;
