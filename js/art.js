@@ -482,11 +482,11 @@ function drawMoving(g, e, now) {
 
 // Ракета: ноль внизу по центру, высота семь клеток
 function rocketShape(g) {
-  g.fillStyle = '#8e3520'; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(s * .9, -2.2); g.lineTo(s * 1.75, -.7); g.lineTo(s * 1.65, 0); g.lineTo(s * .85, -.5); g.fill(); }
-  rr(g, -.65, -.45, 1.3, .45, .1, '#343832');
+  g.fillStyle = '#8e3520'; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(s * .9, -2.2); g.lineTo(s * 1.75, -.7); g.lineTo(s * 1.65, 0); g.lineTo(s * .85, -.5); g.lineJoin = 'round'; g.strokeStyle = '#1c1a17'; g.lineWidth = .18; g.stroke(); g.fill(); }
+  rr(g, -.65, -.45, 1.3, .45, .1, '#1c1a17');
   const hull = k => { g.beginPath(); g.moveTo(-1.05 * k, -.4); g.lineTo(-1.05 * k, -4.6); g.quadraticCurveTo(-1 * k, -6.3, 0, -7); g.quadraticCurveTo(1 * k, -6.3, 1.05 * k, -4.6); g.lineTo(1.05 * k, -.4); g.closePath(); };
-  hull(1.07); g.fillStyle = '#343832'; g.fill(); hull(1); g.fillStyle = grad(g, -1, 0, 1, 0, '#fbf8ee', '#97a09a'); g.fill(); g.save(); hull(1); g.clip(); g.fillStyle = '#f0562e'; g.fillRect(-2, -7.2, 4, 1.3); g.fillRect(-2, -1.6, 4, .4); g.fillStyle = '#34383233'; g.fillRect(-2, -3.1, 4, .07); g.restore();
-  circ(g, 0, -4.5, .5, '#343832'); circ(g, 0, -4.5, .39, '#7fd3dc'); circ(g, -.12, -4.62, .13, '#ffffffbb'); g.fillStyle = '#c24a2a'; g.beginPath(); g.moveTo(0, -2.2); g.lineTo(.22, -.5); g.lineTo(0, .05); g.lineTo(-.22, -.5); g.fill();
+  hull(1); g.strokeStyle = '#1c1a17'; g.lineWidth = .2; g.stroke(); hull(1); g.fillStyle = grad(g, -1, 0, 1, 0, '#fbf8ee', '#97a09a'); g.fill(); g.save(); hull(1); g.clip(); g.fillStyle = '#f0562e'; g.fillRect(-2, -7.2, 4, 1.3); g.fillRect(-2, -1.6, 4, .4); g.fillStyle = '#34383233'; g.fillRect(-2, -3.1, 4, .07); g.restore();
+  circ(g, 0, -4.5, .5, '#343832'); circ(g, 0, -4.5, .39, '#7fd3dc'); circ(g, -.12, -4.62, .13, '#ffffffbb'); g.fillStyle = '#c24a2a'; g.strokeStyle = '#1c1a17'; g.lineWidth = .12; g.beginPath(); g.moveTo(0, -2.2); g.lineTo(.22, -.5); g.lineTo(0, .05); g.lineTo(-.22, -.5); g.closePath(); g.stroke(); g.fill();
 }
 const flightY = t => t < 2.2 ? 0 : (t - 2.2) ** 2 * .95;
 function drawFlight(g, now) {
