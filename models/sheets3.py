@@ -1,5 +1,6 @@
 """Листы третьей партии: персонаж, жуки, черви, гнездо, корабль. Поза запекается в одну сетку и ставится во все повороты."""
 import numpy as np
+from PIL import Image
 import wave3 as Y
 from kit import *
 
@@ -45,9 +46,23 @@ def add(S, TOP, SCALE):
     S['fallen'] = (1.6, 1.6, 4, [lambda y=y: lying(y) for y in (.5, 2.2, 3.9, 5.3)]); TOP['fallen'] = .2
 
 
-def pack(have, cells, S, TOP, SCALE, C, row, to, info):
-    """Все клетки листа обрезаются по общей рамке: [x, y от центра следа в точках, ширина, высота, столбцов, точек на клетку]."""
+def tight(L, ax, ay, c, wide=2048):
+    """Плотный лист: у каждого кадра своя рамка, пустота между ними не хранится. Рамки: [x, y, ширина, высота, сдвиг x, y от точки ax, ay]."""
+    B = []; L = [q.copy() for q in L]
+    for q in L: q.putalpha(q.getchannel('A').point(lambda v: min(255, max(0, round((v - 22) * 1.095)))))      # едва заметный край тени только занимает место
+    for q in L: m = np.asarray(q.getchannel('A')) > 6; ys, xs = np.where(m.any(1))[0], np.where(m.any(0))[0]; B.append((int(xs[0]), int(ys[0]), int(xs[-1]) + 1, int(ys[-1]) + 1))
+    P, x, y, row = {}, 0, 0, 0
+    for i in sorted(range(len(L)), key=lambda i: B[i][1] - B[i][3]):
+        w, h = B[i][2] - B[i][0], B[i][3] - B[i][1]
+        if x + w > wide: x, y, row = 0, y + row + 1, 0
+        P[i] = (x, y); x += w + 1; row = max(row, h)
+    im = Image.new('RGBA', (min(wide, max(P[i][0] + B[i][2] - B[i][0] for i in P)), y + row))
+    for i in P: im.paste(L[i].crop(B[i]), P[i])
+    return im, [c] + [round(v) for i in range(len(L)) for v in (*P[i], B[i][2] - B[i][0], B[i][3] - B[i][1], B[i][0] - ax, B[i][1] - ay)]
+
+
+def pack(have, cells, S, TOP, SCALE, C, to, boxes):
+    """Живое, вагоны, лапы манипуляторов и башня турели лежат плотно; сдвиг считается от центра следа на земле."""
     for n in S:
-        if not n.startswith(('hero-', 'biter', 'spitter', 'worm', 'nest', 'wreck', 'fallen')) or not have(n): continue
-        L = cells(n); w, h, cols, F = S[n]; c = SCALE.get(n, C); m = np.max([np.asarray(q.getchannel('A')) for q in L], 0) > 14; ys, xs = np.where(m.any(1))[0], np.where(m.any(0))[0]; x0, x1, y0, y1 = xs[0], xs[-1] + 1, ys[0], ys[-1] + 1
-        to(row([q.crop((x0, y0, x1, y1)) for q in L], cols), n, 78); info[n] = [round(float(x0 - (w / 2 + .5) * c), 1), round(float(y0 - (h / 2 + .5 + TOP.get(n, 0)) * c), 1), int(x1 - x0), int(y1 - y0), cols, c]
+        if not n.startswith(('hero-', 'biter', 'spitter', 'worm', 'nest', 'wreck', 'fallen', 'arm_', 'turret_head', 'loco', 'wagon', 'tanker')) or not have(n): continue
+        L = cells(n); w, h, cols, F = S[n]; c = SCALE.get(n, C); live = n.startswith(('hero-', 'biter', 'spitter', 'worm', 'fallen')); im, boxes[n] = tight(L, (w / 2 + .5) * c, (h / 2 + .5 + TOP.get(n, 0)) * c, c); to(im, n, 74 if live else 84, 50 if live else 80)

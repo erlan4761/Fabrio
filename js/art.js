@@ -550,7 +550,7 @@ const wreckSprite = () => sprite('wreck', WRECK.w, WRECK.h, g => {
 });
 function drawWreck(g, now) {
   const {x, y, w, h} = WRECK; if (!MODELS.wreck?.(g, x + w / 2, y + h / 2)) g.drawImage(wreckSprite(), x - .5, y - .5, w + 1, h + 1);
-  for (let k = 0; k < 5; k++) { const q = (now / 3600 + k / 5) % 1; g.globalAlpha = (1 - q) * .4; circ(g, x + 1.75 + q * .9 + Math.sin(k * 2 + q * 4) * .1, y + 1.5 - q * 2.4, .13 + q * .42, '#4a423a'); } g.globalAlpha = 1;
+  for (let k = 0; k < 5; k++) { const q = (now / 3600 + k / 5) % 1; g.globalAlpha = Math.min(1, q * 4) * (1 - q) * .4; circ(g, x + 1.9 + q * .9 + Math.sin(k * 2 + q * 4) * .1, y + 1.05 - q * 2.4, .13 + q * .42, '#4a423a'); } g.globalAlpha = 1;
 }
 
 // ---------- земля ----------
