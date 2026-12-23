@@ -124,11 +124,42 @@ function beltSprite(d, from, ph, tier = 0) {
 }
 
 // ---------- машины ----------
+// ---------- рельсы и вагоны ----------
+function trackPart(g, a, b, k) {      // k: 0 насыпь, 1 шпалы, 2 рельсы; a и b — стороны
+  const n = 7, at = f => { if (b === opp(a)) return [1 + DX[a] * (1 - f * 2), 1 + DY[a] * (1 - f * 2), Math.atan2(-DY[a], -DX[a])]; const px = 1 + DX[a] + DX[b], py = 1 + DY[a] + DY[b], u = Math.cos(f * Math.PI / 2), v = Math.sin(f * Math.PI / 2); return [px - DX[b] * u - DX[a] * v, py - DY[b] * u - DY[a] * v, Math.atan2(DY[b] * v - DY[a] * u, DX[b] * v - DX[a] * u)]; };
+  const line = (o, w, c) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); for (let i = 0; i <= n * 2; i++) { const [x, y, q] = at(i / n / 2); g.lineTo(x - Math.sin(q) * o, y + Math.cos(q) * o); } g.stroke(); };
+  if (k === 0) { line(0, 1.62, '#6f6250'); line(0, 1.44, '#8a7c66'); }
+  else if (k === 1) { const m = b === opp(a) ? 4 : 3; for (let i = 0; i < m; i++) { const [x, y, q] = at((i + .5) / m); g.save(); g.translate(x, y); g.rotate(q); rr(g, -.13, -.68, .28, 1.36, .04, '#3d2912'); rr(g, -.12, -.67, .2, 1.32, .04, '#7a5227'); g.restore(); } }
+  else for (const o of [-.44, .44]) { line(o, .17, '#33383a'); line(o - .015, .09, '#b9c4c8'); }
+}
+function drawTrack(g, m) {
+  const w = ways(m), pairs = []; if (!w.length) pairs.push([3, 1]); else if (w.length === 1) pairs.push([w[0], opp(w[0])]);
+  for (const a of w) for (const b of w) if (a < b) pairs.push([a, b]);
+  g.lineCap = 'butt'; for (const k of [0, 1, 2]) for (const [a, b] of pairs) trackPart(g, a, b, k);
+  if (w.length === 1) { const d = opp(w[0]); g.save(); g.translate(1 + DX[d] * .82, 1 + DY[d] * .82); g.rotate(d * Math.PI / 2); rr(g, -.7, -.13, 1.4, .26, .04, '#33261b'); rr(g, -.66, -.11, 1.32, .16, .03, '#d8351c'); g.restore(); }
+}
+const carSprite = type => sprite('car:' + type, 3, 2, g => {       // нос вправо, центр в (1.5, 1)
+  rr(g, .06, .3, 2.95, 1.56, .2, 'rgba(20,14,8,.35)');
+  if (type === 'wagon') { rr(g, .04, .22, 2.92, 1.52, .12, '#2b2118'); rr(g, .08, .24, 2.84, 1.4, .1, grad(g, 0, .2, 0, 1.7, '#b0683a', '#7c3f1d')); rr(g, .26, .42, 2.48, 1.04, .06, '#2b1a10'); rr(g, .29, .46, 2.42, .98, .05, '#4a3220'); for (const x of [.75, 1.45, 2.15]) rr(g, x, .24, .1, 1.4, .02, '#d08a55'); }
+  else {
+    rr(g, .04, .2, 2.92, 1.56, .3, '#14201d'); rr(g, .08, .22, 2.84, 1.44, .28, grad(g, 0, .2, 0, 1.7, '#3f7d74', '#1f4a45')); rr(g, 1.05, .42, 1.75, .98, .42, '#16302c'); rr(g, 1.09, .44, 1.67, .88, .4, grad(g, 0, .44, 0, 1.3, '#7fb8ae', '#2f665e'));
+    for (const x of [1.45, 1.95]) rr(g, x, .43, .09, .9, 0, '#e0a94a'); circ(g, 2.45, .88, .23, '#14201d'); circ(g, 2.45, .88, .15, '#050807'); rr(g, .2, .38, .72, 1.08, .08, '#14201d'); rr(g, .24, .4, .64, .98, .07, '#d8c79a'); rr(g, .32, .5, .48, .3, .04, '#6fb6c8'); rr(g, .32, .98, .48, .3, .04, '#6fb6c8'); circ(g, 2.86, .55, .09, '#fff3b0'); circ(g, 2.86, 1.3, .09, '#fff3b0');
+  }
+});
+function drawTrains(g, x0, y0, x1, y1, now) {
+  for (const t of S.trains) for (let k = t.cars.length - 1; k >= 0; k--) {
+    const p = carPos(t, k), c = t.cars[k]; if (p.x < x0 - 3 || p.x > x1 + 3 || p.y < y0 - 3 || p.y > y1 + 3) continue;
+    if (k) { const [a, b] = railPos(t, t.s - CARLEN * k + .3), [q, w] = railPos(t, t.s - CARLEN * k - .4); g.strokeStyle = '#1c1410'; g.lineWidth = .2; g.beginPath(); g.moveTo(a, b); g.lineTo(q, w); g.stroke(); }
+    g.save(); g.translate(p.x, p.y); g.rotate(p.a + (c.type === 'loco' && k && !t.cars.slice(0, k).some(q => q.type === 'loco') ? Math.PI : 0)); g.drawImage(carSprite(c.type), -2, -1.5, 4, 3); g.restore();
+    if (c.type === 'wagon') { const l = Object.keys(c.inv).slice(0, 2), u = Math.cos(p.a), v = Math.sin(p.a); l.forEach((i, n) => { for (const e of l.length > 1 ? [0] : [-.62, .62]) { const o = l.length > 1 ? (n ? .62 : -.62) : e; g.drawImage(itemIcon(i), p.x + u * o - .42, p.y + v * o - .42, .84, .84); } }); }
+    else if (t.v > .5) for (let n = 0; n < 4; n++) { const q = (now / 1100 + n / 4) % 1; g.globalAlpha = (1 - q) * .4; circ(g, p.x + Math.cos(p.a) * (.9 - q * 2.2), p.y + Math.sin(p.a) * (.9 - q * 2.2) - q * 1.3, .2 + q * .45, '#efe7da'); g.globalAlpha = 1; }
+  }
+}
 function entSprite(type, d, extra = 0) {
   const [W, H] = dims(type, d);
   return sprite(`e:${type}:${d}:${extra}`, W, H, g => {
     const kind = KD(type), tc = TIER[tierOf(type)];
-    if (kind === 'chest') { const c = {chest: ['#c98f4e', '#94602b', '#5a3615', '#6b4319'], iron_chest: ['#d3dcdf', '#8b9ba2', '#434f55', '#62717a'], steel_chest: ['#a9b8d6', '#5e6f92', '#2a3349', '#3c4a68']}[type]; body(g, .08, .1, .84, .82, .07, c[0], c[1], c[2]); g.strokeStyle = c[3]; g.lineWidth = .04; for (const y of [.33, .55]) { g.beginPath(); g.moveTo(.13, y); g.lineTo(.87, y); g.stroke(); } rr(g, .42, .4, .16, .2, .03, '#e6dcc4'); }
+    if (kind === 'chest' && type !== 'wagon') { const c = {chest: ['#c98f4e', '#94602b', '#5a3615', '#6b4319'], iron_chest: ['#d3dcdf', '#8b9ba2', '#434f55', '#62717a'], steel_chest: ['#a9b8d6', '#5e6f92', '#2a3349', '#3c4a68']}[type]; body(g, .08, .1, .84, .82, .07, c[0], c[1], c[2]); g.strokeStyle = c[3]; g.lineWidth = .04; for (const y of [.33, .55]) { g.beginPath(); g.moveTo(.13, y); g.lineTo(.87, y); g.stroke(); } rr(g, .42, .4, .16, .2, .03, '#e6dcc4'); }
     if (kind === 'furnace') {
       if (type === 'electric_furnace') { body(g, .1, .1, 2.8, 2.8, .25, '#e6e0d2', '#9a9384', '#3b3730'); bolts(g, .34, .34, 2.32, 2.24); rr(g, .55, .5, 1.9, 1.75, .3, '#3b3730'); rr(g, .65, .58, 1.7, 1.55, .25, '#1b1613'); for (const x of [.35, 2.35]) rr(g, x, 2.42, .3, .14, .05, '#4fb0c8'); return; }
       if (type === 'furnace') body(g, .1, .08, 1.8, 1.82, .5, '#cbbd9f', '#8d7d61', '#51442f'); else body(g, .1, .08, 1.8, 1.82, .22, '#b3bfd2', '#5f6d86', '#2a3349');
@@ -209,6 +240,9 @@ function entSprite(type, d, extra = 0) {
     }
     if (type === 'accumulator') { body(g, .12, .3, 1.76, 1.6, .16, '#c9b98d', '#8a7a52', '#3a301b'); for (const x of [.55, 1.45]) { rr(g, x - .27, .02, .54, 1.3, .12, '#3a301b'); rr(g, x - .22, .06, .44, 1.2, .1, grad(g, x - .22, 0, x + .22, 0, '#e9e4d2', '#9a937d')); rr(g, x - .22, .32, .44, .13, 0, '#c4622a'); rr(g, x - .12, -.1, .24, .18, .04, '#5d6b70'); } rr(g, .4, 1.45, 1.2, .24, .05, '#1c2620'); }
     if (type === 'lamp') { circ(g, .56, .62, .34, 'rgba(20,14,8,.3)'); circ(g, .5, .52, .36, '#2b3437'); circ(g, .5, .5, .3, '#8b989c'); circ(g, .5, .48, .22, '#e8ecdf'); circ(g, .44, .42, .07, '#fff'); }
+    if (type === 'rail') drawTrack(g, extra);
+    if (type === 'station') { body(g, .1, .5, 1.8, 1.4, .12, '#a9a493', '#6b6757', '#2f2c22'); bolts(g, .3, .72, 1.4, .92); rr(g, .93, -.2, .14, 1.4, .04, '#2a3349'); rr(g, .35, -.45, 1.3, .72, .1, '#14201d'); rr(g, .4, -.41, 1.2, .6, .08, '#d8351c'); }
+    if (isCar(type)) { g.save(); g.scale(.66, .66); g.drawImage(carSprite(type), -.48, 0, 4, 3); g.restore(); }
     if (type === 'turret') { body(g, .1, .16, 1.8, 1.74, .3, '#9aa88f', '#5f6c57', '#2c3428'); bolts(g, .32, .38, 1.36, 1.24); circ(g, 1, 1, .62, '#2c3428'); }
     if (type === 'wall') {
       const m = extra, on = q => m >> q & 1; rr(g, .12, .2, .9, .82, .1, 'rgba(20,14,8,.3)');
@@ -259,6 +293,7 @@ function drawMoving(g, e, now) {
     circ(g, cx, cy, r * .5, '#00000070'); circ(g, cx, cy, r * .3, '#e8e0d0');
     if (e.on) { g.globalAlpha = .5; for (let k = 0; k < 3; k++) { const q = (now / 900 + k / 3) % 1; g.globalAlpha = (1 - q) * .35; circ(g, e.type === 'drill' ? cx + .9 : e.x + 1.6 + q * .3, e.y + (e.type === 'drill' ? 2.4 : 1.5) - q * 1.1, .1 + q * .22, '#efe7da'); } g.globalAlpha = 1; }
   } else if (e.type === 'accumulator') { const q = e.charge / 5000; if (q > .01) rr(g, e.x + .44, e.y + 1.49, 1.12 * q, .16, .03, e.flow < -.01 ? '#f3a33c' : '#7fd67f'); }
+  else if (e.type === 'station') { g.fillStyle = '#fff'; g.font = "700 .58px 'Exo 2',sans-serif"; g.textAlign = 'center'; g.fillText(e.no || '', cx, e.y + .1); }
   else if (e.type === 'lamp') { if (e.on) circ(g, cx, cy - .02, .24, '#fff2b0'); }
   else if (e.type === 'electric_furnace') { if (e.on) { g.globalAlpha = .75 + .25 * Math.sin(now / 160); rr(g, e.x + .75, e.y + .68, 1.5, 1.35, .2, grad(g, 0, e.y + .6, 0, e.y + 2, '#ff6a21', '#ffd36a')); g.globalAlpha = 1; } }
   else if (/^pipe/.test(e.type) || e.type === 'tank') {
@@ -473,6 +508,7 @@ function drawMap(cv, z, ox, oy) {      // ox, oy: сдвиг карты паль
   for (const f of S.foes) if (S.seen.has(polKey(f.x, f.y))) circ(g, X(f.x), Y(f.y), 1.8, '#ff2f5e');
   for (const c of S.corpses) { g.strokeStyle = '#fff'; g.lineWidth = 2; const x = X(c.x), y = Y(c.y); g.beginPath(); g.moveTo(x - 4, y - 4); g.lineTo(x + 4, y + 4); g.moveTo(x + 4, y - 4); g.lineTo(x - 4, y + 4); g.stroke(); }
   if (S.wreck) { circ(g, X(0), Y(0), 4, '#f0562e'); }
+  for (const t of S.trains) { const p = carPos(t, 0); if (on(p.x, p.y, 5)) { circ(g, X(p.x), Y(p.y), 5, '#1c1410'); circ(g, X(p.x), Y(p.y), 3.6, '#4fd0b8'); } }
   circ(g, X(S.me.x), Y(S.me.y), 5.5, '#1c1410'); circ(g, X(S.me.x), Y(S.me.y), 4, '#fff');
 }
 
@@ -485,6 +521,7 @@ function drawNight(g, W, H, dpr, z, x0, y0) {
   const d = dark.getContext('2d'); d.globalCompositeOperation = 'source-over'; d.globalAlpha = 1; d.clearRect(0, 0, w, h); d.fillStyle = `rgba(9,13,38,${a})`; d.fillRect(0, 0, w, h); d.globalCompositeOperation = 'destination-out';
   const k = z / 4, hole = (x, y, r, v) => { const X = (x - x0) * k, Y = (y - y0) * k, R = r * k; if (X < -R || X > w + R || Y < -R || Y > h + R) return; d.globalAlpha = v; d.drawImage(glow, X - R, Y - R, R * 2, R * 2); };
   hole(S.me.x, S.me.y - .4, 7.5, .85);
+  for (const t of S.trains) { const p = carPos(t, 0); hole(p.x + Math.cos(p.a) * 4, p.y + Math.sin(p.a) * 4, 7, .9); }
   for (const e of S.ents) if (e.on) { if (e.type === 'lamp') hole(e.x + .5, e.y + .5, 10, e.lit); else if (KD(e.type) === 'furnace' || e.type === 'boiler') hole(e.x + e.w / 2, e.y + e.h / 2, 3.2, .7); else if (e.type === 'lab') hole(e.x + 1.5, e.y + 1.5, 3, .5); }
   for (const f of fx) if (f.k === 'fire') hole(f.a, f.b, f.r * 2.5, .8); else if (f.k === 'gun') hole(f.a, f.b, 2, .6);
   if (flight) hole(flight.x + 4.5, flight.y + 4 - Math.min(40, flightY(flight.launch)), 16, 1);
@@ -506,7 +543,8 @@ function drawWorld(g, W, H, dpr, now, ui) {
   g.setTransform(k, 0, 0, k, ox, oy);
   const vis = S.ents.filter(e => e.x + e.w > x0 - 1 && e.x < x1 + 1 && e.y + e.h > y0 - 1 && e.y < y1 + 1);
   for (let j = Math.floor(y0 / CH); j <= Math.floor(y1 / CH); j++) for (let i = Math.floor(x0 / CH); i <= Math.floor(x1 / CH); i++) for (const w of chunkAt(i, j).wells) g.drawImage(wellSprite(), w.x - .5, w.y - .5, 2, 2);
-  const belts = vis.filter(isLane), rest = vis.filter(e => !isLane(e)).sort((a, b) => a.y + a.h - b.y - b.h), phase = v => Math.floor(S.t * DT * v * 16) % 8;
+  for (const e of vis) if (e.type === 'rail') g.drawImage(entSprite('rail', 0, e.lk ?? links(e)), e.x - .5, e.y - .5, 3, 3);
+  const belts = vis.filter(isLane), rest = vis.filter(e => !isLane(e) && e.type !== 'rail').sort((a, b) => a.y + a.h - b.y - b.h), phase = v => Math.floor(S.t * DT * v * 16) % 8;
   const tilesOf = e => e.sub ? e.sub.map((s, i) => { const [a, b] = rot(e.type, i, 0, e.d); return [s, e.x + a, e.y + b]; }) : [[e, e.x, e.y]];
   for (const e of belts) for (const [, x, y] of tilesOf(e)) g.drawImage(beltSprite(e.d, e.from ?? e.d, phase(BUILD[e.type].v), tierOf(e.type)), 32, 32, 64, 64, x, y, 1.01, 1.01);
   for (const e of belts) for (const [seg, x, y] of tilesOf(e)) for (let s = 0; s < 2; s++) for (const o of seg.l[s]) {
@@ -516,12 +554,13 @@ function drawWorld(g, W, H, dpr, now, ui) {
   }
   for (const e of belts) if (e.io || e.sub) g.drawImage(entSprite(e.type, e.d, e.io || 0), e.x - .5, e.y - .5, e.w + 1, e.h + 1);
   for (const e of rest) if (KD(e.type) !== 'pole') { g.drawImage(entSprite(e.type, BUILD[e.type].dir ? e.d : 0, e.type === 'pipe' ? e.mask || 0 : e.type === 'wall' ? wallMask(e) : 0), e.x - .5, e.y - .5, e.w + 1, e.h + 1); drawMoving(g, e, now); }
+  drawTrains(g, x0, y0, x1, y1, now);
   for (const e of rest) if (/inserter/.test(e.type)) drawArm(g, e);
   if (S.wreck) drawWreck(g, now);
   drawFoes(g, x0, y0, x1, y1, now);
   const my = Math.floor(S.me.y);
   for (let y = Math.floor(y0) - 1; y <= y1 + 1; y++) {
-   if (y === my && !flight) drawMe(g, S.me, now, ui.mine);
+   if (y === my && !flight && !S.ride) drawMe(g, S.me, now, ui.mine);
    for (let x = Math.floor(x0) - 1; x <= x1 + 1; x++) { const t = tile(x, y); if (t.tree) { const s = 1 + (hash(x, y, 44) - .5) * .4; g.drawImage(treeSprite(t.tree), x + .5 - 1.5 * s, y + .3 - 1.7 * s, 3 * s, 3 * s); } }
   }
   for (const e of rest) if (KD(e.type) === 'pole') g.drawImage(entSprite(e.type, 0), e.x - .5, e.y - .5, e.w + 1, e.h + 1);
@@ -544,6 +583,7 @@ function drawOverlay(g, vis, now, ui) {
   if (type || ui.remove || ui.paste) { g.setLineDash([.4, .3]); g.lineWidth = .07; g.strokeStyle = 'rgba(255,255,255,.5)'; circ(g, S.me.x, S.me.y, REACH); g.stroke(); g.setLineDash([]); }
   if (type === 'turret') { g.lineWidth = .07; g.strokeStyle = 'rgba(255,120,90,.8)'; for (const e of [...vis.filter(e => e.type === 'turret'), ui.ghost].filter(Boolean)) { circ(g, e.x + 1, e.y + 1, 18); g.stroke(); } }
   if (ui.paste) { g.lineWidth = .1; for (const e of vis) if (canMake(e.type, ui.paste)) { g.strokeStyle = e.rec === ui.paste ? '#7fd67f' : '#f3a33c'; rr(g, e.x + .05, e.y + .05, e.w - .1, e.h - .1, .15); g.stroke(); } }
+  const tr = ui.sheet === 'train' && S.trains.find(t => t.id === ui.train); if (tr) for (let k = 0; k < tr.cars.length; k++) { const p = carPos(tr, k); g.save(); g.translate(p.x, p.y); g.rotate(p.a); g.strokeStyle = '#fff'; g.lineWidth = .08; rr(g, -1.6, -.95, 3.2, 1.9, .2); g.stroke(); g.restore(); }
   if (ui.path && ui.path.length) { const [a, b] = ui.path[ui.path.length - 1]; g.lineWidth = .08; g.strokeStyle = '#fff'; circ(g, a, b, .25 + .06 * Math.sin(now / 150)); g.stroke(); }
   if (ui.near && S.mode === 2 && !type) { const n = ui.near; g.strokeStyle = '#ffd34d'; g.lineWidth = .09; if (n.e) rr(g, n.e.x - .03, n.e.y - .03, n.e.w + .06, n.e.h + .06, .15); else rr(g, n.x + .03, n.y + .03, .94, .94, .2); g.stroke(); }
   if (ui.sel && !ui.sel.dead) { const e = ui.sel; g.strokeStyle = '#fff'; g.lineWidth = .08; rr(g, e.x - .04, e.y - .04, e.w + .08, e.h + .08, .15); g.stroke(); if (/drill/.test(e.type)) markOut(g, e.type, e.x, e.y, e.d); drawPorts(g, e.type, e.x, e.y, e.d, e.rec); }

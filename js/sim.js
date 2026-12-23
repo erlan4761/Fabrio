@@ -146,6 +146,7 @@ function cantPlace(type, x, y, d, self) {
     if (t.ore) ore = true;
   }
   if (type === 'pumpjack' && !wellAt(x + 1, y + 1)) return 'Вышку ставят на нефтяную скважину';
+  if ((type === 'rail' || type === 'station') && (x & 1 || y & 1)) return 'Рельсы ложатся через клетку';
   const a = BUILD[type].area;
   if (a === 0 && !ore) return 'Под буром нет руды';
   if (a && !ore) { for (let j = -a; j < h + a; j++) for (let i = -a; i < w + a; i++) if (tile(x + i, y + j).ore) return null; return 'Под буром нет руды'; }
@@ -159,6 +160,7 @@ function newEnt(type, x, y, d) {
   if (KD(type) === 'splitter') { e.sub = [{l: [[], []]}, {l: [[], []]}]; e.alt = [0, 0]; }
   if (type === 'lab') { e.inp = {}; e.cur = null; e.prog = 0; }
   if (/inserter/.test(type)) { e.hold = null; e.a = 0; }
+  if (type === 'rail') e.con = 0;
   if (type === 'accumulator') e.charge = 0;
   if (type === 'pumpjack') e.prog = 0;
   if (/drill/.test(type)) { e.out = null; e.prog = 0; }
@@ -235,7 +237,7 @@ function rotateEnt(e) {
 
 // ---------- персонаж ----------
 // Через мелочь (ленты, трубы, столбы, манипуляторы) можно перешагнуть, крупное обходим
-const WALK = 6.5, REACH = 10, DIG = 3, STEP_OVER = /belt|under|splitter|pipe|^pole|^medium|inserter|lamp/, R = .24;
+const WALK = 6.5, REACH = 10, DIG = 3, STEP_OVER = /belt|under|splitter|pipe|^pole|^medium|inserter|lamp|rail/, R = .24;
 function solid(x, y) {
   const a = Math.floor(x), b = Math.floor(y), t = tile(a, b), e = entAt(a, b);
   return !!t.water || inWreck(a, b) || nestGrid.has(K(a, b)) || (e && !STEP_OVER.test(e.type)) || (t.tree > 0 && Math.hypot(x - a - .5, y - b - .5) < .38);
@@ -383,6 +385,7 @@ function rebuild() {
       st.pop(); if (!seen.has(s)) { seen.add(s); laneOrder.push([s, BUILD[o.type].v * DT, o.alt]); }
     }
   }
+  railRebuild();
   // трубы
   syncFluids();
   if (steamNets) for (const n of steamNets) for (const e of n.members) e.st = n.pool / n.members.length;
@@ -582,9 +585,9 @@ function setRecipe(e, r) {
 }
 function tickInserter(e) {
   const b = BUILD[e.type], back = (e.d + 2) % 4; e.stat = ''; e.on = false;
-  const n = b.reach || 1, tx = e.x + DX[e.d] * n, ty = e.y + DY[e.d] * n, sx = e.x + DX[back] * n, sy = e.y + DY[back] * n, dst = entAt(tx, ty);
+  const n = b.reach || 1, tx = e.x + DX[e.d] * n, ty = e.y + DY[e.d] * n, sx = e.x + DX[back] * n, sy = e.y + DY[back] * n, dst = graspAt(tx, ty);
   if (!e.hold && e.a <= 0) {
-    const s = entAt(sx, sy);
+    const s = graspAt(sx, sy);
     if (!s) { e.stat = 'input'; return; }
     if (b.burner && (!e.fuel || e.fuel.n < 2)) {
       const f = takeOne(s, i => FUEL(i) && slotRoom(e.fuel, i, 5) > 0, sx, sy);
@@ -622,6 +625,7 @@ function tick() {
     }
   }
   tickPower();
+  tickTrains();
   tickWar();
   if (flight) tickFlight();
   const q = S.queue[0];
@@ -634,9 +638,9 @@ function tick() {
 function resetWorld() { grid = new Map(); chunks = new Map(); cells = new Map(); nets = new Map(); steamNets = null; flight = null; dirty = true; start = startPatches(); }
 function newGame(seed) {
   S = {seed: seed ?? Math.floor(Math.random() * 1e9), t: 0, ents: [], wires: [], inv: {burner_drill: 1, furnace: 1, iron_plate: 8, wood: 2}, made: {}, auto: {}, queue: [], mined: new Map(), wells: new Map(), goal: 0, tech: {}, rq: [], rp: {}, mode: S?.mode || 1, wreck: true, cam: {x: 0, y: 0, z: 34}};
-  nestGrid = new Map(); resetWorld(); warInit({}); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
+  nestGrid = new Map(); resetWorld(); warInit({}); trainInit({}); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
 }
-const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt', 'hp', 'ammo', 'rounds', 'rk', 'fl', 'mods', 'bonus', 'parts', 'charge'];
+const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt', 'hp', 'ammo', 'rounds', 'rk', 'fl', 'mods', 'bonus', 'parts', 'charge', 'con', 'no'];
 function packEnt(e) {
   const o = {}; for (const k of KEEP) if (e[k] !== undefined && e[k] !== null) o[k] = typeof e[k] === 'number' ? Math.round(e[k] * 1e3) / 1e3 : e[k];
   const ls = segsOf(e).flatMap(s => s.l); if (ls.some(l => l.length)) o.l = ls.map(l => l.map(q => [q.i, Math.round(q.p * 1e3) / 1e3]));
@@ -652,12 +656,12 @@ function saveData() {
   if (steamNets) for (const n of steamNets) for (const e of n.members) e.st = Math.round(n.pool / n.members.length);
   const ents = S.ents.map(packEnt);
   const {seed, t, inv, made, auto, queue, goal, cam, mode, me, wreck, tech, rq, rp, wins, wonAt} = S;
-  return JSON.stringify({...warSave(), v: 1, at: Date.now(), seed, t, inv, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, wins, wonAt, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], wells: [...S.wells], ents});
+  return JSON.stringify({...warSave(), ...trainSave(), v: 1, at: Date.now(), seed, t, inv, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, wins, wonAt, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], wells: [...S.wells], ents});
 }
 function loadData(str) {
   const o = JSON.parse(str); if (o.v !== 1) throw new Error('version');
   S = {...o, wires: [], mined: new Map(o.mined), wells: new Map(o.wells || []), ents: []};
-  resetWorld(); warInit(o);
+  resetWorld(); warInit(o); trainInit(o);
   for (const s of o.ents) {
     if (!BUILD[s.type]) continue;
     const e = unpackEnt(s);

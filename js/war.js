@@ -11,7 +11,7 @@ const NEST = {hive: {hp: 350, size: 3, arm: [2, .15]}, worm: {hp: 200, size: 2, 
 const AMMO = {mag: 5, pmag: 8}, MAGSIZE = 10, GUNS = {smg: {rate: 10, range: 18}, pistol: {rate: 4, range: 15}};
 const ARMOR = {heavy_armor: [6, .3], light_armor: [3, .2]};
 const POLLUTE = {burner_drill: 12, drill: 10, furnace: 2, steel_furnace: 4, boiler: 30, assembler: 4, assembler2: 3, pumpjack: 10, refinery: 6, chem: 4, electric_furnace: 1, assembler3: 2};   // в минуту
-const MAXHP = {burner_drill: 150, drill: 300, furnace: 200, steel_furnace: 300, assembler: 300, assembler2: 350, chest: 100, iron_chest: 200, steel_chest: 350, boiler: 200, engine: 400, turret: 400, wall: 350, splitter: 170, fast_splitter: 180, big_pole: 150, lab: 150, pump: 150, inserter: 150, pumpjack: 200, refinery: 350, chem: 300, tank: 500, electric_furnace: 350, assembler3: 400, silo: 5000, solar: 200, accumulator: 150};
+const MAXHP = {burner_drill: 150, drill: 300, furnace: 200, steel_furnace: 300, assembler: 300, assembler2: 350, chest: 100, iron_chest: 200, steel_chest: 350, boiler: 200, engine: 400, turret: 400, wall: 350, splitter: 170, fast_splitter: 180, big_pole: 150, lab: 150, pump: 150, inserter: 150, pumpjack: 200, refinery: 350, chem: 300, tank: 500, electric_furnace: 350, assembler3: 400, silo: 5000, station: 250, solar: 200, accumulator: 150};
 const maxHp = e => MAXHP[e.type] || 100, HP = 250, SAFE = 130, NCELL = 64;
 Object.assign(events, {shot() {}, boom() {}, lost() {}, hurt() {}, died() {}, found() {}});
 let nestGrid = new Map(), alive = [];
@@ -184,7 +184,7 @@ function think(f) {              // выбор цели, несколько ра
   if (f.m === 'i') return;
   if (f.tg && !f.tg.dead) return; f.tg = null;
   let b = null, bd = f.path && f.path.length > 1 ? 14 : 30;
-  for (const e of S.ents) { const mil = e.type === 'turret'; if (!mil && f.path && f.path.length > 1) continue; const d = distEnt(f, e) - (mil ? 10 : POLLUTE[e.type] ? 5 : 0); if (d < bd) { bd = d; b = e; } }
+  for (const e of S.ents) { if (e.type === 'rail') continue; const mil = e.type === 'turret'; if (!mil && f.path && f.path.length > 1) continue; const d = distEnt(f, e) - (mil ? 10 : POLLUTE[e.type] ? 5 : 0); if (d < bd) { bd = d; b = e; } }
   f.tg = b;
   if (!b && !(f.path && f.path.length)) f.idle = (f.idle || 0) + 1;      // цель пропала: ищем новую или уходим
   if (f.idle > 3) { f.idle = 0; let t = null, d0 = 200; for (const e of S.ents) if (POLLUTE[e.type]) { const d = distEnt(f, e); if (d < d0) { d0 = d; t = e; } } f.path = t && landPath(f.x, f.y, t.x, t.y); if (!f.path) f.dead = true; }
@@ -219,7 +219,7 @@ function tickNests() {
     if (n.hp < NEST[n.k].hp) n.hp = Math.min(NEST[n.k].hp, n.hp + 1.2 / 5);
     if (n.k === 'worm') {
       n.cd = (n.cd || 0) - .2; if (n.cd > 0) continue; let t = d < NEST.worm.range ? S.me : null;
-      if (!t) for (const e of S.ents) if (distEnt({x, y}, e) < NEST.worm.range) { t = e; break; }
+      if (!t) for (const e of S.ents) if (e.type !== 'rail' && distEnt({x, y}, e) < NEST.worm.range) { t = e; break; }
       if (t) { const p = t === S.me ? t.x : t.x + t.w / 2, q = t === S.me ? t.y : t.y + t.h / 2; n.a = Math.atan2(q - y, p - x); n.cd = 2; events.shot(x, y - .8, p, q, 'acid'); if (t === S.me) hitMe(NEST.worm.dmg); else hitEnt(t, NEST.worm.dmg); }
     } else if (d < 50) {
       n.cd = (n.cd ?? 1) - .2; if (n.cd > 0) continue; n.cd = 6 - 3.5 * S.evo;

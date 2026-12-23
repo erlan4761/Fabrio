@@ -12,6 +12,8 @@ const SOUNDS = {          // [что, параметры]: noise — шум че
   tap: [['noise', {f: [3400, 2600], q: 3, d: .022, v: .3}]],
   no: [['tone', {f: [240, 200], d: .13, v: .22, w: 'square'}]],
   craft: [['tone', {f: [1050, 1050], d: .07, v: .16}], ['noise', {f: [2600, 1800], q: 3, d: .05, v: .3}]],
+  horn: [0, .02].flatMap((t, i) => [['tone', {t, f: [[392, 494][i], [388, 490][i]], d: .75, v: .3, w: 'sawtooth'}]]),
+  brake: [['noise', {f: [3200, 2400], q: 6, d: .5, v: .25}], ['noise', {t: .1, f: [900, 300], q: 1, d: .6, v: .3}]],
   tech: [523, 659, 784, 1047].map((f, i) => ['tone', {t: i * .1, f: [f, f], d: .3, v: .24, w: 'triangle'}]),
   win: [392, 523, 659, 784, 1047, 1319].map((f, i) => ['tone', {t: i * .17, f: [f, f], d: .6, v: .24, w: 'triangle'}]),
   gun: [['noise', {f: [3200, 500], q: .7, d: .07, v: .55}], ['tone', {f: [380, 110], d: .06, v: .35, w: 'square'}]],
@@ -89,6 +91,7 @@ function play(name, x, y, k = 1) {
 function humLevels() {
   const top = {}, sum = {}, R = earR(), z = zoomEar(); if (!z) return top;
   for (const e of S.ents) if (e.on || e.load > .02) { const k = loopOf(e.type); if (!k) continue; const v = heard(e.x + e.w / 2, e.y + e.h / 2, R + e.w / 2) * (e.load ?? 1); if (v) { top[k] = Math.max(top[k] || 0, v); sum[k] = (sum[k] || 0) + v; } }
+  for (const t of S.trains) if (t.v > .5) { const [x, y] = railPos(t, t.s), v = heard(x, y, R + 4) * Math.min(1, .4 + t.v / 15); if (v) { top.steam = Math.max(top.steam || 0, v); sum.steam = Math.max(sum.steam || 0, v); } }
   for (const k in top) top[k] = z * Math.min(1, top[k] + (sum[k] - top[k]) * .06);
   return top;
 }

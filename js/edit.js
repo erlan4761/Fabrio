@@ -11,6 +11,7 @@ function note(r) {
 const at = (x, y) => [x + .5, y + .5], midOf = e => [e.x + e.w / 2, e.y + e.h / 2];
 
 function doPlace(type, x, y, d) {
+  if (isCar(type)) { const why = addCar(type, x, y); if (!why) events.sfx('place', x + 1, y + 1, 3); return why; }
   const old = entAt(x, y), was = old && {type: old.type, d: old.d}, why = place(type, x, y, d); if (why) return why;
   const e = entAt(x, y);
   if (old === e) { if (was.d !== e.d) { note({k: 'turn', type, x, y, d: was.d}); events.sfx('turn', ...at(x, y)); } return null; }
@@ -18,6 +19,7 @@ function doPlace(type, x, y, d) {
 }
 function doRemove(e) {
   if (e === flight) return 'Ракета уже взлетает';
+  if (e.type === 'rail' && taken(e.x, e.y)) return 'По этим рельсам идёт поезд';
   if (e.nodes) { if (dirty) rebuild(); syncFluids(); }       // запомнить, сколько жидкости было внутри
   const s = JSON.parse(JSON.stringify(packEnt(e))); delete s.st;
   note({k: 'remove', type: e.type, x: e.x, y: e.y, s}); events.sfx('remove', ...midOf(e), e.w); removeEnt(e); return null;
@@ -53,9 +55,11 @@ function restore(s) {
 }
 function undoOne(r) {
   if (r.k === 'remove') return restore(r.s);
+  if (r.k === 'car') { const t = S.trains.find(q => q.id === r.id); if (t && t.v) return 'Поезд уже едет'; if (t) { const k = r.type === 'loco' ? 0 : t.cars.map(c => c.type).lastIndexOf('wagon'); if (k >= 0) dropCar(t, k); } return null; }
   const e = entAt(r.x, r.y); if (!e || e.type !== r.type || e.x !== r.x || e.y !== r.y) return null;      // этой постройки уже нет
   if (r.k === 'recipe') setRecipe(e, r.rec);
-  else if (r.k === 'place') { if (e === flight) return 'Ракета уже взлетает'; if (r.was) return place(r.was.type, r.x, r.y, r.was.d); removeEnt(e); }
+  else if (r.k === 'con') { if (taken(e.x, e.y)) return 'По этим рельсам идёт поезд'; e.con = r.con; dirty = true; }
+  else if (r.k === 'place') { if (e === flight) return 'Ракета уже взлетает'; if (e.type === 'rail' && taken(e.x, e.y)) return 'По этим рельсам идёт поезд'; if (r.was) return place(r.was.type, r.x, r.y, r.was.d); removeEnt(e); }
   else if (r.k === 'turn') {
     if (dirty) rebuild();
     if (KD(e.type) === 'under' && e.pair) { if (e.d !== r.d) rotateEnt(e); return null; }

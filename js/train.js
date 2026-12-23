@@ -1,0 +1,171 @@
+'use strict';
+// Рельсы и поезда. Без рисования и интерфейса.
+// Участок пути занимает 2 на 2 клетки и помнит, с какими соседями соединён (con, по биту на сторону).
+// Поезд едет по списку участков tr от хвоста к голове; s — сколько клеток от начала списка до носа поезда.
+const CELLW = 2, CARLEN = 3.2, CAROFF = 1.6, VMAX = 20, BRAKE = 7;
+const WAITS = [['idle', '5 секунд без погрузки'], ['full', 'Пока не заполнится'], ['empty', 'Пока не опустеет'], ['time', '30 секунд']];
+const isCar = t => t === 'loco' || t === 'wagon', opp = d => (d + 2) % 4;
+let docked = new Map(), dockT = true;      // клетка -> вагон стоящего поезда
+const railAt = (x, y) => { const e = entAt(x, y); return e && e.type === 'rail' ? e : null; };
+const railNext = (e, d) => railAt(e.x + DX[d] * 2, e.y + DY[d] * 2);
+const links = e => { let m = 0; for (let d = 0; d < 4; d++) if (e.con >> d & 1) { const n = railNext(e, d); if (n && n.con >> opp(d) & 1) m |= 1 << d; } return m; };
+const ways = m => [0, 1, 2, 3].filter(d => m >> d & 1);
+const lenOf = t => t.cars.length * CARLEN - .2;
+
+// ---------- прокладка ----------
+function linkRails(a, d) {
+  const b = railNext(a, d); if (!b) return; if (a.con >> d & 1 && b.con >> opp(d) & 1) return;
+  for (const [e, q] of [[a, d], [b, opp(d)]]) if (!(e.con >> q & 1)) { note({k: 'con', type: 'rail', x: e.x, y: e.y, d: 0, con: e.con}); e.con |= 1 << q; }
+  dirty = true;
+}
+// join: присоединить к свободным концам соседних путей
+function layRail(x, y, join) {
+  const was = railAt(x, y); if (was) return null;
+  const why = doPlace('rail', x, y, 0); if (why) return why;
+  const e = railAt(x, y); if (join) for (let d = 0; d < 4; d++) { const n = railNext(e, d); if (n && ways(links(n)).length < 2) linkRails(e, d); }
+  return null;
+}
+function railRebuild() {
+  let top = 0; for (const e of S.ents) if (e.type === 'station') top = Math.max(top, e.no || 0);
+  for (const e of S.ents) if (e.type === 'rail') e.lk = links(e); else if (e.type === 'station') {
+    if (!e.no) e.no = ++top; e.rail = null;
+    for (const d of [2, 0, 1, 3]) { const r = railNext(e, d); if (r && (!e.rail || links(r) & (1 << (d + 1) % 4 | 1 << (d + 3) % 4))) { e.rail = r; if (links(r) & (1 << (d + 1) % 4)) break; } }
+  }
+  for (const t of S.trains) {        // путь впереди разобрали: остановиться у обрыва
+    const k = t.tr.findIndex((c, i) => i && (!railAt(c.x, c.y) || !(railAt(c.x, c.y).lk >> c.a & 1)));
+    if (k > 0 && k * 2 >= t.s) { t.tr.length = k; t.go = null; t.tr[k - 1].b = opp(t.tr[k - 1].a); t.halt = true; }
+  }
+}
+const stationNo = n => S.ents.find(e => e.type === 'station' && e.no === n);
+
+// ---------- положение на пути ----------
+function railPos(t, d) {
+  const i = Math.max(0, Math.min(t.tr.length - 1, Math.floor(d / 2))), c = t.tr[i], f = Math.max(0, Math.min(1, d / 2 - i)), cx = c.x + 1, cy = c.y + 1, {a, b} = c;
+  if (b === opp(a)) return [cx + DX[a] * (1 - f * 2), cy + DY[a] * (1 - f * 2)];
+  const px = cx + DX[a] + DX[b], py = cy + DY[a] + DY[b], u = Math.cos(f * Math.PI / 2), v = Math.sin(f * Math.PI / 2);
+  return [px - DX[b] * u - DX[a] * v, py - DY[b] * u - DY[a] * v];
+}
+// Вагон k, считая от головы: центр и угол
+function carPos(t, k) { const m = t.s - CARLEN * k - 1.5, [x, y] = railPos(t, m + 1), [p, q] = railPos(t, m - 1); return {x: (x + p) / 2, y: (y + q) / 2, a: Math.atan2(y - q, x - p)}; }
+const headLoco = t => Math.max(0, t.cars.findIndex(c => c.type === 'loco'));
+function trainAt(x, y) {
+  for (const t of S.trains) for (let k = 0; k < t.cars.length; k++) { const p = carPos(t, k), dx = x - p.x, dy = y - p.y, u = Math.abs(dx * Math.cos(p.a) + dy * Math.sin(p.a)), v = Math.abs(dy * Math.cos(p.a) - dx * Math.sin(p.a)); if (u < 1.6 && v < 1) return {t, k}; }
+  return null;
+}
+const taken = (x, y, but) => S.trains.some(t => t !== but && t.tr.some(c => c.x === x && c.y === y));
+function trim(t) { while ((t.s - lenOf(t)) >= 2 && t.tr.length > 1) { t.tr.shift(); t.s -= 2; } }
+function flip(t) {
+  const full = t.tr.length * 2, tail = t.s - lenOf(t);
+  t.tr = t.tr.reverse().map(c => ({x: c.x, y: c.y, a: c.b, b: c.a})); t.s = full - tail; t.cars.reverse(); trim(t);
+}
+// Продлить путь назад под хвостом, чтобы хватило места на n клеток. Возвращает false, если рельсов нет
+function backUp(t, need) {
+  const add = []; let c = t.tr[0], room = t.s - lenOf(t);
+  while (room < need - 1e-6) {
+    const r = railAt(c.x, c.y), n = r && links(r) >> c.a & 1 ? railNext(r, c.a) : null; if (!n || taken(n.x, n.y, null)) return false;
+    const b = opp(c.a), a = ways(links(n)).filter(d => d !== b).sort((p, q) => (q === opp(b)) - (p === opp(b)))[0] ?? opp(b);
+    c = {x: n.x, y: n.y, a, b}; add.unshift(c); room += 2;
+  }
+  t.tr = [...add, ...t.tr]; t.s += add.length * 2; return true;
+}
+
+// ---------- поставить и снять ----------
+function addCar(type, x, y) {
+  const r = railAt(x, y); if (!r) return 'Ставится на рельсы'; if (dirty) rebuild();
+  if (!(S.inv[type] > 0)) return 'Закончилось: ' + ITEMS[type].n.toLowerCase();
+  const car = type === 'loco' ? {type, fuel: null, burn: 0} : {type, inv: {}};
+  if (type === 'loco') {
+    if (taken(r.x, r.y)) return 'Здесь уже стоит поезд';
+    for (const b of [...new Set([...ways(r.lk), 0, 1, 2, 3])]) {
+      const a = r.lk >> opp(b) & 1 || !r.lk ? opp(b) : ways(r.lk).find(d => d !== b) ?? opp(b), t = {id: 1 + Math.max(0, ...S.trains.map(q => q.id)), cars: [car], tr: [{x: r.x, y: r.y, a, b}], s: 2, v: 0, plan: [], at: 0, auto: false, wait: 0};
+      if (backUp({...t, s: 2, cars: []}, 0) && backUp2(t)) { S.trains.push(t); S.inv[type]--; dockT = true; note({k: 'car', type, x: r.x, y: r.y, d: 0, id: t.id}); return null; }
+    }
+    return 'Нужен прямой путь хотя бы из двух рельсов';
+  }
+  let best = null, bd = 7;
+  for (const t of S.trains) { if (t.v) continue; const [p, q] = railPos(t, t.s - lenOf(t)), d = Math.hypot(p - r.x - 1, q - r.y - 1); if (d < bd) { bd = d; best = t; } const h = railPos(t, t.s), e = Math.hypot(h[0] - r.x - 1, h[1] - r.y - 1); if (e < bd) { bd = e; best = t; } }
+  if (!best) return 'Вагон прицепляют к стоящему поезду: нажмите на рельсы рядом с ним';
+  if (!backUp(best, CARLEN)) return 'За поездом не хватает рельсов';
+  best.cars.push(car); trim(best); S.inv[type]--; dockT = true; note({k: 'car', type, x: r.x, y: r.y, d: 0, id: best.id}); return null;
+}
+function backUp2(t) { const n = {...t, cars: []}; n.s = 2; if (!backUp(n, lenOf(t))) return false; t.tr = n.tr; t.s = n.s; trim(t); return true; }
+function dropCar(t, k = t.cars.length - 1) {
+  const c = t.cars[k]; if (!c) return; const r = contents(c); for (const i in r) give(i, r[i]); give(c.type, 1);
+  if (k === 0) t.s -= CARLEN; t.cars.splice(k, 1); t.go = null; dockT = true;
+  if (!t.cars.length || !t.cars.some(q => q.type === 'loco')) { while (t.cars.length) dropCar(t, t.cars.length - 1); const n = S.trains.indexOf(t); if (n >= 0) S.trains.splice(n, 1); if (S.ride === t.id) getOff(); return; }
+  t.tr.length = Math.min(t.tr.length, Math.max(1, Math.ceil(t.s / 2 - 1e-6))); trim(t);
+}
+
+// ---------- дорога ----------
+// Кратчайший путь до участка: вперёд от головы. free — обходить занятые другими поездами
+function findRoute(t, goal, free) {
+  const h = t.tr[t.tr.length - 1], q = [[railAt(h.x, h.y), h.a, null]], seen = new Set();
+  for (let i = 0; i < q.length && i < 30000; i++) {
+    const [r, a] = q[i]; if (!r) continue;
+    if (i && r === goal) { const l = []; for (let n = q[i]; n; n = n[2]) l.unshift(n); return l; }
+    for (const b of ways(r.lk)) { if (b === a) continue; const n = railNext(r, b), k = K(n.x, n.y) * 4 + b; if (seen.has(k) || (free && taken(n.x, n.y, t))) continue; seen.add(k); q.push([n, opp(b), q[i]]); }
+  }
+  return null;
+}
+function depart(t, st) {
+  if (!st || !st.rail) { t.say = st ? 'У станции нет рельсов' : 'Станцию снесли'; return false; }
+  const cut = Math.max(1, Math.ceil(t.s / 2 - 1e-6)); t.tr.length = Math.min(t.tr.length, cut);
+  const h = t.tr[t.tr.length - 1]; if (h.x === st.rail.x && h.y === st.rail.y) { t.go = st.no; return true; }
+  const w = t.tr[0]; if (w.x === st.rail.x && w.y === st.rail.y) { flip(t); t.go = st.no; dockT = true; return true; }      // станция у хвоста: просто развернуться
+  let best = null, back = false; const any = {};
+  for (const f of [true, false]) { const a = findRoute(t, st.rail, f); flip(t); const b = findRoute(t, st.rail, f); flip(t); if (a || b) { if (f) { back = !a || (!!b && b.length < a.length); best = back ? b : a; } else any.busy = true; break; } }
+  if (!best) { t.say = any.busy ? 'Ждёт свободный путь' : 'Нет дороги до станции ' + st.no; return false; }
+  if (back) { flip(t); t.tr.length = Math.min(t.tr.length, Math.max(1, Math.ceil(t.s / 2 - 1e-6))); }
+  for (let i = 1; i < best.length; i++) { t.tr[t.tr.length - 1].b = opp(best[i][1]); t.tr.push({x: best[i][0].x, y: best[i][0].y, a: best[i][1], b: opp(best[i][1])}); }
+  t.go = st.no; t.say = ''; dockT = true; const p = carPos(t, 0); events.sfx('horn', p.x, p.y); return true;
+}
+const cargo = t => t.cars.reduce((a, c) => { for (const i in c.inv || {}) a += c.inv[i]; return a; }, 0);
+const packed = t => t.cars.every(c => c.type !== 'wagon' || Object.keys(c.inv).reduce((a, i) => a + Math.ceil(c.inv[i] / ITEMS[i].stack), 0) >= BUILD.wagon.slots);
+function ready(t, how) {         // пора ли ехать дальше
+  const n = cargo(t); if (n !== t.had) { t.had = n; t.idle = 0; } else t.idle = (t.idle || 0) + DT;
+  t.wait += DT; return how === 'full' ? packed(t) : how === 'empty' ? !n : how === 'time' ? t.wait >= 30 : t.idle >= 5;
+}
+const pulls = t => t.cars.filter(c => c.type === 'loco' && (c.burn > 0 || (c.fuel && c.fuel.n)));
+function tickTrain(t) {
+  const was = t.v;
+  if (!t.go) {
+    t.v = 0;
+    if (t.auto && t.plan.length) {
+      const p = t.plan[t.at %= t.plan.length];
+      if (!pulls(t).length) t.say = 'Нет топлива';
+      else if (t.here !== undefined && t.here === p.no) { if (ready(t, p.w)) { t.at = (t.at + 1) % t.plan.length; t.here = undefined; t.try = 0; } else t.say = 'Стоит на станции ' + p.no; }
+      else if (!((t.try = (t.try || 0) - DT) > 0)) { t.try = 1; depart(t, stationNo(p.no)); }
+    } else t.say = '';
+  } else {
+    const L = pulls(t), stop = t.tr.length * 2 - .1, rem = stop - t.s;
+    if (rem < .03) { t.s = stop; t.v = 0; t.here = t.go; t.go = null; t.wait = 0; t.idle = 0; t.had = cargo(t); if (t.once) { t.once = false; t.auto = false; } const p = carPos(t, 0); events.sfx('brake', p.x, p.y); }
+    else {
+      let on = 0; for (const c of L) if (burn(c, 600 * DT)) on++;
+      const cap = Math.sqrt(2 * BRAKE * rem) + .05, acc = on ? 7 * on / (1 + .35 * (t.cars.length - 1)) : -1;
+      t.v = Math.max(on ? .3 : 0, Math.min(VMAX, cap, t.v + acc * DT)); t.s = Math.min(stop, t.s + t.v * DT); trim(t);
+      t.say = on ? 'Едет на станцию ' + t.go : 'Нет топлива';
+    }
+  }
+  if (t.halt) { t.halt = false; t.v = 0; t.say = 'Путь разобран'; }
+  if ((was > 0) !== (t.v > 0)) dockT = true;
+  if (t.v > 4 && S.t % 3 === 0) { const [x, y] = railPos(t, t.s); for (const f of S.foes) if (Math.hypot(f.x - x, f.y - y) < 1.5) hitFoe(f, 40 * t.v, true); }
+}
+function tickTrains() {
+  for (const t of S.trains) tickTrain(t);
+  if (dockT) {
+    dockT = false; docked = new Map();
+    for (const t of S.trains) if (!t.v) for (let k = 0; k < t.cars.length; k++) { const p = carPos(t, k), c = Math.cos(p.a), s = Math.sin(p.a); for (let u = -1.4; u <= 1.41; u += .35) for (const v of [-.5, .5]) { const q = K(Math.floor(p.x + u * c - v * s), Math.floor(p.y + u * s + v * c)); if (!docked.has(q)) docked.set(q, t.cars[k]); } }
+  }
+}
+// Что под рукой манипулятора: у рельсов это вагон стоящего поезда
+const graspAt = (x, y) => { const e = entAt(x, y); return e && e.type === 'rail' ? docked.get(K(x, y)) || null : e; };
+
+// ---------- поездка ----------
+const rideTrain = () => S.ride ? S.trains.find(t => t.id === S.ride) : null;
+function getOn(t) { S.ride = t.id; }
+function getOff() { S.ride = 0; Object.assign(S.me, freeSpot(S.me.x, S.me.y + 1.6)); }
+function carryMe() { const t = rideTrain(); if (!t) { S.ride = 0; return; } const p = carPos(t, headLoco(t)); S.me.x = p.x; S.me.y = p.y; S.me.fx = Math.cos(p.a); S.me.fy = Math.sin(p.a); S.me.go = false; }
+function sendTo(t, no) { t.auto = true; t.once = true; t.plan2 = null; t.here = undefined; t.try = 0; if (!depart(t, stationNo(no))) { t.auto = t.once = false; return t.say; } return null; }
+
+const trainSave = () => ({ride: S.ride || 0, trains: S.trains.map(t => ({id: t.id, tr: t.tr, s: Math.round(t.s * 1e3) / 1e3, v: Math.round(t.v * 100) / 100, plan: t.plan, at: t.at, auto: t.auto, once: t.once, go: t.go, here: t.here, wait: Math.round(t.wait), cars: t.cars.map(c => c.type === 'loco' ? {type: 'loco', fuel: c.fuel, burn: Math.round(c.burn)} : {type: 'wagon', inv: c.inv})}))});
+function trainInit(o) { S.trains = o.trains || []; S.ride = o.ride || 0; docked = new Map(); dockT = true; }
