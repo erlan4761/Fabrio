@@ -23,7 +23,7 @@ E(0,15).hp=50;for(let i=0;i<5;i++)ok(markFar(E(i,12)),'отмечено на с�
 loadData(save1);ok(all()===tt,'сохранение с роботами в полёте ничего не теряет');run(60);ok(S.ents.filter(e=>e.type==='belt').length===20&&!S.bots.length,'после загрузки достроили');
 S.war=true;hitEnt(E(3,12),9999);ok(S.ghosts.has(K(O+3,12)),'разбитое жуками стало призраком');S.war=false;run(30);ok(E(3,12)?.type==='belt','и восстановлено')}
 // доставка
-{const {p,c}=base();c.inv.iron_plate=100;S.inv.iron_plate-=100;const q=P('requester',25,10);q.req={iron_plate:30};run(.1);const t0=all();run(3);ok(S.bots.length===10,'заняты все логистические: '+S.bots.length);run(90);ok(q.inv.iron_plate===30&&!S.bots.length,'доставлено ровно 30: '+q.inv.iron_plate);ok(all()===t0,'ничего не пропало');ok(p.debt<1,'станция возместила энергию');
+{const {p,c}=base();c.inv.iron_plate=100;S.inv.iron_plate-=100;const q=P('requester',25,10);q.req={iron_plate:30};run(.1);const t0=all();run(3);ok(S.bots.length===8,'30 штук по 4 везут восемь: '+S.bots.length);run(90);ok(q.inv.iron_plate===30&&!S.bots.length,'доставлено ровно 30: '+q.inv.iron_plate);ok(all()===t0,'ничего не пропало');ok(p.debt<1,'станция возместила энергию');
 delete q.inv.iron_plate;const t1=all();run(3);removeEnt(p);run(1);ok(!S.bots.length&&all()===t1,'станцию снесли: роботы и груз вернулись игроку')}
 // доставка игроку
 {const {p,c}=base();c.inv.iron_plate=100;S.inv.iron_plate=0;S.wants={iron_plate:20};S.me.x=O+12;S.me.y=6;run(60);ok(S.inv.iron_plate===20&&c.inv.iron_plate===80&&!S.bots.length,'роботы принесли игроку 20: '+S.inv.iron_plate);const o=saveData();loadData(o);ok(S.wants.iron_plate===20,'заказ сохранён')}
