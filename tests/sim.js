@@ -97,6 +97,6 @@ clear();Q('under',0,0,1);Q('under',3,0,1);const sp=Q('splitter',5,0,1);rebuild()
 const old=JSON.parse(s);for(const k of ['tech','rq','rp'])delete old[k];old.goal=11;old.made={assembler:1};loadData(JSON.stringify(old));ok(S.tech.automation&&S.goal===9,'old save');}
 // все рецепты достижимы, у всех есть название и рисуемый вид
 for(const i in RECIPES)for(const q in RECIPES[i].in)if(!ITEMS[q])ok(0,'recipe '+i+' '+q);for(const b in BUILD)if(!ITEMS[b]||!RECIPES[b])ok(0,'no recipe '+b);
-{clear();for(const t in TECH)S.tech[t]=true;S.inv={iron_plate:9999,copper_plate:9999,stone:999,wood:999,steel:999,brick:999};for(const i in RECIPES)if(!planCraft(i,1))ok(0,'cannot craft '+i)}
+{clear();for(const t in TECH)S.tech[t]=true;S.inv={iron_plate:9999,copper_plate:9999,stone:999,coal:999,wood:999,steel:999,brick:999};for(const i in RECIPES)if(!planCraft(i,1))ok(0,'cannot craft '+i)}
 `;
-globalThis.process=process;vm.runInThisContext(['data','sim'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test+test2);
+globalThis.process=process;vm.runInThisContext(['data','sim','war'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test+test2);

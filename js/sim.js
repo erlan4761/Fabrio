@@ -83,7 +83,7 @@ function mineTile(x, y) {     // снять единицу руды
 }
 function chop(x, y) {
   const t = tile(x, y); if (!t.tree) return 0;
-  t.c.tree[t.n] = 0; S.mined.set(K(x, y), 0); give('wood', 4); return 4;
+  t.c.tree[t.n] = 0; t.c.nt = undefined; S.mined.set(K(x, y), 0); give('wood', 4); return 4;
 }
 
 // ---------- инвентарь игрока и ручной крафт ----------
@@ -139,6 +139,7 @@ function cantPlace(type, x, y, d, self) {
     const e = entAt(x + i, y + j), t = tile(x + i, y + j);
     if (e && e !== self && !swaps(e, type, x, y)) return 'Место занято';
     if (inWreck(x + i, y + j)) return 'Здесь лежат обломки модуля';
+    if (nestGrid.has(K(x + i, y + j))) return 'Здесь гнездо жуков';
     if (back) { const wet = i === back[0] && j === back[1]; if (!!t.water !== wet) return 'Насос ставят на берег: одна клетка на воде, другая на суше'; }
     else if (t.water) return 'На воде строить нельзя';
     if (t.ore) ore = true;
@@ -180,7 +181,7 @@ function place(type, x, y, d) {
   if (pair && pair.io) e.io = pair.io;
   if (old && KD(old.type) === KD(type)) {      // новый уровень забирает всё содержимое и настройки
     detach(old); S.ents.splice(S.ents.indexOf(old), 1); old.dead = true; give(old.type, 1);
-    for (const k of [...KEEP, 'l', 'sub']) if (k !== 'type' && k !== 'd' && old[k] !== undefined) e[k] = old[k];
+    for (const k of [...KEEP, 'l', 'sub']) if (k !== 'type' && k !== 'd' && k !== 'hp' && old[k] !== undefined) e[k] = old[k];
     if (e.sub) for (const s of e.sub) s.outs = null;
     if (KD(type) === 'under') e.d = old.d;
   } else if (old) removeEnt(old);
@@ -192,7 +193,7 @@ function place(type, x, y, d) {
 }
 function contents(e) {
   const r = {}, add = (i, n) => { if (i && n) r[i] = (r[i] || 0) + n; };
-  for (const s of [e.fuel, e.in, e.out]) if (s) add(s.i, s.n);
+  for (const s of [e.fuel, e.in, e.out, e.ammo]) if (s) add(s.i, s.n);
   if (e.cur && KD(e.type) === 'furnace') add(e.cur, SMELT[e.cur].need);
   if (e.cur && KD(e.type) === 'assembler') for (const i in RECIPES[e.rec].in) add(i, RECIPES[e.rec].in[i]);
   for (const s of [e.inp, e.inv]) if (s) for (const i in s) add(i, s[i]);
@@ -230,7 +231,7 @@ function rotateEnt(e) {
 const WALK = 6.5, REACH = 10, DIG = 3, STEP_OVER = /belt|under|splitter|pipe|^pole|^medium|inserter/, R = .24;
 function solid(x, y) {
   const a = Math.floor(x), b = Math.floor(y), t = tile(a, b), e = entAt(a, b);
-  return !!t.water || inWreck(a, b) || (e && !STEP_OVER.test(e.type)) || (t.tree > 0 && Math.hypot(x - a - .5, y - b - .5) < .38);
+  return !!t.water || inWreck(a, b) || nestGrid.has(K(a, b)) || (e && !STEP_OVER.test(e.type)) || (t.tree > 0 && Math.hypot(x - a - .5, y - b - .5) < .38);
 }
 const stuck = (x, y) => solid(x - R, y - R) || solid(x + R, y - R) || solid(x - R, y + R) || solid(x + R, y + R) || solid(x, y);
 function freeSpot(x, y) {
@@ -277,6 +278,7 @@ function room(e, i, hand) {      // сколько предмета i приме
   let r = 0;
   if (b.burner && FUEL(i)) r = slotRoom(e.fuel, i, hand ? 50 : 5);
   if (KD(e.type) === 'furnace' && SMELT[i] && (!SMELT[i].tech || S.tech[SMELT[i].tech])) r = slotRoom(e.in, i, hand ? 50 : Math.max(6, SMELT[i].need * 2));
+  if (e.type === 'turret' && AMMO[i]) r = slotRoom(e.ammo, i, hand ? 100 : 10);
   if (e.type === 'lab' && (i === 'red' || i === 'green')) r = Math.max(0, (hand ? 200 : 4) - (e.inp[i] || 0));
   if (KD(e.type) === 'assembler' && e.rec && RECIPES[e.rec].in[i]) r = Math.max(0, RECIPES[e.rec].in[i] * (hand ? 20 : 3) - (e.inp[i] || 0));
   return r;
@@ -284,7 +286,7 @@ function room(e, i, hand) {      // сколько предмета i приме
 function put(e, i, n) {
   if (KD(e.type) === 'chest') e.inv[i] = (e.inv[i] || 0) + n;
   else if (e.inp) e.inp[i] = (e.inp[i] || 0) + n;
-  else { const s = BUILD[e.type].burner && FUEL(i) ? 'fuel' : 'in'; if (e[s] && e[s].n) e[s].n += n; else e[s] = {i, n}; }
+  else { const s = e.type === 'turret' ? 'ammo' : BUILD[e.type].burner && FUEL(i) ? 'fuel' : 'in'; if (e[s] && e[s].n) e[s].n += n; else e[s] = {i, n}; }
 }
 function takeOne(e, ok, x, y) {
   if (isLane(e)) {
@@ -432,7 +434,7 @@ function rebuild() {
 function tickPower() {
   for (const e of S.ents) if (e.type === 'boiler') {
     e.on = e.wn.water && !e.sn.water && e.sn.pool + 60 <= e.sn.cap && burn(e, 60);
-    if (e.on) e.sn.pool += 60;
+    if (e.on) { e.sn.pool += 60; e.work = (e.work || 0) + 1; }
   } else if (e.type === 'engine') e.load = 0;
   for (const n of nets.values()) {
     let need = 0, cap = 0;
@@ -583,6 +585,7 @@ function tick() {
     }
   }
   tickPower();
+  tickWar();
   const q = S.queue[0];
   if (q && (q.left -= DT) <= 0) { S.queue.shift(); for (const i in q.get) give(i, q.get[i]); for (const i in q.mk) made(i, q.mk[i]); }
   if (S.t % 15 === 0) for (const t in TECH) { const m = TECH[t].made; if (m && !S.tech[t] && TECH[t].need.every(q => S.tech[q]) && S.made[m[0]] >= m[1]) learn(t); }
@@ -593,9 +596,9 @@ function tick() {
 function resetWorld() { grid = new Map(); chunks = new Map(); cells = new Map(); nets = new Map(); steamNets = null; dirty = true; start = startPatches(); }
 function newGame(seed) {
   S = {seed: seed ?? Math.floor(Math.random() * 1e9), t: 0, ents: [], wires: [], inv: {burner_drill: 1, furnace: 1, iron_plate: 8, wood: 2}, made: {}, auto: {}, queue: [], mined: new Map(), goal: 0, tech: {}, rq: [], rp: {}, mode: S?.mode || 1, wreck: true, cam: {x: 0, y: 0, z: 34}};
-  resetWorld(); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
+  nestGrid = new Map(); resetWorld(); warInit({}); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
 }
-const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt'];
+const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt', 'hp', 'ammo', 'rounds', 'rk'];
 function saveData() {
   if (steamNets) for (const n of steamNets) for (const e of n.members) e.st = Math.round(n.pool / n.members.length);
   const ents = S.ents.map(e => {
@@ -604,12 +607,12 @@ function saveData() {
     return o;
   });
   const {seed, t, inv, made, auto, queue, goal, cam, mode, me, wreck, tech, rq, rp} = S;
-  return JSON.stringify({v: 1, at: Date.now(), seed, t, inv, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], ents});
+  return JSON.stringify({...warSave(), v: 1, at: Date.now(), seed, t, inv, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], ents});
 }
 function loadData(str) {
   const o = JSON.parse(str); if (o.v !== 1) throw new Error('version');
   S = {...o, wires: [], mined: new Map(o.mined), ents: []};
-  resetWorld();
+  resetWorld(); warInit(o);
   for (const s of o.ents) {
     if (!BUILD[s.type]) continue;
     const e = Object.assign(newEnt(s.type, s.x, s.y, s.d), s);

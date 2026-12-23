@@ -28,6 +28,10 @@ const ITEMS = {
   medium_pole: {n: 'Средний столб', stack: 50}, big_pole: {n: 'Большой столб', stack: 50},
   pipe_under: {n: 'Подземная труба', stack: 50},
   assembler2: {n: 'Сборочный автомат 2', stack: 50}, steel_furnace: {n: 'Стальная печь', stack: 50},
+  turret: {n: 'Пулемётная турель', stack: 50}, wall: {n: 'Каменная стена', stack: 100},
+  mag: {n: 'Магазин патронов', stack: 100}, pmag: {n: 'Бронебойный магазин', stack: 100}, grenade: {n: 'Граната', stack: 100},
+  pistol: {n: 'Пистолет', stack: 5}, smg: {n: 'Пистолет-пулемёт', stack: 5},
+  light_armor: {n: 'Лёгкая броня', stack: 1}, heavy_armor: {n: 'Тяжёлая броня', stack: 1}, repair: {n: 'Ремкомплект', stack: 100},
 };
 
 // Постройки: размеры для направления 0; kw — потребление; ports — выходы труб [x, y, сторона, жидкость]
@@ -59,6 +63,8 @@ const BUILD = {
   medium_pole: {kind: 'pole', w: 1, h: 1, reach: 9, cover: 3.5, d: 'Питает зону 7 на 7, провод до 9 клеток.'},
   big_pole: {kind: 'pole', w: 2, h: 2, reach: 32, cover: 2, d: 'Для дальних линий: провод до 32 клеток, питает зону 4 на 4.'},
   pipe_under: {w: 1, h: 1, dir: 1, span: 10, ports: [[0, 0, 0, 'p']], d: 'Две такие трубы соединяются под землёй, до 9 клеток между ними.'},
+  turret: {w: 2, h: 2, d: 'Сама стреляет по врагам в радиусе 18 клеток. Патроны можно положить рукой или манипулятором.'},
+  wall: {w: 1, h: 1, line: 1, d: 'Задерживает жуков. Ведите пальцем, чтобы построить ряд.'},
   pole: {w: 1, h: 1, reach: 7.5, cover: 2.5, d: 'Питает постройки в зоне 5 на 5. Провод тянется сам на 7 клеток.'},
 };
 
@@ -88,6 +94,10 @@ const RECIPES = {
   medium_pole: {t: .5, n: 1, in: {cable: 2, stick: 4, steel: 2}}, big_pole: {t: .5, n: 1, in: {cable: 4, stick: 8, steel: 5}},
   pipe_under: {t: .5, n: 2, in: {pipe: 10, iron_plate: 5}},
   assembler2: {t: .5, n: 1, in: {assembler: 1, circuit: 3, gear: 5, steel: 2}}, steel_furnace: {t: 3, n: 1, in: {steel: 6, brick: 10}},
+  mag: {t: 1, n: 1, in: {iron_plate: 4}}, pmag: {t: 6, n: 2, in: {mag: 2, steel: 1, copper_plate: 2}}, grenade: {t: 8, n: 1, in: {iron_plate: 5, coal: 10}},
+  pistol: {t: 5, n: 1, in: {iron_plate: 5, copper_plate: 5}}, smg: {t: 10, n: 1, in: {iron_plate: 10, gear: 10, copper_plate: 5}},
+  turret: {t: 8, n: 1, in: {iron_plate: 20, gear: 10, copper_plate: 10}}, wall: {t: .5, n: 1, in: {brick: 5}},
+  light_armor: {t: 3, n: 1, in: {iron_plate: 40}}, heavy_armor: {t: 8, n: 1, in: {copper_plate: 100, steel: 50}}, repair: {t: .5, n: 1, in: {circuit: 2, gear: 2}},
 };
 // Технологии: n порций, каждая t секунд и по одной колбе каждого цвета. made — открывается сама, когда предмет сделан столько раз
 const TECH = {
@@ -95,8 +105,13 @@ const TECH = {
   logistics: {n: 'Логистика', cost: 20, t: 15, packs: ['red'], need: [], open: ['under', 'splitter']},
   fast_ins: {n: 'Быстрый манипулятор', cost: 30, t: 15, packs: ['red'], need: [], open: ['fast_inserter']},
   steel: {n: 'Выплавка стали', cost: 50, t: 5, packs: ['red'], need: [], open: ['steel', 'steel_chest']},
+  turrets: {n: 'Турели', cost: 10, t: 10, packs: ['red'], need: [], open: ['turret']},
+  walls: {n: 'Каменные стены', cost: 10, t: 10, packs: ['red'], need: [], open: ['wall']},
+  military: {n: 'Военное дело', cost: 10, t: 15, packs: ['red'], need: [], open: ['smg']},
   green: {n: 'Зелёная наука', cost: 75, t: 5, packs: ['red'], need: [], open: ['green']},
   axe: {n: 'Стальная кирка', made: ['steel', 50], need: ['steel'], open: [], note: 'Ручная добыча вдвое быстрее'},
+  heavy: {n: 'Тяжёлая броня', cost: 30, t: 30, packs: ['red'], need: ['military', 'steel'], open: ['heavy_armor']},
+  military2: {n: 'Военное дело 2', cost: 20, t: 15, packs: ['red', 'green'], need: ['military', 'steel', 'green'], open: ['pmag', 'grenade']},
   automation2: {n: 'Автоматизация 2', cost: 40, t: 15, packs: ['red', 'green'], need: ['automation', 'steel', 'green'], open: ['assembler2']},
   smelting: {n: 'Улучшенная плавка', cost: 75, t: 30, packs: ['red', 'green'], need: ['steel', 'green'], open: ['steel_furnace']},
   power: {n: 'Дальние линии', cost: 120, t: 30, packs: ['red', 'green'], need: ['steel', 'green'], open: ['medium_pole', 'big_pole', 'stick']},
@@ -135,4 +150,7 @@ const GOALS = [
   ['Изучите выплавку стали и выплавьте 10 стальных плит', () => S.made.steel >= 10],
   ['Изучите зелёную науку и сделайте 10 зелёных колб', () => S.made.green >= 10],
   ['Изучите автоматизацию 2', () => S.tech.automation2],
+  ['Изучите турели, поставьте одну у завода и положите в неё патроны', () => S.ents.some(e => e.type === 'turret' && (e.ammo || e.rounds))],
+  ['Изучите стены и поставьте 10 штук', () => S.ents.filter(e => e.type === 'wall').length >= 10],
+  ['Найдите гнездо жуков на карте и уничтожьте его', () => S.hives >= 1],
 ];
