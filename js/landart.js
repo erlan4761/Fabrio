@@ -4,7 +4,8 @@ const LP = 16;                       // точек на клетку при ра
 const SOIL = [[205, 163, 106], [184, 155, 90], [147, 147, 74], [116, 133, 62]];   // песок, сухая трава, трава, сочная трава
 const SOILT = [.2, .62, 1.12], WET = [[126, 196, 186], [78, 158, 166], [46, 118, 140], [31, 90, 116]], WETD = [.55, 1.7, 3.4];
 // Точка земли: t растительность, tg её крутизна, w вода (больше нуля), wg крутизна берега; расстояния считаются в клетках, поэтому кромки везде одной толщины
-function soilAt(t, tg, w, wg, grain, out) {
+// old — где была вода до засыпки: больше нуля на суше значит насыпь
+function soilAt(t, tg, w, wg, grain, out, old = 0) {
   let r, g, b; const d = w / wg;
   if (d > 0) {
     let q = 0; while (q < 3 && d > WETD[q]) q++; [r, g, b] = WET[q]; if (q < 3) { const u = WETD[q] - d; if (u < .1) { const p = 1 - u / .1; r += (WET[q + 1][0] - r) * p; g += (WET[q + 1][1] - g) * p; b += (WET[q + 1][2] - b) * p; } }
@@ -12,27 +13,52 @@ function soilAt(t, tg, w, wg, grain, out) {
     if (d < .1) { r = 58; g = 74; b = 66; } r += grain * .3; g += grain * .3; b += grain * .3;
   } else {
     let q = 0; while (q < 3 && t > SOILT[q]) q++; [r, g, b] = SOIL[q];
-    if (q < 3) { const u = (SOILT[q] - t) / tg; if (u < .2) { const p = u < .13 ? 1 : (.2 - u) / .07; r -= 34 * p; g -= 30 * p; b -= 20 * p; } }     // тень под краем дёрна
-    if (q) { const u = (t - SOILT[q - 1]) / tg; if (u < .14) { const p = u < .08 ? 1 : (.14 - u) / .06; r += 20 * p; g += 22 * p; b += 12 * p; } }      // светлый край дёрна
+    if (old > 0) { [r, g, b] = FILLC; if (old < .1) { r -= 40; g -= 34; b -= 24; } } else if (q < 3) { const u = (SOILT[q] - t) / tg; if (u < .2) { const p = u < .13 ? 1 : (.2 - u) / .07; r -= 34 * p; g -= 30 * p; b -= 20 * p; } }     // тень под краем дёрна
+    if (q && old <= 0) { const u = (t - SOILT[q - 1]) / tg; if (u < .14) { const p = u < .08 ? 1 : (.14 - u) / .06; r += 20 * p; g += 22 * p; b += 12 * p; } }      // светлый край дёрна
     if (d > -1.15) { let p = d > -1.05 ? 1 : (d + 1.15) / .1; r += (226 - r) * p; g += (200 - g) * p; b += (146 - b) * p; if (d > -.42) { p = d > -.36 ? 1 : (d + .42) / .06; r += (186 - r) * p; g += (160 - g) * p; b += (112 - b) * p; } if (d > -.07) { r = 88; g = 78; b = 58; } }
     r += grain; g += grain; b += grain * .7;
   }
   out[0] = r; out[1] = g; out[2] = b;
 }
+const FILLC = [169, 134, 87];
+// Насыпь меняет сам берег, а не ложится квадратом сверху: вода уходит и из уголков соседних клеток суши, а новый берег получается плавным.
+// В old остаётся прежняя глубина в клетках, w пересчитывается. Дальше FILLR клеток от насыпи берег не меняется.
+const FILLR = 3;
+function fillShore(w, wg, old, M, F, X0, Y0) {
+  const R = FILLR + 1, N = CH + 2 * R + 2, P = 2, Q = M + 2 * P, wet = new Uint8Array(N * N), L = []; old.fill(0);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = X0 + i - R - 1, y = Y0 + j - R - 1; if (S.fill.has(K(x, y))) L.push([x, y]); else if (tile(x, y).water) wet[j * N + i] = 1; }
+  if (!L.length) return;
+  const near = new Float32Array(Q * Q).fill(FILLR), sd = new Float32Array(Q * Q), at = i => (i - P - 1.5) / F, gap = (p, a) => Math.max(a - p, 0, p - a - 1);
+  for (const [a, b] of L) { const i0 = Math.max(0, Math.floor((a - X0 - FILLR) * F + 1.5) + P), i1 = Math.min(Q - 1, i0 + (2 * FILLR + 1) * F + 1), j0 = Math.max(0, Math.floor((b - Y0 - FILLR) * F + 1.5) + P), j1 = Math.min(Q - 1, j0 + (2 * FILLR + 1) * F + 1);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const d = Math.hypot(gap(X0 + at(i), a), gap(Y0 + at(j), b)); if (d < near[j * Q + i]) near[j * Q + i] = d; } }
+  // Расстояние до границы воды и суши по клеткам: в воде больше нуля, на суше меньше
+  for (let j = 0; j < Q; j++) for (let i = 0; i < Q; i++) {
+    if (near[j * Q + i] >= FILLR) { sd[j * Q + i] = FILLR; continue; }
+    const x = at(i) + R + 1, y = at(j) + R + 1, a = Math.floor(x), b = Math.floor(y), me = wet[b * N + a]; let d = FILLR;
+    for (let q = Math.max(0, b - FILLR); q <= Math.min(N - 1, b + FILLR); q++) for (let p = Math.max(0, a - FILLR); p <= Math.min(N - 1, a + FILLR); p++) if (wet[q * N + p] !== me) d = Math.min(d, Math.hypot(gap(x, p), gap(y, q)));
+    sd[j * Q + i] = me ? d : -d;
+  }
+  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+    const k = j * M + i, n = near[(j + P) * Q + i + P]; if (n >= FILLR) continue; let s = 0;
+    for (let q = 0; q <= 2 * P; q++) for (let p = 0; p <= 2 * P; p++) s += sd[(j + q) * Q + i + p];      // сглаживание убирает ступеньки
+    const d = w[k] / wg[k]; old[k] = d; w[k] = Math.min(d, s / (2 * P + 1) ** 2 - .15 + Math.max(0, n - 1) * 3) * wg[k];
+  }
+}
 let landBuf = null;
 function paintChunk(c) {
   const F = 4, M = CH * F + 4, A = CH * LP, X0 = c.cx * CH, Y0 = c.cy * CH;
-  if (!landBuf) { const cv = canvas(A + 2, A + 2); landBuf = {cv, g: cv.getContext('2d'), w: new Float32Array(M * M), t: new Float32Array(M * M), wg: new Float32Array(M * M), tg: new Float32Array(M * M), n: new Float32Array(M * M)}; landBuf.im = landBuf.g.createImageData(A + 2, A + 2); }
-  const {w, t, wg, tg, n: nz, im} = landBuf;
+  if (!landBuf) { const cv = canvas(A + 2, A + 2); landBuf = {cv, g: cv.getContext('2d'), w: new Float32Array(M * M), t: new Float32Array(M * M), wg: new Float32Array(M * M), tg: new Float32Array(M * M), old: new Float32Array(M * M), n: new Float32Array(M * M)}; landBuf.im = landBuf.g.createImageData(A + 2, A + 2); }
+  const {w, t, wg, tg, old, n: nz, im} = landBuf;
   // Поля считаются редко и достраиваются между точками: шум дорогой, а картинка нужна чёткая
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const x = X0 + (i - 1.5) / F, y = Y0 + (j - 1.5) / F, k = j * M + i; nz[k] = noise(x * 1.7, y * 1.7, 52) - .5; w[k] = waterField(x, y) + nz[k] * .03; t[k] = (noise(x / 14, y / 14, 41) * .75 + noise(x / 3.5, y / 3.5, 51) * .25 - .34) / .3 + nz[k] * .16; }
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const k = j * M + i, a = i ? k - 1 : k, b = i < M - 1 ? k + 1 : k, e = j ? k - M : k, f = j < M - 1 ? k + M : k, s = F / 2; wg[k] = Math.max(.06, Math.hypot(w[b] - w[a], w[f] - w[e]) * s); tg[k] = Math.max(.12, Math.hypot(t[b] - t[a], t[f] - t[e]) * s); }
+  if (S.fill.size) fillShore(w, wg, old, M, F, X0, Y0); else old.fill(0);
   const D = im.data, o = [0, 0, 0];
   for (let j = 0, p = 0; j < A + 2; j++) {
     const v = (j - .5) / LP * F + 1.5, vj = Math.floor(v), fy = v - vj;
     for (let i = 0; i < A + 2; i++, p += 4) {
       const u = (i - .5) / LP * F + 1.5, ui = Math.floor(u), fx = u - ui, k = vj * M + ui, a = (1 - fx) * (1 - fy), b = fx * (1 - fy), e = (1 - fx) * fy, f = fx * fy, k1 = k + 1, k2 = k + M, k3 = k2 + 1;
-      soilAt(t[k] * a + t[k1] * b + t[k2] * e + t[k3] * f, tg[k] * a + tg[k1] * b + tg[k2] * e + tg[k3] * f, w[k] * a + w[k1] * b + w[k2] * e + w[k3] * f, wg[k] * a + wg[k1] * b + wg[k2] * e + wg[k3] * f, (nz[k] * a + nz[k1] * b + nz[k2] * e + nz[k3] * f) * 11, o);
+      soilAt(t[k] * a + t[k1] * b + t[k2] * e + t[k3] * f, tg[k] * a + tg[k1] * b + tg[k2] * e + tg[k3] * f, w[k] * a + w[k1] * b + w[k2] * e + w[k3] * f, wg[k] * a + wg[k1] * b + wg[k2] * e + wg[k3] * f, (nz[k] * a + nz[k1] * b + nz[k2] * e + nz[k3] * f) * 11, o, old[k] * a + old[k1] * b + old[k2] * e + old[k3] * f);
       D[p] = o[0]; D[p + 1] = o[1]; D[p + 2] = o[2]; D[p + 3] = 255;
     }
   }
@@ -49,11 +75,8 @@ function paintChunk(c) {
   }
   drawOre(g, c); c.painted = true;
 }
-// Насыпь: сплошной грунт, у воды обрыв с тёмной кромкой и пеной
-function filled(g, i, j, x, y) {
-  g.fillStyle = '#a98657'; g.fillRect(i - .01, j - .01, 1.02, 1.02); for (let k = 0; k < 4; k++) pebble(g, i + .2 + hash(x, y, 92 + k) * .6, j + .2 + hash(x, y, 97 + k) * .6, .05 + .05 * hash(x, y, 101 + k), k % 2 ? '#d2b080' : '#8f6f46', k % 2 ? '#8f6f46' : '#6b5030');
-  const wet = q => tile(x + DX[q], y + DY[q]).water; for (let q = 0; q < 4; q++) if (wet(q)) { g.save(); g.translate(i + .5, j + .5); g.rotate(Math.atan2(DY[q], DX[q])); g.fillStyle = DY[q] > 0 ? '#6e5232' : '#8a6a44'; g.fillRect(DY[q] > 0 ? .24 : .34, -.5, .26, 1); g.fillStyle = '#3a4a42'; g.fillRect(.42, -.5, .08, 1); g.restore(); }
-}
+// Камешки на насыпи; сам грунт и берег рисует paintChunk
+function filled(g, i, j, x, y) { for (let k = 0; k < 4; k++) pebble(g, i + .2 + hash(x, y, 92 + k) * .6, j + .2 + hash(x, y, 97 + k) * .6, .05 + .05 * hash(x, y, 101 + k), k % 2 ? '#d2b080' : '#8f6f46', k % 2 ? '#8f6f46' : '#6b5030'); }
 function pebble(g, x, y, r, a, b) { g.fillStyle = 'rgba(40,28,14,.3)'; g.beginPath(); g.ellipse(x + r * .3, y + r * .55, r * 1.25, r * .7, 0, 0, TAU); g.fill(); g.beginPath(); g.ellipse(x, y, r * 1.2, r, .2, 0, TAU); g.fillStyle = '#4b3a26'; g.fill(); g.beginPath(); g.ellipse(x, y, r * 1.2 - .03, r - .03, .2, 0, TAU); g.fillStyle = b; g.fill(); g.beginPath(); g.ellipse(x - r * .2, y - r * .25, r * .75, r * .5, .2, 0, TAU); g.fillStyle = a; g.fill(); }
 function tuft(g, x, y, s, green) {
   const c = green ? ['#4f5f24', '#8fa84a'] : ['#7a6a30', '#c9b35e']; g.lineCap = 'round';

@@ -42,4 +42,4 @@ fresh();{lay(0,0,[[1,20]]);P('station',0,2);P('station',40,2);addCar('loco',O+14
 // старое сохранение без поездов
 fresh();{const o=JSON.parse(saveData());delete o.trains;delete o.ride;loadData(JSON.stringify(o));run(1);ok(S.trains.length===0,'старое сохранение открывается')}
 `;
-globalThis.process=process;vm.runInThisContext(['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','pack','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);
+globalThis.process=process;vm.runInThisContext(['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','pack','creative','bookdata','book'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);

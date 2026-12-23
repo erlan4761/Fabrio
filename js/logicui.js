@@ -96,4 +96,4 @@ function speakers(now) {
   }
   callAt = call; const b = $('call'); if (b.hidden !== !call) b.hidden = !call; if (call && b.textContent !== call.cc.say) b.textContent = call.cc.say;
 }
-$('call').onclick = () => { if (callAt) showOnMap(callAt.x, callAt.y); };
+$('call').onclick = () => { if (callAt) openMap(callAt.x, callAt.y); };

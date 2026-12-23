@@ -25,4 +25,4 @@ for(const k of [0,1,2,3])console.log('     '+FOES[k].n+': простые пул�
 S.frail=0;S.hp=250;hitMe(50);ok(S.hp===250,'неуязвим');S.frail=1;hitMe(50);ok(S.hp<250,'урон включён');const a=saveData();S.frail=S.boost=0;loadData(a);ok(S.frail===1&&!S.boost,'выключатель сохранился');hitMe(9999);ok(S.hp===250&&S.inv.silo===LOTS&&!S.corpses?.length,'гибель в творческом ничего не отнимает')}
 loadData(plain);ok(!S.frail&&!S.boost,'в обычный мир не попало');ok(!S.creative&&REACH===10&&S.inv.belt===5&&!S.inv.silo&&!S.tech.automation,'обычный мир вернулся как был');
 `;
-vm.runInNewContext(['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','pack','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8').replace("'use strict';",'')).join('\n')+test,{console,process,Math,performance});
+vm.runInNewContext(['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','pack','creative','bookdata','book'].map(f=>fs.readFileSync(d+f+'.js','utf8').replace("'use strict';",'')).join('\n')+test,{console,process,Math,performance});

@@ -44,9 +44,9 @@ function itemIcon(i) {
   return sprite('i:' + i, 0, 0, g => {       // холст в одну клетку, центр в нуле
     if (BUILD[i] && !isFloor(i)) {
       const d = i === 'engine' || i === 'turbine' || i === 'pump' ? 1 : 0, [w, h] = dims(i, d), arm = /inserter/.test(i), k = arm ? .6 : .92 / Math.max(w, h);
-      g.scale(k, k); g.translate(arm ? -.8 : -w / 2, arm ? -.36 : -h / 2); /* у манипулятора в значок входит и рука */ const s = KD(i) === 'belt' ? beltSprite(1, 1, 0, tierOf(i)) : entSprite(i, d, /^(heat_)?pipe$|^pipe_inf$/.test(i) ? 10 : KD(i) === 'under' ? 'in' : 0);
+      g.scale(k, k); g.translate(arm ? -.8 : -w / 2, arm ? -.36 : -h / 2); /* у манипулятора в значок входит и рука */ if (KD(i) === 'belt' && MODELS.belts) { drawBelt(g, 1, 1, 0, tierOf(i), 0, 0); return; } const s = KD(i) === 'belt' ? beltSprite(1, 1, 0, tierOf(i)) : entSprite(i, d, /^(heat_)?pipe$|^pipe_inf$/.test(i) ? 10 : KD(i) === 'under' ? 'in' : 0);
       g.drawImage(s, -.5, -.5, w + 1, h + 1);
-      const look = LOOK[i]; if (look) { if (look.live && !/^(silo|station)$/.test(i)) look.live(g, {type: i, x: 0, y: 0, d, on: i === 'lamp' || i === 'laser', mask: 10, aim: -.7, charge: 4000, mods: [['s']]}, 0, LOOK.map(i, d), .2); return; }
+      const look = LOOK[i]; if (look) { if (look.live && !/^(silo|station)$/.test(i)) look.live(g, {type: i, x: 0, y: 0, d, on: i === 'lamp' || i === 'laser', mask: 10, aim: -.7, charge: 4000, mods: [['s']]}, 0, LOOK.map(i, d), .2); if (!arm) return; }
       if (KD(i) === 'assembler' || KD(i) === 'burner_drill' || i === 'drill') { gearPath(g, w / 2, h / 2, h * .27, 8, .2); g.fillStyle = '#c9d3cc'; g.fill(); circ(g, w / 2, h / 2, h * .12, '#2f3e39'); }
       if (i === 'laser') { g.save(); g.translate(1, .9); g.rotate(-.7); laserHead(g, true); g.restore(); }
       if (i === 'turret') { g.save(); g.translate(1, .95); g.rotate(-.7); for (const y of [-.17, .09]) rr(g, .3, y, .8, .13, .04, '#22291f'); rr(g, -.5, -.42, .95, .84, .22, '#2c3428'); rr(g, -.45, -.38, .85, .7, .2, '#a9b79d'); rr(g, -.38, -.14, .3, .24, .06, '#f0562e'); g.restore(); }
@@ -143,6 +143,11 @@ function beltSprite(d, from, ph, tier = 0) {
   });
 }
 
+// Клетка ленты: из снимков модели, а пока они не загрузились, старой рисовкой
+function drawBelt(g, d, from, ph, tier, x, y, k = 1) {
+  if (MODELS.belts) MODELS.belts(g, d, from, ph, tier, x, y, k); else g.drawImage(beltSprite(d, from, ph, tier), 32, 32, 64, 64, x, y, k, k);
+}
+
 // ---------- машины ----------
 // ---------- рельсы и вагоны ----------
 function trackPart(g, a, b, k) {      // k: 0 насыпь, 1 шпалы, 2 рельсы; a и b — стороны
@@ -172,7 +177,7 @@ const carSprite = type => sprite('car:' + type, 3, 2, g => {       // нос в�
 function drawPlan(g, l, ox, oy, alpha = .55) {
   g.save(); for (const e of [...l].sort((a, b) => (b.type === 'rail') - (a.type === 'rail') || a.y - b.y)) {
     const x = ox + e.x, y = oy + e.y, [w, h] = dims(e.type, e.d), k = KD(e.type); g.globalAlpha = alpha;
-    if (k === 'belt' || k === 'under') g.drawImage(beltSprite(e.d, e.d, 0, tierOf(e.type)), 32, 32, 64, 64, x, y, 1, 1);
+    if (k === 'belt' || k === 'under') drawBelt(g, e.d, e.d, 0, tierOf(e.type), x, y);
     if (k !== 'belt') g.drawImage(entSprite(e.type, BUILD[e.type].dir ? e.d : 0, e.type === 'rail' ? e.con || 0 : /^(heat_)?pipe$|^pipe_inf$/.test(e.type) ? 15 : k === 'under' ? e.io || 'in' : 0), x - .5, y - .5, w + 1, h + 1);
     if (/inserter/.test(e.type)) drawArm(g, {type: e.type, x, y, d: e.d, a: 1}); if (e.rec && w > 1) g.drawImage(itemIcon(e.rec), x + w / 2 - .6, y + h / 2 - .6, 1.2, 1.2);
     g.globalAlpha = alpha * .5; g.fillStyle = '#5aa8ff'; g.fillRect(x + .04, y + .04, w - .08, h - .08);
@@ -590,14 +595,17 @@ const wellSprite = () => sprite('well', 1, 1, g => {
   g.translate(.5, .5); for (const [x, y, r, c] of [[.1, .1, .95, 'rgba(30,18,30,.35)'], [0, 0, .74, '#2a1c2e'], [-.55, .35, .34, '#2a1c2e'], [.55, -.4, .3, '#2a1c2e'], [0, 0, .6, '#43304a'], [0, .02, .46, '#17101a']]) circ(g, x * .75, y * .75, r * .8, c);
   circ(g, -.12, -.12, .1, '#c79be0'); circ(g, .16, .1, .05, '#c79be0aa');
 });
-function drawMap(cv, z, ox, oy) {      // ox, oy: сдвиг карты пальцем, в клетках
-  const mx = S.me.x + ox, my = S.me.y + oy;
+function drawMap(cv, z, mx, my) {      // mx, my: клетка в центре холста
   const w = cv.clientWidth, h = cv.clientHeight; if (!w) return; if (cv.width !== w * 2 || cv.height !== h * 2) { cv.width = w * 2; cv.height = h * 2; }
-  const g = cv.getContext('2d'); g.setTransform(2, 0, 0, 2, 0, 0); g.imageSmoothingEnabled = false; g.fillStyle = '#1d2521'; g.fillRect(0, 0, w, h); let budget = 10; const wells = [];
+  const g = cv.getContext('2d'); g.setTransform(2, 0, 0, 2, 0, 0); paintMap(g, w, h, z, mx, my, 4);
+}
+// Возвращает true, если за ms миллисекунд нарисовано не всё: новые участки готовятся постепенно
+function paintMap(g, w, h, z, mx, my, ms) {
+  const till = performance.now() + ms, wells = []; let more = false; g.imageSmoothingEnabled = false; g.fillStyle = '#1d2521'; g.fillRect(0, 0, w, h);
   const X = x => w / 2 + (x - mx) * z, Y = y => h / 2 + (y - my) * z, on = (x, y, m) => X(x) > -m && X(x) < w + m && Y(y) > -m && Y(y) < h + m;
   const part = [];      // открытые участки, попавшие в окно: вся карта может быть огромной
   for (let cy = Math.floor((my - h / 2 / z) / CH); cy * CH <= my + h / 2 / z; cy++) for (let cx = Math.floor((mx - w / 2 / z) / CH); cx * CH <= mx + w / 2 / z; cx++) if (S.seen.has(K(cx, cy))) part.push([cx, cy]);
-  for (const [cx, cy] of part) { const c = chunkAt(cx, cy); if (!c.map && budget-- <= 0) continue; g.drawImage(mapChunk(c), X(cx * CH), Y(cy * CH), CH * z + .6, CH * z + .6); for (const q of c.wells) wells.push(q); }
+  for (const [cx, cy] of part) { if (more) { const c = chunks.get(K(cx, cy)); if (!c || !c.map) continue; } const c = chunkAt(cx, cy); if (!c.map && performance.now() > till) { more = true; continue; } g.drawImage(mapChunk(c), X(cx * CH), Y(cy * CH), CH * z + .6, CH * z + .6); for (const q of c.wells) wells.push(q); }
   for (const q of wells) { circ(g, X(q.x + .5), Y(q.y + .5), Math.max(2.6, 1.3 * z), '#c79be0'); circ(g, X(q.x + .5), Y(q.y + .5), Math.max(1.8, z), '#1a0f1f'); }
   for (const [cx, cy] of part) { const v = S.pol.get(K(cx, cy)); if (!(v > .5)) continue; g.fillStyle = `rgba(216,40,20,${Math.min(.55, .06 + v / 200)})`; g.fillRect(X(cx * CH), Y(cy * CH), CH * z, CH * z); }
   for (const e of S.ents) if (on(e.x, e.y, 9)) { g.fillStyle = /^(turret|laser|flame_turret|arty)$/.test(e.type) ? '#7dff6a' : isLane(e) ? '#ffd34d' : '#f4f1e6'; g.fillRect(X(e.x), Y(e.y), Math.max(1.4, e.w * z), Math.max(1.4, e.h * z)); }
@@ -605,17 +613,19 @@ function drawMap(cv, z, ox, oy) {      // ox, oy: сдвиг карты паль
   for (const f of S.foes) if (S.seen.has(polKey(f.x, f.y))) circ(g, X(f.x), Y(f.y), 1.8, '#ff2f5e');
   for (const c of S.corpses) { g.strokeStyle = '#fff'; g.lineWidth = 2; const x = X(c.x), y = Y(c.y); g.beginPath(); g.moveTo(x - 4, y - 4); g.lineTo(x + 4, y + 4); g.moveTo(x + 4, y - 4); g.lineTo(x - 4, y + 4); g.stroke(); }
   for (const e of S.ghosts.values()) if (on(e.x, e.y, 9)) { const [w, h] = dims(e.type, e.d); g.fillStyle = '#5aa8ff'; g.fillRect(X(e.x), Y(e.y), Math.max(1.4, w * z), Math.max(1.4, h * z)); }
+  mapBase(g, X, Y, z);
   if (S.wreck) { circ(g, X(0), Y(0), 4, '#f0562e'); }
   for (const t of S.trains) { const k = headLoco(t), p = carPos(t, k); if (on(p.x, p.y, 8)) { g.save(); g.translate(X(p.x), Y(p.y)); g.rotate(p.a + (t.cars[k].back ? -1 : 1) * Math.PI / 2); arrow(g, 0, 0, 9, '#1c1410'); arrow(g, 0, .3, 6, '#4fd0b8'); g.restore(); } }
   for (const c of S.cars) { if (c.go) { g.strokeStyle = '#ff8a2b'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(c.x), Y(c.y)); g.lineTo(X(c.go[0]), Y(c.go[1])); g.stroke(); } circ(g, X(c.x), Y(c.y), 5, '#1c1410'); circ(g, X(c.x), Y(c.y), 3.6, '#ff8a2b'); }
   for (const [x, y] of S.aims) { g.strokeStyle = '#ffd34d'; g.lineWidth = 2; g.beginPath(); g.arc(X(x), Y(y), 6, 0, TAU); g.moveTo(X(x) - 9, Y(y)); g.lineTo(X(x) + 9, Y(y)); g.moveTo(X(x), Y(y) - 9); g.lineTo(X(x), Y(y) + 9); g.stroke(); }
   for (const s of S.shots) circ(g, X(s.x), Y(s.y), 3, '#ffd34d');
   g.save(); g.translate(X(S.me.x), Y(S.me.y)); g.rotate(Math.atan2(S.me.fy, S.me.fx)); g.beginPath(); for (const [x, y] of [[8, 0], [-6, -6], [-3, 0], [-6, 6]]) g.lineTo(x, y); g.closePath(); g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = '#1c1410'; g.stroke(); g.fillStyle = '#fff'; g.fill(); g.restore();      // стрелка смотрит туда же, куда персонаж
+  return more;
 }
 // Мини-карта в углу: центр там же, где камера, рамка показывает видимую часть мира, красное кольцо - место атаки
 const MINIZ = .9;
 function drawMini(cv, vw, vh, alarm, now) {      // vw, vh: сколько клеток видно на экране
-  drawMap(cv, MINIZ, S.cam.x - S.me.x, S.cam.y - S.me.y); const g = cv.getContext('2d'), w = cv.clientWidth, h = cv.clientHeight; if (!w) return;
+  drawMap(cv, MINIZ, S.cam.x, S.cam.y); const g = cv.getContext('2d'), w = cv.clientWidth, h = cv.clientHeight; if (!w) return;
   g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,.55)'; g.strokeRect(w / 2 - vw * MINIZ / 2, h / 2 - vh * MINIZ / 2, vw * MINIZ, vh * MINIZ);
   if (alarm) { const lim = (v, m) => Math.max(8, Math.min(m - 8, v)), x = lim(w / 2 + (alarm.x - S.cam.x) * MINIZ, w), y = lim(h / 2 + (alarm.y - S.cam.y) * MINIZ, h); g.beginPath(); g.arc(x, y, 4 + now % 900 / 300, 0, TAU); g.lineWidth = 2.5; g.strokeStyle = '#ff3b2a'; g.stroke(); }
 }
@@ -659,7 +669,7 @@ function drawWorld(g, W, H, dpr, now, ui) {
   if (S.ground.size) for (const [k, i] of S.ground) { const [x, y] = unK(k); if (x > x0 - 1 && x < x1 && y > y0 - 1 && y < y1) g.drawImage(itemIcon(i), x + .2, y + .2, .6, .6); }
   const belts = vis.filter(isLane), rest = vis.filter(e => !isLane(e) && e.type !== 'rail').sort((a, b) => a.y + a.h - b.y - b.h), phase = v => Math.floor(S.t * DT * v * 16) % 8;
   const tilesOf = e => e.sub ? e.sub.map((s, i) => { const [a, b] = rot(e.type, i, 0, e.d); return [s, e.x + a, e.y + b]; }) : [[e, e.x, e.y]];
-  for (const e of belts) for (const [, x, y] of tilesOf(e)) g.drawImage(beltSprite(e.d, e.from ?? e.d, phase(BUILD[e.type].v), tierOf(e.type)), 32, 32, 64, 64, x, y, 1.01, 1.01);
+  for (const e of belts) for (const [, x, y] of tilesOf(e)) drawBelt(g, e.d, e.from ?? e.d, phase(BUILD[e.type].v), tierOf(e.type), x, y, 1.01);
   for (const e of belts) for (const [seg, x, y] of tilesOf(e)) for (let s = 0; s < 2; s++) for (const o of seg.l[s]) {
     if (e.io === 'in' ? o.p > .7 : e.io === 'out' && o.p < .3) continue;      // под землёй
     const [bx, by] = beltPoint(e.d, e.from ?? e.d, s ? -.21 : .21, o.p);
@@ -731,6 +741,7 @@ function drawOverlay(g, vis, now, ui) {
   const type = ui.build, v = S.cam, sx = W / 2 / v.z + 14, sy = H / 2 / v.z + 14;
   if (ui.wire) drawPlugs(g, vis, now, ui);
   if (ui.info) drawInfo(g, vis, v.x - sx, v.y - sy, v.x + sx, v.y + sy);
+  drawBase(g, v.x - sx, v.y - sy, v.x + sx, v.y + sy);
   if (S.ghosts.size) drawPlan(g, [...S.ghosts.values()].filter(e => Math.abs(e.x - v.x) < sx && Math.abs(e.y - v.y) < sy), 0, 0);
   if (type === 'roboport' || (ui.sel && ui.sel.type === 'roboport')) drawZones(g, [...ports, ...(ui.ghost ? [ui.ghost] : [])]);
   if (type === 'beacon' || (ui.sel && ui.sel.type === 'beacon')) { g.fillStyle = 'rgba(111,192,255,.1)'; g.strokeStyle = 'rgba(111,192,255,.8)'; g.lineWidth = .08; const l = [ui.ghost && type === 'beacon' ? ui.ghost : null, ui.sel].filter(Boolean); for (const q of l) { g.fillRect(q.x - 3, q.y - 3, 9, 9); g.strokeRect(q.x - 3, q.y - 3, 9, 9); for (const e of vis) if (beaconHits(q.x, q.y, e)) { rr(g, e.x + .05, e.y + .05, e.w - .1, e.h - .1, .15); g.stroke(); } } }
@@ -759,7 +770,7 @@ function drawOverlay(g, vis, now, ui) {
     if (KD(type) === 'pole') { const [a, b, s] = coverOf(type, x, y); g.fillStyle = 'rgba(70,150,255,.25)'; g.fillRect(a, b, s, s); }
     if (KD(type) === 'under') { const s = BUILD[type].span; g.fillStyle = 'rgba(255,211,77,.18)'; for (let k = 1; k <= s; k++) g.fillRect(x + DX[d] * k + .1, y + DY[d] * k + .1, .8, .8); }
     if (type === 'drill') { g.fillStyle = 'rgba(255,255,255,.15)'; g.fillRect(x - 1, y - 1, 5, 5); }
-    g.globalAlpha = .75; if (KD(type) === 'belt') g.drawImage(beltSprite(d, d, 0, tierOf(type)), 32, 32, 64, 64, x, y, 1, 1); else g.drawImage(entSprite(type, BUILD[type].dir ? d : 0, /^(heat_)?pipe$|^pipe_inf$/.test(type) ? 15 : KD(type) === 'under' ? ui.ghost.io || 'in' : 0), x - .5, y - .5, w + 1, h + 1);
+    g.globalAlpha = .75; if (KD(type) === 'belt') drawBelt(g, d, d, 0, tierOf(type), x, y); else g.drawImage(entSprite(type, BUILD[type].dir ? d : 0, /^(heat_)?pipe$|^pipe_inf$/.test(type) ? 15 : KD(type) === 'under' ? ui.ghost.io || 'in' : 0), x - .5, y - .5, w + 1, h + 1);
     if (/inserter/.test(type)) drawArm(g, {type, x, y, d, a: 1});
     if (type === 'station' && ui.ghost.at) { g.globalAlpha = 1; stationMark(g, x, y, d); g.save(); g.translate(x, y); LOOK.stop.gate(g, d); g.restore(); } if (type === 'loco' && !why) { g.globalAlpha = 1; chevron(g, x + 1 + DX[d] * 1.6, y + 1 + DY[d] * 1.6, (d - 1) * Math.PI / 2, .4, '#5cf07a'); }
     g.globalAlpha = .35; g.fillStyle = why ? '#e0301a' : '#3fbf4a'; g.fillRect(x, y, w, h); g.globalAlpha = 1;

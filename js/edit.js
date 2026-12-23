@@ -34,7 +34,7 @@ function doRotate(e) {
 }
 function doRecipe(e, r) {
   if (e.rec === r) return false;
-  note({k: 'recipe', type: e.type, x: e.x, y: e.y, rec: e.rec}); setRecipe(e, r); events.sfx('set', ...midOf(e)); return true;
+  note({k: 'recipe', type: e.type, x: e.x, y: e.y, rec: e.rec}); delete e.will; setRecipe(e, r); events.sfx('set', ...midOf(e)); return true;
 }
 
 // ---------- копирование рецепта ----------
@@ -79,7 +79,7 @@ function undo(near) {
   const l = undoSteps(), g = l[l.length - 1]; let n = 0, why = null; newStep(); if (!g) return {n, why: 'Отменять нечего'};
   while (g.length) {
     const r = g[g.length - 1], [w, h] = dims(r.type, r.s ? r.s.d : r.d || 0);
-    if (near && !near(r.x, r.y, w, h)) { why = 'far'; break; }
+    if (near && r.k !== 'ghost' && !near(r.x, r.y, w, h)) { why = 'far'; break; }
     if ((why = undoOne(r))) break;
     g.pop(); n++;
   }

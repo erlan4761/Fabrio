@@ -10,7 +10,7 @@ const DIGNAME = {coal: ['уголь', 'угле'], iron_ore: ['железная 
 
 // ---------- куда показать ----------
 const vis = q => { const e = document.querySelector(q); return e && !e.disabled && e.getClientRects().length ? q : null; };
-const shut = () => ui.sheet ? {t: 'Закройте окно крестиком, дальше работа на карте.', el: '#close'} : null;
+const shut = () => ui.map ? {t: 'Закройте карту крестиком, дальше работа рядом с персонажем.', el: '#mapx'} : ui.sheet ? {t: 'Закройте окно крестиком, дальше работа на карте.', el: '#close'} : null;
 const free = () => shut() || (ui.build || ui.remove || ui.paste || ui.print || ui.frame || ui.wire ? {t: 'Уберите постройку из рук: кнопка с крестиком.', el: '#stop'} : null);
 // Видимая часть карты: между верхними плашками и нижней панелью
 const safeBox = () => { const s = H <= 480; return [16, Math.min(H * .42, Math.max(s ? 66 : 150, $('top').offsetTop + $('card').offsetHeight + 12)), W - 16, $('bottom').offsetTop - (s ? 8 : S.mode === 3 ? 20 : 30)]; };
@@ -102,6 +102,8 @@ const cross = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] 
 const home = k => (S.tut ??= {})[k] ??= digSpot(k);      // место запоминается, чтобы план не прыгал за игроком
 const oresUnder = (x, y, i) => [0, 1, 2, 3].filter(q => { const t = tile(x + (q & 1), y + (q >> 1)); return t.ore && ORES[t.ore] === i; }).length;
 const frontOf = (x, y, d) => drillOut({type: 'burner_drill', x, y, d});
+// Печь занята другой рудой: вторая линия в неё не пойдёт
+const alien = (e, ore) => (e.inp?.n > 0 && e.inp.i !== ore) || (e.out?.n > 0 && SMELT_OF[e.out.i] !== ore);
 // Бур на руде и печь за ним: вплотную или через конвейер из пяти клеток с манипулятором
 function minePlan(ore, line) {
   const at = home(ore); if (!at) return null;
@@ -109,7 +111,7 @@ function minePlan(ore, line) {
     let best = null, bs = 1e9; for (let y = at[1] - 12; y <= at[1] + 12; y++) for (let x = at[0] - 12; x <= at[0] + 12; x++) if (oresUnder(x, y, ore) > 3) for (let d = 0; d < 4; d++) {
       const a = fitAt('burner_drill', x, y, d); if (!a || (!line && a === 2)) continue; let s = Math.hypot(x - at[0], y - at[1]) + (d ? 1.5 : 0) - (a === 2 ? 30 : 0), [p, q] = frontOf(x, y, d); if (s >= bs + (line ? 30 : 0)) continue; const belts = []; let ins = null;
       if (line) { let ok = true; for (let k = 0; k < 5 && ok; k++, p += DX[d], q += DY[d]) { const f = fitAt('belt', p, q, d); if (!f) ok = false; else { belts.push([p, q]); if (f === 2) s -= 5; } } const f = ok && fitAt('burner_inserter', p, q, d); if (!f) continue; if (f === 2) s -= 8; ins = [p, q]; p += DX[d]; q += DY[d]; }
-      for (const o of [0, -1]) { const fx = d & 1 ? d === 1 ? p : p - 1 : p + o, fy = d & 1 ? q + o : d === 2 ? q : q - 1, f = fitAt('furnace', fx, fy, 0); if (!f || cross([x, y, 2, 2], [fx, fy, 2, 2])) continue; const r = s - (f === 2 ? 8 : 0) + oresUnder(fx, fy, ore) * .2; if (r < bs) { bs = r; best = {x, y, d, belts, ins, f: [fx, fy]}; } }
+      for (const o of [0, -1]) { const fx = d & 1 ? d === 1 ? p : p - 1 : p + o, fy = d & 1 ? q + o : d === 2 ? q : q - 1, f = fitAt('furnace', fx, fy, 0); if (!f || (f === 2 && alien(entAt(fx, fy), ore)) || cross([x, y, 2, 2], [fx, fy, 2, 2])) continue; const r = s - (f === 2 ? 8 : 0) + oresUnder(fx, fy, ore) * .2; if (r < bs) { bs = r; best = {x, y, d, belts, ins, f: [fx, fy]}; } }
     }
     return best;
   });
@@ -236,7 +238,7 @@ function guideFrame(g, now) {
   miniAside(ui.tip);
   let e = markEl; if (e && !e.isConnected) e = markEl = ui.tip?.el ? document.querySelector(ui.tip.el) : null; const r = e && playing && e.getClientRects().length ? e.getBoundingClientRect() : null; mark.hidden = !r;
   if (r) { const [x, y, w, h] = boxOf(e); mark.style.transform = `translate(${x - 4}px,${y - 4}px)`; mark.style.width = w + 8 + 'px'; mark.style.height = h + 8 + 'px'; mark.className = y < 70 ? 'below' : ''; }
-  const T = ui.tip; if (!playing || !T || !T.at || ui.sheet) return; if (!T.walk) uncover(T.at); const z = S.cam.z, pulse = .5 + .5 * Math.sin(now / 260), [x, y, w, h] = T.at, [a, b] = toScreen(x + w / 2, y + h / 2), q = safeBox(), way = T.walk ? wayTo(T.at, now) : []; g.save(); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.lineJoin = g.lineCap = 'round';
+  const T = ui.tip; if (!playing || !T || !T.at || ui.sheet || ui.map) return; if (!T.walk) uncover(T.at); const z = S.cam.z, pulse = .5 + .5 * Math.sin(now / 260), [x, y, w, h] = T.at, [a, b] = toScreen(x + w / 2, y + h / 2), q = safeBox(), way = T.walk ? wayTo(T.at, now) : []; g.save(); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.lineJoin = g.lineCap = 'round';
   const arrow = (u, v, t, s) => { g.save(); g.translate(u, v); g.rotate(t); g.beginPath(); for (const [i, j] of [[0, 0], [-15, -15], [-15, -6], [-34, -6], [-34, 6], [-15, 6], [-15, 15]]) g.lineTo(i * s, j * s); g.closePath(); g.lineWidth = 7; g.strokeStyle = INK; g.stroke(); g.fillStyle = '#ffc23c'; g.fill(); g.restore(); };
   for (let i = 1; i < way.length; i += 2) { const [u, v] = toScreen(...way[i]); if (u < 0 || v < 0 || u > W || v > H) break; circ(g, u, v, 5, INK); circ(g, u, v, 3.2, '#ffd766'); }      // тропинка из точек
   if (a > q[0] && a < q[2] && b > q[1] && b < q[3]) {
