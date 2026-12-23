@@ -1,6 +1,6 @@
 'use strict';
 // Вся графика рисуется кодом: спрайты один раз попадают в кэш, кадр собирается из них.
-const TAU = Math.PI * 2, PX = 64, GP = 24;
+const TAU = Math.PI * 2, PX = 64, GP = 32;
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const cache = new Map();
 function sprite(key, w, h, draw, q = 1) {        // размеры в клетках, вокруг поле в полклетки
@@ -524,41 +524,7 @@ function drawWreck(g, now) {
 
 // ---------- земля ----------
 const lerp = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
-function paintChunk(c) {
-  const N = CH * 4, low = canvas(N + 2, N + 2), lg = low.getContext('2d'), im = lg.createImageData(N + 2, N + 2);
-  for (let j = 0; j < N + 2; j++) for (let i = 0; i < N + 2; i++) {
-    const x = c.cx * CH + (i - .5) / 4, y = c.cy * CH + (j - .5) / 4, w = waterField(x, y), n = (j * (N + 2) + i) * 4; let r, g, b;
-    if (w > 0) { const t = w * 1.6; r = lerp(92, 34, t); g = lerp(158, 98, t); b = lerp(158, 118, t); }
-    else {
-      const m = noise(x / 14, y / 14, 41) * .75 + noise(x / 3.5, y / 3.5, 51) * .25, k = (noise(x * 1.7, y * 1.7, 52) - .5) * 12, t = (m - .34) / .3;
-      r = lerp(196, 118, t) + k; g = lerp(154, 128, t) + k; b = lerp(98, 62, t) + k * .7;
-      const s = 1 + w * 5; if (s > 0) { r = lerp(r, 224, s); g = lerp(g, 198, s); b = lerp(b, 142, s); }
-      const u = 1 + w * 22; if (u > 0) { r = lerp(r, 150, u); g = lerp(g, 176, u); b = lerp(b, 152, u); }   // мокрая кромка
-    }
-    im.data[n] = r; im.data[n + 1] = g; im.data[n + 2] = b; im.data[n + 3] = 255;
-  }
-  lg.putImageData(im, 0, 0);
-  const cv = c.cv || (c.cv = canvas(CH * GP, CH * GP)), g = cv.getContext('2d');
-  g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingQuality = 'high'; g.drawImage(low, 1, 1, N, N, 0, 0, CH * GP, CH * GP); g.scale(GP, GP);
-  for (let j = 0; j < CH; j++) for (let i = 0; i < CH; i++) {
-    const n = j * CH + i, x = c.cx * CH + i, y = c.cy * CH + j, h = hash(x, y, 61);
-    if (S.fill.size && S.fill.has(K(x, y))) { drawFloor(g, 'landfill', i, j); continue; }
-    if (c.water[n]) { if (h < .12) { g.strokeStyle = 'rgba(235,250,245,.35)'; g.lineWidth = .05; g.beginPath(); g.moveTo(i + .1, j + .5); g.quadraticCurveTo(i + .3, j + .38, i + .5, j + .5); g.quadraticCurveTo(i + .7, j + .6, i + .9, j + .5); g.stroke(); } continue; }
-    if (c.ore[n]) {
-      const col = ORE_COL[ORES[c.ore[n]]], q = 3 + Math.min(4, Math.floor(c.amt[n] / 130));
-      for (let k = 0; k < q; k++) nugget(g, i + .12 + .76 * hash(x, y, 70 + k), j + .12 + .76 * hash(x, y, 80 + k), .1 + .1 * hash(x, y, 90 + k), col, h * 6 + k);
-    } else if (h < .1) { g.strokeStyle = 'rgba(74,88,34,.55)'; g.lineWidth = .05; for (const a of [-.14, 0, .14]) { g.beginPath(); g.moveTo(i + .5, j + .6); g.lineTo(i + .5 + a, j + .36); g.stroke(); } }
-    else if (h > .965) { circ(g, i + .5, j + .55, .12, 'rgba(70,52,32,.4)'); circ(g, i + .48, j + .5, .1, '#d3c1a0'); }
-  }
-  c.painted = true;
-}
 events.chunk = c => { c.painted = false; };
-const treeSprite = k => sprite('t' + k, 2, 2, g => {
-  g.fillStyle = 'rgba(20,14,8,.3)'; g.beginPath(); g.ellipse(1.2, 1.6, .7, .3, 0, 0, TAU); g.fill();
-  rr(g, .9, 1, .2, .65, .06, '#5b3517');
-  const [a, b, c] = [['#3f6b2c', '#5d8f3a', '#88b650'], ['#6a6a24', '#8f8c33', '#bdb552'], ['#8a4a1c', '#bb6a28', '#e39a48']][k - 1];
-  for (const [col, s, o] of [[a, 1, 0], [b, .8, -.08], [c, .42, -.22]]) for (const [x, y, r] of [[1, .55, .5], [.62, .82, .4], [1.38, .82, .4]]) circ(g, 1 + (x - 1) * s + o * .6, y + o, r * s, col);
-});
 
 // ---------- жуки, гнёзда, выстрелы ----------
 const wallMask = e => { let m = 0; for (let q = 0; q < 4; q++) { const o = entAt(e.x + DX[q], e.y + DY[q]); if (o && (o.type === 'wall' || o.type === 'gate')) m |= 1 << q; } return m; };
@@ -655,11 +621,11 @@ function drawWorld(g, W, H, dpr, now, ui) {
     if (!c.painted && budget > 0) { budget--; paintChunk(c); }
     if (c.cv) { g.drawImage(c.cv, px, py, pw, ph); c.seen = now; if (!used.includes(c)) used.push(c); } else { g.fillStyle = '#a58c58'; g.fillRect(px, py, pw, ph); }
   }
-  if (used.length > 40) { used.sort((a, b) => b.seen - a.seen); for (const c of used.splice(36)) { c.cv.width = 0; c.cv = null; c.painted = false; } }
+  if (used.length > 32) { used.sort((a, b) => b.seen - a.seen); for (const c of used.splice(28)) { c.cv.width = 0; c.cv = null; c.painted = false; } }
   g.setTransform(k, 0, 0, k, ox, oy);
   const vis = S.ents.filter(e => e.x + e.w > x0 - 1 && e.x < x1 + 1 && e.y + e.h > y0 - 1 && e.y < y1 + 1);
   for (let j = Math.floor(y0 / CH); j <= Math.floor(y1 / CH); j++) for (let i = Math.floor(x0 / CH); i <= Math.floor(x1 / CH); i++) for (const w of chunkAt(i, j).wells) g.drawImage(wellSprite(), w.x - .5, w.y - .5, 2, 2);
-  drawFish(g, x0, y0, x1, y1, now);
+  drawFish(g, x0, y0, x1, y1, now); drawWaves(g, x0, y0, x1, y1, z, now);
   for (const e of vis) if (e.type === 'rail') g.drawImage(entSprite('rail', 0, e.lk ?? links(e)), e.x - .5, e.y - .5, 3, 3);
   if (S.floor.size) for (let y = Math.floor(y0); y <= y1; y++) for (let x = Math.floor(x0); x <= x1; x++) { const t = floorAt(x, y); if (t) g.drawImage(floorSprite(t, mod(x, 4), mod(y, 4)), 32, 32, 64, 64, x, y, 1.02, 1.02); }
   if (S.ground.size) for (const [k, i] of S.ground) { const [x, y] = unK(k); if (x > x0 - 1 && x < x1 && y > y0 - 1 && y < y1) g.drawImage(itemIcon(i), x + .2, y + .2, .6, .6); }
@@ -681,7 +647,7 @@ function drawWorld(g, W, H, dpr, now, ui) {
   const my = Math.floor(S.me.y);
   for (let y = Math.floor(y0) - 1; y <= y1 + 1; y++) {
    if (y === my && !leaving() && !S.ride && !S.drive) drawMe(g, S.me, now, ui.mine);
-   for (let x = Math.floor(x0) - 1; x <= x1 + 1; x++) { const t = tile(x, y); if (t.tree) { const s = 1 + (hash(x, y, 44) - .5) * .4; g.drawImage(treeSprite(t.tree), x + .5 - 1.5 * s, y + .3 - 1.7 * s, 3 * s, 3 * s); } }
+   for (let x = Math.floor(x0) - 1; x <= x1 + 1; x++) { const t = tile(x, y); if (t.tree) { const s = 1 + (hash(x, y, 44) - .5) * .4; g.drawImage(treeSprite(t.tree, Math.floor(hash(x, y, 45) * TREEV)), x + .5 - 1.5 * s, y + .3 - 1.7 * s, 3 * s, 3 * s); } }
   }
   for (const e of rest) if (KD(e.type) === 'pole') g.drawImage(entSprite(e.type, 0), e.x - .5, e.y - .5, e.w + 1, e.h + 1);
   g.lineWidth = .05; g.strokeStyle = '#c4622a';
