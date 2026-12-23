@@ -4,7 +4,7 @@
 const ROCKETS = {rkt: [200, 0, 0], erkt: [50, 100, 6.5], nuke: [400, 1000, 35]};      // урон в цель, урон взрыва, радиус
 const FLAMES = {flame_ammo: 9}, OILS = {crude: 1, heavy: 1.05, light: 1.1};
 Object.assign(GUNS, {launcher: {rate: 1, range: 36, set: ROCKETS, slot: 'rkt', clip: 1}, flamer: {rate: 10, range: 15, set: FLAMES, slot: 'flame', clip: 50}});
-const CAPS = ['grenade', 'cluster', 'poison', 'slow', 'defender', 'distractor', 'destroyer'];
+const CAPS = ['grenade', 'cluster', 'poison', 'slow', 'defender', 'distractor', 'destroyer', 'zap_remote'];
 // n — сколько дронов из капсулы, life — секунды, follow — летит за хозяином
 const PETS = {defender: {n: 1, life: 45, dmg: 8, rate: 3, range: 15, hp: 60, follow: true}, distractor: {n: 3, life: 60, dmg: 10, rate: 3, range: 15, hp: 90}, destroyer: {n: 5, life: 120, dmg: 20, rate: 3, range: 15, hp: 60, follow: true}};
 const CLOUDS = {poison: {r: 11, life: 45}, fire: {r: 1.6, life: 12}, ash: {r: 14, life: 180}};
@@ -13,8 +13,8 @@ const steps = (k, l, each) => gain(k, l) + each * levelOf(k + '_inf');
 const boomUp = () => steps('explo', [.25, .2, .2, .2, .2, .4], .4), flameUp = () => steps('flame', [.2, .2, .2, .3, .3, .4], .2), laserUp = () => steps('beam', [.2, .2, .3, .4, .5, .7], .7), laserRate = () => gain('beamrate', [.1, .2, .3, .3, .4, .4, .5]);
 const petMax = () => 10 + [5, 5, 10, 10].reduce((a, v, i) => a + (S.tech['follow' + (i + 1)] ? v : 0), 0) + 10 * levelOf('follow_inf'), artyRange = m => m * (1 + .3 * levelOf('arty_range_inf'));
 
-function armsInit(o) { S.clouds = o.clouds || []; S.shots = o.shots || []; S.pets = (o.pets || []).map(p => ({...p, cd: 0})); S.aims = o.aims || []; S.cap = o.cap || null; S.pick = o.pick || {}; S.rkt = o.rkt || null; S.flame = o.flame || null; }
-const armsSave = () => ({cap: S.cap, pick: S.pick, rkt: S.rkt, flame: S.flame, aims: S.aims, clouds: S.clouds.map(c => ({...c, x: +c.x.toFixed(1), y: +c.y.toFixed(1), t: +c.t.toFixed(1)})),
+function armsInit(o) { S.clouds = o.clouds || []; S.shots = o.shots || []; S.pets = (o.pets || []).map(p => ({...p, cd: 0})); S.aims = o.aims || []; S.cap = o.cap || null; S.pick = o.pick || {}; S.rkt = o.rkt || null; S.flame = o.flame || null; suitInit(o); }
+const armsSave = () => ({...suitSave(), cap: S.cap, pick: S.pick, rkt: S.rkt, flame: S.flame, aims: S.aims, clouds: S.clouds.map(c => ({...c, x: +c.x.toFixed(1), y: +c.y.toFixed(1), t: +c.t.toFixed(1)})),
   shots: S.shots.map(({k, i, x, y, tx, ty}) => ({k, i, x: +x.toFixed(1), y: +y.toFixed(1), tx: +tx.toFixed(1), ty: +ty.toFixed(1)})), pets: S.pets.map(({k, x, y, t, hp}) => ({k, x: +x.toFixed(1), y: +y.toFixed(1), t: +t.toFixed(1), hp}))});
 
 // ---------- взрывы, огонь и облака ----------
@@ -76,7 +76,7 @@ function nextAmmo() { const g = gun(); if (!g) return null; const l = Object.key
 const caps = () => CAPS.filter(i => S.inv[i] > 0), capNow = () => S.inv[S.cap] > 0 ? S.cap : caps()[0] || null;
 function nextCap() { const l = caps(); if (l.length) S.cap = l[(l.indexOf(capNow()) + 1) % l.length]; return S.cap; }
 function throwCap() {
-  const i = capNow(); if (!i) return 'Нет капсул'; if (i === 'grenade') return grenade();
+  const i = capNow(); if (!i) return 'Нет капсул'; if (i === 'grenade') return grenade(); if (i === 'zap_remote') return zap();
   if (PETS[i]) {
     const P = PETS[i], {x, y} = S.me; if (P.follow && S.pets.filter(p => PETS[p.k].follow).length + P.n > petMax()) return 'Больше дронов за вами не полетит';
     S.inv[i]--; for (let k = 0; k < P.n; k++) S.pets.push({k: i, x: x + Math.cos(k * 2.1) * 1.5 + S.me.fx * (P.follow ? 0 : 5), y: y + Math.sin(k * 2.1) * 1.5 + S.me.fy * (P.follow ? 0 : 5), t: P.life, hp: P.hp, cd: 0}); events.sfx('launch'); return null;
@@ -122,7 +122,7 @@ function fireArty(e, x0, y0, take) {      // e хранит паузу и пов
   e.busy = true; e.aim = Math.atan2(t[1] - y0, t[0] - x0); e.cd = 1 / .3 / (1 + levelOf('arty_rate_inf')); take(); S.shots.push({k: 'shell', x: x0 + Math.cos(e.aim) * 2.4, y: y0 + Math.sin(e.aim) * 2.4, tx: t[0], ty: t[1]}); events.sfx('cannon', x0, y0); events.boom(x0 + Math.cos(e.aim) * 2.6, y0 - .3 + Math.sin(e.aim) * 2.6, .9, 'fire'); return true;
 }
 function tickArms() {
-  tickShots(); if (S.t % 6 === 0) burnFoes(6 * DT); if (S.pets.length) tickPets();
+  tickShots(); tickSuits(); if (S.t % 6 === 0) burnFoes(6 * DT); if (S.pets.length) tickPets();
   for (const f of S.foes) if (f.slow > 0) f.slow -= DT;
   for (let i = S.ents.length; i--;) {      // с конца: мина при взрыве убирает себя из списка
     const e = S.ents[i]; if (e.type === 'landmine') tickMine(e); else if (e.type === 'flame_turret') tickFlameTurret(e);

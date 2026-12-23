@@ -2,7 +2,7 @@
 // Модули в машинах, ракетная шахта и запуск. Без рисования и интерфейса.
 const mds = (speed, kw, prod = 0) => ({speed, kw, prod}), MODS = {speed_module: mds(.2, .5), speed_module2: mds(.3, .6), speed_module3: mds(.5, .7), prod_module: mds(-.05, .4, .04), prod_module2: mds(-.1, .6, .06), prod_module3: mds(-.15, .8, .1), eff_module: mds(0, -.3), eff_module2: mds(0, -.4), eff_module3: mds(0, -.5)}, PLAIN = {speed: 1, kw: 1, prod: 0};
 // Продуктивность действует только на детали, колбы и переработку, не на готовые постройки
-const canProd = e => !isAsm(e.type) || (!!e.rec && !BUILD[e.rec] && !/module|^wall|mag$|armor|shell$|^e?rkt$|^nuke$|launcher|flame|poison|^slow$|cluster|^d(efend|istract|estroy)|_remote$|grenade|pistol|smg|repair|^rail|^concrete|^satellite|barrel|^[bu]_|refined|landfill/.test(e.rec));
+const canProd = e => !isAsm(e.type) || (!!e.rec && !BUILD[e.rec] && !/module|^wall|mag$|armor|_eq2?$|spider|shell$|^e?rkt$|^nuke$|launcher|flame|poison|^slow$|cluster|^d(efend|istract|estroy)|_remote$|grenade|pistol|smg|repair|^rail|^concrete|^satellite|barrel|^[bu]_|refined|landfill/.test(e.rec));
 function modEff(e) {
   const b = e.bcs; if (e.type === 'beacon' || ((!e.mods || !e.mods.length) && !b)) return PLAIN;
   const r = {speed: 1, kw: 1, prod: 0}, add = (i, k) => { r.speed += MODS[i].speed * k; r.kw += MODS[i].kw * k; r.prod += MODS[i].prod * k; }; for (const i of e.mods || []) add(i, 1);

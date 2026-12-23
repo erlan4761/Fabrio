@@ -54,6 +54,9 @@ const ITEMS = {
   launcher: {n: 'Ракетница', stack: 5}, flamer: {n: 'Огнемёт', stack: 5}, rkt: {n: 'Ракета', stack: 200}, erkt: {n: 'Фугасная ракета', stack: 200}, nuke: {n: 'Атомная бомба', stack: 10}, flame_ammo: {n: 'Баллон огнемёта', stack: 100},
   poison: {n: 'Капсула с ядом', stack: 100}, slow: {n: 'Замедляющая капсула', stack: 100}, cluster: {n: 'Кассетная граната', stack: 100}, defender: {n: 'Капсула защитника', stack: 100}, distractor: {n: 'Капсула отвлекателя', stack: 100}, destroyer: {n: 'Капсула истребителя', stack: 100},
   ucshell: {n: 'Урановый снаряд', stack: 100}, ueshell: {n: 'Урановый фугасный снаряд', stack: 100}, landmine: {n: 'Мина', stack: 100}, flame_turret: {n: 'Огнемётная турель', stack: 50}, arty: {n: 'Артиллерийская турель', stack: 10}, arty_wagon: {n: 'Артиллерийский вагон', stack: 5}, arty_shell: {n: 'Артиллерийский снаряд', stack: 1}, arty_remote: {n: 'Пульт артиллерии', stack: 1},
+  modular_armor: {n: 'Модульная броня', stack: 1}, power_armor: {n: 'Силовая броня', stack: 1}, power_armor2: {n: 'Силовая броня 2', stack: 1}, spidertron: {n: 'Паукотрон', stack: 1}, spider_remote: {n: 'Пульт паукотрона', stack: 1}, fish: {n: 'Сырая рыба', stack: 100},
+  solar_eq: {n: 'Портативная солнечная панель', stack: 20}, fusion_eq: {n: 'Портативный термоядерный реактор', stack: 20}, battery_eq: {n: 'Личный аккумулятор', stack: 20}, battery_eq2: {n: 'Личный аккумулятор 2', stack: 20}, shield_eq: {n: 'Энергощит', stack: 20}, shield_eq2: {n: 'Энергощит 2', stack: 20},
+  exo_eq: {n: 'Экзоскелет', stack: 20}, port_eq: {n: 'Личная дронстанция', stack: 20}, port_eq2: {n: 'Личная дронстанция 2', stack: 20}, laser_eq: {n: 'Личная лазерная защита', stack: 20}, zap_eq: {n: 'Разрядная защита', stack: 20}, zap_remote: {n: 'Пульт разрядной защиты', stack: 1}, night_eq: {n: 'Прибор ночного видения', stack: 20}, belt_eq: {n: 'Устойчивость к конвейерам', stack: 20},
   inf_chest: {n: 'Бесконечный сундук', stack: 50, dev: 1}, pipe_inf: {n: 'Бесконечная труба', stack: 50, dev: 1}, power_inf: {n: 'Бесконечный источник тока', stack: 50, dev: 1},      // только для творческого режима
   assembler3: {n: 'Сборочный автомат 3', stack: 50}, silo: {n: 'Ракетная шахта', stack: 1}, rocket_part: {n: 'Часть ракеты', stack: 5},
 };
@@ -132,6 +135,7 @@ const BUILD = {
   signal: {w: 1, h: 1, dir: 1, d: 'Ставится справа от пути по ходу поезда. Делит путь на участки: поезд ждёт у светофора, пока следующий участок занят. Против светофора поезда не ездят.'},
   chain_signal: {w: 1, h: 1, dir: 1, d: 'Ставится перед перекрёстком. Пускает поезд, только если свободен и перекрёсток, и участок за ним.'},
   car: {w: 2, h: 2, d: 'Едет туда, куда показывает джойстик. Багажник на 80 ячеек и пулемёт. Нужно топливо.'},
+  spidertron: {w: 3, h: 3, d: 'Шагает поверх построек, деревьев и узкой воды, топливо не нужно. Сам стреляет ракетами из багажника, а в сетку встают модули от брони.'},
   tank_car: {w: 3, h: 3, d: 'Медленнее машины, зато ломает деревья, почти не боится жуков и стреляет снарядами.'},
   flame_turret: {w: 2, h: 3, dir: 1, ports: [[0, 2, 3, 'i0'], [1, 2, 1, 'i0']], d: 'Поджигает врагов перед собой на 6–30 клетках. Нужна сырая, лёгкая или тяжёлая нефть по трубе. Поверните её носом к врагу.'},
   landmine: {w: 1, h: 1, d: 'Взводится через 2 секунды и взрывается, когда жук подойдёт на 2–3 клетки. Вам и постройкам не вредит.'},
@@ -185,6 +189,11 @@ const RECIPES = {
   defender: {t: 8, n: 1, in: {circuit: 3, gear: 3, pmag: 3}}, distractor: {t: 15, n: 1, in: {defender: 4, adv_circuit: 3}}, destroyer: {t: 15, n: 1, in: {distractor: 4, speed_module: 1}},
   landmine: {t: 5, n: 4, in: {steel: 1, explosives: 2}}, ucshell: {t: 12, n: 1, in: {cshell: 1, u238: 1}}, ueshell: {t: 12, n: 1, in: {eshell: 1, u238: 1}},
   arty: {t: 40, n: 1, in: {steel: 60, concrete: 60, gear: 40, adv_circuit: 20}}, arty_wagon: {t: 4, n: 1, in: {engine_unit: 64, adv_circuit: 20, gear: 10, pipe: 16, steel: 40}}, arty_shell: {t: 15, n: 1, in: {eshell: 4, radar: 1, explosives: 8}}, arty_remote: {t: .5, n: 1, in: {proc_unit: 1, radar: 1}},
+  modular_armor: {t: 15, n: 1, in: {adv_circuit: 30, steel: 50}}, power_armor: {t: 20, n: 1, in: {proc_unit: 40, electric_engine: 20, steel: 40}}, power_armor2: {t: 25, n: 1, in: {proc_unit: 60, electric_engine: 40, lds: 30, speed_module2: 25, eff_module2: 25}},
+  solar_eq: {t: 10, n: 1, in: {solar: 1, adv_circuit: 2, steel: 5}}, fusion_eq: {t: 10, n: 1, in: {proc_unit: 200, lds: 50}}, battery_eq: {t: 10, n: 1, in: {battery: 5, steel: 10}}, battery_eq2: {t: 10, n: 1, in: {battery_eq: 10, proc_unit: 15, lds: 5}},
+  shield_eq: {t: 10, n: 1, in: {adv_circuit: 5, steel: 10}}, shield_eq2: {t: 10, n: 1, in: {shield_eq: 10, proc_unit: 5, lds: 5}}, exo_eq: {t: 10, n: 1, in: {proc_unit: 10, electric_engine: 30, steel: 20}}, port_eq: {t: 10, n: 1, in: {adv_circuit: 10, gear: 40, steel: 20, battery: 45}}, port_eq2: {t: 20, n: 1, in: {port_eq: 5, proc_unit: 100, lds: 20}},
+  laser_eq: {t: 10, n: 1, in: {proc_unit: 20, lds: 5, laser: 5}}, zap_eq: {t: 10, n: 1, in: {proc_unit: 5, laser: 10, steel: 20}}, zap_remote: {t: .5, n: 1, in: {circuit: 1}}, night_eq: {t: 10, n: 1, in: {adv_circuit: 5, steel: 10}}, belt_eq: {t: 10, n: 1, in: {adv_circuit: 5, steel: 10}},
+  spidertron: {t: 10, n: 1, in: {fish: 1, fusion_eq: 2, exo_eq: 4, launcher: 4, radar: 2, eff_module3: 2, lds: 150, proc_unit: 16}}, spider_remote: {t: .5, n: 1, in: {proc_unit: 1, radar: 1}},
   laser: {t: 20, n: 1, in: {steel: 20, circuit: 20, battery: 12}}, black: {t: 10, n: 2, in: {pmag: 1, grenade: 1, wall: 2}},
   pistol: {t: 5, n: 1, in: {iron_plate: 5, copper_plate: 5}}, smg: {t: 10, n: 1, in: {iron_plate: 10, gear: 10, copper_plate: 5}},
   turret: {t: 8, n: 1, in: {iron_plate: 20, gear: 10, copper_plate: 10}}, wall: {t: .5, n: 1, in: {brick: 5}},
@@ -351,6 +360,23 @@ for (const f of BARRELS) {
   add('distractor', 'Дроны-отвлекатели', 200, 30, B, ['defender', 'military3', 'laser', 'adv_circuit'], ['distractor']);
   add('destroyer', 'Дроны-истребители', 300, 30, Y, ['distractor', 'military4', 'speed_module'], ['destroyer']);
   add('artillery', 'Артиллерия', 2000, 30, Y, ['military4', 'tank_car', 'concrete', 'radar'], ['arty', 'arty_wagon', 'arty_shell', 'arty_remote']);
+  const G = ['red', 'green'], C = [...G, 'blue'];
+  add('modular_armor', 'Модульная броня', 100, 30, G, ['heavy', 'adv_circuit'], ['modular_armor']);
+  add('solar_eq', 'Портативные солнечные панели', 100, 15, G, ['modular_armor', 'solar'], ['solar_eq']);
+  add('battery_eq', 'Личный аккумулятор', 50, 15, G, ['solar_eq', 'battery'], ['battery_eq']);
+  add('night_eq', 'Ночное видение', 50, 15, G, ['solar_eq'], ['night_eq']); add('belt_eq', 'Устойчивость к конвейерам', 50, 15, G, ['solar_eq'], ['belt_eq']);
+  add('shield_eq', 'Энергощит', 150, 15, A, ['solar_eq', 'black'], ['shield_eq']);
+  add('power_armor', 'Силовая броня', 200, 30, C, ['modular_armor', 'electric_engine', 'proc_unit'], ['power_armor']);
+  add('exo_eq', 'Экзоскелет', 50, 30, C, ['solar_eq', 'electric_engine', 'proc_unit'], ['exo_eq']);
+  add('port_eq', 'Личная дронстанция', 50, 30, C, ['solar_eq', 'construction'], ['port_eq']);
+  add('laser_eq', 'Личная лазерная защита', 100, 30, [...B, 'yellow'], ['solar_eq', 'laser', 'military3', 'lds', 'yellow'], ['laser_eq']);
+  add('zap_eq', 'Разрядная защита', 100, 30, B, ['solar_eq', 'laser', 'military3', 'proc_unit'], ['zap_eq', 'zap_remote']);
+  add('fusion_eq', 'Портативный реактор', 200, 30, Y, ['power_armor', 'military3', 'lds', 'yellow'], ['fusion_eq']);
+  add('shield_eq2', 'Энергощит 2', 200, 30, B, ['shield_eq', 'military3', 'lds', 'power_armor'], ['shield_eq2']);
+  add('battery_eq2', 'Личный аккумулятор 2', 100, 30, [...C, 'yellow'], ['battery_eq', 'lds', 'power_armor', 'yellow'], ['battery_eq2']);
+  add('port_eq2', 'Личная дронстанция 2', 250, 30, [...C, 'yellow'], ['port_eq', 'yellow'], ['port_eq2']);
+  add('power_armor2', 'Силовая броня 2', 400, 30, Y, ['power_armor', 'military4', 'speed_module2', 'eff_module2', 'yellow'], ['power_armor2']);
+  add('spidertron', 'Паукотрон', 2500, 30, [...B, 'purple', 'yellow'], ['fusion_eq', 'exo_eq', 'rocketry2', 'eff_module3', 'radar', 'purple'], ['spidertron', 'spider_remote']);
   const row = (id, n, icon, note, start, list) => list.forEach(([cost, packs, pct], i) => add(id + (i + 1), `${n} ${i + 1}`, cost, 30 + (packs.length > 3 ? 30 : 0), packs, [i ? id + i : start, ...(packs === B ? ['blue'] : packs === Y ? ['yellow'] : [])], [], {icon, note: note(pct)}));
   row('explo', 'Сила взрывов', 'grenade', p => `Гранаты, ракеты, мины и снаряды артиллерии взрываются на ${p}% сильнее`, 'black', [[100, A, 25], [200, B, 20], [300, B, 20], [400, Y, 20], [500, Y, 20], [600, Y, 40]]);
   row('flame', 'Жар огнемётов', 'flame_ammo', p => `Огонь жжёт на ${p}% сильнее`, 'flamethrower', [[100, A, 20], [200, A, 20], [300, B, 20], [400, Y, 30], [500, Y, 30], [600, Y, 40]]);

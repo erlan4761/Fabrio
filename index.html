@@ -73,6 +73,8 @@ html.wide #sheet.bag,html.wide #sheet.craft,html.wide #sheet.sci{max-width:min(9
 html.slim #acts{gap:3px;grid-template-columns:3fr 4fr 44px 44px 44px}html.slim #acts .ic{width:100%}html.slim #acts button{font-size:11.5px;padding:8px 0}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
 .amt.even{display:flex}.amt.even button{flex:1;min-width:0;padding:6px 2px}
+.grid{position:relative;aspect-ratio:var(--w)/var(--h);max-width:calc(var(--w)*44px);margin:2px auto 8px;background:linear-gradient(#1d1c1d 2px,transparent 2px) 0 0/100% calc(100%/var(--h)),linear-gradient(90deg,#1d1c1d 2px,transparent 2px) 0 0/calc(100%/var(--w)) 100%,#383738;box-shadow:var(--in)}.grid button{position:absolute;padding:2px;min-height:0;background:#5a6a62;border-radius:2px;box-shadow:inset 1px 1px #8fa397,inset -1px -1px #2c3531,0 0 0 1px #1d1c1d;display:grid;place-items:center;overflow:hidden}.grid img{width:100%;height:100%;object-fit:contain;max-width:96px;max-height:96px}.cells2{display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:14px}.cells2 .prog{margin-top:4px}.sh i{background:#5fc4ff!important}#sheet.suit{max-height:calc(100% - var(--t) - 70px)}
+html.short .grid{max-width:calc(var(--w)*26px)}
 </style>
 </head>
 <body>
@@ -100,7 +102,7 @@ html.slim #acts{gap:3px;grid-template-columns:3fr 4fr 44px 44px 44px}html.slim #
 </div>
 <div id="intro"><h1>Фабрио</h1><section><p>Корабль разбился. Постройте завод и улетите с планеты.</p><div id="start" class="mlist"><button id="play" class="go" disabled>Загрузка</button><button id="fresh" hidden>Новая игра</button><button id="dev">Творческий режим</button></div><div id="sure" class="mlist" hidden><p>Сохранённый завод будет удалён. Начать заново?</p><button id="no">Назад</button><button id="yes" class="danger">Удалить и начать</button></div><button id="flip" hidden></button><p id="wait">Ищу сохранение…</p></section></div>
 <div id="toast" role="status"></div>
-<script src="js/data.js?v=1798029014"></script><script src="js/sim.js?v=1798029014"></script><script src="js/floor.js?v=1798029014"></script><script src="js/oil.js?v=1798029014"></script><script src="js/rocket.js?v=1798029014"></script><script src="js/war.js?v=1798029014"></script><script src="js/edit.js?v=1798029014"></script><script src="js/train.js?v=1798029014"></script><script src="js/robot.js?v=1798029014"></script>
-<script src="js/atom.js?v=1798029014"></script><script src="js/car.js?v=1798029014"></script><script src="js/arms.js?v=1798029014"></script><script src="js/creative.js?v=1798029014"></script><script src="js/looks.js?v=1798029014"></script><script src="js/armsart.js?v=1798029014"></script><script src="js/art.js?v=1798029014"></script><script src="js/sound.js?v=1798029014"></script><script src="js/ui.js?v=1798029014"></script>
+<script src="js/data.js?v=1798029694"></script><script src="js/sim.js?v=1798029694"></script><script src="js/floor.js?v=1798029694"></script><script src="js/oil.js?v=1798029694"></script><script src="js/rocket.js?v=1798029694"></script><script src="js/war.js?v=1798029694"></script><script src="js/edit.js?v=1798029694"></script><script src="js/train.js?v=1798029694"></script><script src="js/robot.js?v=1798029694"></script>
+<script src="js/atom.js?v=1798029694"></script><script src="js/car.js?v=1798029694"></script><script src="js/arms.js?v=1798029694"></script><script src="js/suit.js?v=1798029694"></script><script src="js/creative.js?v=1798029694"></script><script src="js/looks.js?v=1798029694"></script><script src="js/armsart.js?v=1798029694"></script><script src="js/suitart.js?v=1798029694"></script><script src="js/art.js?v=1798029694"></script><script src="js/sound.js?v=1798029694"></script><script src="js/ui.js?v=1798029694"></script>
 </body>
 </html>

@@ -98,19 +98,19 @@ function arrive(b) {                 // долетел до последней �
   else if (j && j.t === 'take') { const e = j.e; delete e.bot; if (!e.dead && e.mark && !(e.type === 'rail' && taken(e.x, e.y))) { b.hold = takeDown(e); events.sfx('remove', b.x, b.y); } }
   else if (j && j.t === 'me') { for (const i in b.hold) give(i, b.hold[i]); b.hold = {}; }
   else if (j) { const c = j.to; if (!c.dead) for (const i in b.hold) { const n = Math.min(b.hold[i], room(c, i)); if (n > 0) { c.inv[i] = (c.inv[i] || 0) + n; if (!(b.hold[i] -= n)) delete b.hold[i]; } } }
-  if (loaded(b)) {                   // лишнее отнести в хранилище, а если его нет, отдать игроку
+  if (loaded(b) && !b.own) {                   // лишнее отнести в хранилище, а если его нет, отдать игроку
     const n = homeOf(b)?.bn, i = Object.keys(b.hold)[0], c = !b.gave && n && n.chests.filter(q => q.type === 'storage' && room(q, i) > 0).sort((p, q) => Math.hypot(p.x - b.x, p.y - b.y) - Math.hypot(q.x - b.x, q.y - b.y))[0];
     if (c) { b.gave = Object.keys(b.hold).length > 1 ? 0 : 1; b.job = {t: 'store', to: c}; b.way = [[c.x + .5, c.y + .5]]; return; }
     for (const q in b.hold) give(q, b.hold[q]); b.hold = {};
   }
-  b.gave = 0; const p = homeOf(b); b.home = p; b.way = p ? [[p.x + 2, p.y + 2]] : [];
+  b.gave = 0; if (b.own) { b.back = true; homeward(b); return; } const p = homeOf(b); b.home = p; b.way = p ? [[p.x + 2, p.y + 2]] : [];
 }
 function tickBot(b) {
-  if (!b.way.length) return arrive(b);
+  if (!b.way.length) return arrive(b); if (b.back) homeward(b);
   if (b.job && b.job.t === 'me' && b.way.length === 1) b.way[0] = [S.me.x, S.me.y];
-  const [x, y] = b.way[0], dx = x - b.x, dy = y - b.y, d = Math.hypot(dx, dy), st = botSpeed(b) * DT; b.far += Math.min(d, st); b.a = Math.atan2(dy, dx);
+  const [x, y] = b.way[0], dx = x - b.x, dy = y - b.y, d = Math.hypot(dx, dy), st = botSpeed(b) * (b.own ? 2.5 : 1) * DT; b.far += Math.min(d, st); b.a = Math.atan2(dy, dx);
   if (d > st) { b.x += dx / d * st; b.y += dy / d * st; return; }
-  b.x = x; b.y = y; b.way.shift(); if (b.way.length) return;
+  if (b.back) { landBot(b); return; } b.x = x; b.y = y; b.way.shift(); if (b.way.length) return;
   if (b.home && !b.job) { const p = b.home; b.home = undefined; if (p.dead) return arrive(b); p.bag[b.k] = (p.bag[b.k] || 0) + 1; p.debt = (p.debt || 0) + b.far * 5; b.gone = true; return; }
   arrive(b);
 }
@@ -118,11 +118,11 @@ function tickPort(e) { const v = energy(e) * 1, pay = Math.min(e.debt || 0, 2000
 function tickBots() {
   for (const p of ports) tickPort(p);
   if (S.t % 15 === 0) { for (const n of botNets) giveJobs(n); for (const g of S.ghosts.values()) { const e = entAt(g.x, g.y); if (e && !g.bot && e.type === g.type && e.x === g.x && e.y === g.y) finish(g); } }
-  if (!S.bots.length) return; if (!ports.length) { for (const b of S.bots) { const j = b.job; if (j && j.g) delete j.g.bot; if (j && j.e) delete j.e.bot; for (const i in b.hold) give(i, b.hold[i]); give(b.k, 1); } S.bots = []; return; }
+  if (!S.bots.length) return; if (!ports.length) { for (const b of S.bots) { if (b.own) continue; const j = b.job; if (j && j.g) delete j.g.bot; if (j && j.e) delete j.e.bot; for (const i in b.hold) give(i, b.hold[i]); give(b.k, 1); } S.bots = S.bots.filter(b => b.own); }
   let gone = false; for (const b of S.bots) { tickBot(b); gone = gone || b.gone; } if (gone) S.bots = S.bots.filter(b => !b.gone);
 }
 // Отметить на снос то, до чего не дотянуться руками
-function markFar(e) { const n = covered(...midE(e)); if (!n || !n.ports.some(p => p.bag.build_bot) && !S.bots.some(b => b.k === 'build_bot')) return false; e.mark = !e.mark; if (!e.mark) delete e.mark; return true; }
+function markFar(e) { const n = covered(...midE(e)); if (!selfCovers(...midE(e))) if (!n || !n.ports.some(p => p.bag.build_bot) && !S.bots.some(b => b.k === 'build_bot')) return false; e.mark = !e.mark; if (!e.mark) delete e.mark; return true; }
 const botCount = (n, k) => n.ports.reduce((a, p) => a + (p.bag[k] || 0), 0);
-const robotSave = () => ({prints: S.prints, wants: S.wants, ghosts: [...S.ghosts.values()].map(({bot, ...g}) => g), bots: S.bots.map(b => ({k: b.k, x: +b.x.toFixed(2), y: +b.y.toFixed(2), hold: b.hold, px: b.px, py: b.py}))});
+const robotSave = () => ({prints: S.prints, wants: S.wants, ghosts: [...S.ghosts.values()].map(({bot, ...g}) => g), bots: S.bots.map(b => ({k: b.k, x: +b.x.toFixed(2), y: +b.y.toFixed(2), hold: b.hold, px: b.px, py: b.py, own: b.own}))});
 function robotInit(o) { S.prints = o.prints || []; S.wants = o.wants || {}; S.ghosts = new Map((o.ghosts || []).filter(g => BUILD[g.type]).map(g => [ghostKey(g), g])); S.bots = (o.bots || []).map(b => ({...b, job: null, way: [], far: 0})); ports = []; botNets = []; }

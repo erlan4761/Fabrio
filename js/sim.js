@@ -259,8 +259,8 @@ function freeSpot(x, y) {
 // vx, vy от -1 до 1. Без движения лента везёт персонажа, как в большой игре
 function walk(dt, vx, vy) {
   const m = S.me, len = Math.hypot(vx, vy); m.go = len > .08;
-  if (m.go) { m.fx = vx / len; m.fy = vy / len; m.step = (m.step || 0) + dt * 11 * Math.min(1, len); if (len > 1) { vx /= len; vy /= len; } const pace = WALK * paceAt(m.x, m.y); vx *= pace; vy *= pace; } else vx = vy = 0;
-  const b = entAt(Math.floor(m.x), Math.floor(m.y)); if (b && KD(b.type) === 'belt') { const v = BUILD[b.type].v; vx += DX[b.d] * v; vy += DY[b.d] * v; }
+  if (m.go) { m.fx = vx / len; m.fy = vy / len; m.step = (m.step || 0) + dt * 11 * Math.min(1, len); if (len > 1) { vx /= len; vy /= len; } const pace = WALK * paceAt(m.x, m.y) * paceUp(mySuit()); vx *= pace; vy *= pace; } else vx = vy = 0;
+  const b = entAt(Math.floor(m.x), Math.floor(m.y)); if (b && KD(b.type) === 'belt' && !(mySuit() || {}).firm) { const v = BUILD[b.type].v; vx += DX[b.d] * v; vy += DY[b.d] * v; }
   for (let n = Math.ceil(dt * 60), i = 0; i < n; i++) {
     const sx = vx * dt / n, sy = vy * dt / n, free = stuck(m.x, m.y);
     if (free || !stuck(m.x + sx, m.y)) m.x += sx; if (free || !stuck(m.x, m.y + sy)) m.y += sy;

@@ -11,7 +11,7 @@ const NEST = {hive: {hp: 350, size: 3, arm: [2, .15]}, worm: {hp: 200, size: 2, 
 const AMMO = {umag: 24, pmag: 8, mag: 5}, SHELLS = {pshell: [18, 12], shell: [12, 8]}, MAGSIZE = 10;      // дробь: сколько дробин и урон каждой
 const GUNS = {smg: {rate: 10, range: 18}, combat_shotgun: {rate: 2, range: 15, shot: 1.5}, shotgun: {rate: 1.5, range: 15, shot: 1}, pistol: {rate: 4, range: 15}};
 const gain = (k, l) => l.reduce((a, v, i) => a + (S.tech[k + (i + 1)] ? v : 0), 1), dmgUp = () => gain('damage', [.1, .1, .2, .2, .2, .4]) + .4 * levelOf('damage_inf'), rateUp = () => gain('rate', [.1, .2, .2, .3, .3, .4]);
-const ARMOR = {heavy_armor: [6, .3], light_armor: [3, .2]};
+const ARMOR = {power_armor2: [10, .4, .7], power_armor: [8, .3, .6], modular_armor: [6, .3, .5], heavy_armor: [6, .3], light_armor: [3, .2]};
 const POLLUTE = {burner_drill: 12, drill: 10, furnace: 2, steel_furnace: 4, boiler: 30, assembler: 4, assembler2: 3, pumpjack: 10, refinery: 6, chem: 4, electric_furnace: 1, assembler3: 2, centrifuge: 4};   // в минуту
 const MAXHP = {burner_drill: 150, drill: 300, furnace: 200, steel_furnace: 300, assembler: 300, assembler2: 350, chest: 100, iron_chest: 200, steel_chest: 350, boiler: 200, engine: 400, turret: 400, laser: 1000, flame_turret: 1400, arty: 2000, arty_wagon: 600, landmine: 100, wall: 350, splitter: 170, fast_splitter: 180, big_pole: 150, lab: 150, pump: 150, inserter: 150, pumpjack: 200, refinery: 350, chem: 300, tank: 500, electric_furnace: 350, assembler3: 400, silo: 5000, station: 250, roboport: 500, reactor: 500, beacon: 200, radar: 250, centrifuge: 350, heat_pipe: 200, exchanger: 200, turbine: 300, provider: 350, storage: 350, requester: 350, active: 350, buffer: 350, gate: 350, substation: 200, express_splitter: 190, bulk_inserter: 160, solar: 200, accumulator: 150};
 const maxHp = e => MAXHP[e.type] || 100, HP = 250, SAFE = 130, NCELL = 64;
@@ -90,9 +90,12 @@ function foundNest(f) {      // дошёл до места: становится
   f.m = 'i'; f.hx = x; f.hy = y; delete f.to;
 }
 function scout() {
-  const {x, y} = S.me, a = Math.floor(x / NCELL), b = Math.floor(y / NCELL);
-  for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) settle(a + i, b + j);
+  for (const {x, y} of [S.me, ...spiders()]) scoutAt(x, y);
   for (const [k, v] of S.pol) if (v > 5) { const [p, q] = unK(k); settle(Math.floor(p / 2), Math.floor(q / 2)); }
+}
+function scoutAt(x, y) {
+  const a = Math.floor(x / NCELL), b = Math.floor(y / NCELL);
+  for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) settle(a + i, b + j);
   const p = Math.floor(x / CH), q = Math.floor(y / CH);
   for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) S.seen.add(K(p + i, q + j));
 }
@@ -159,7 +162,7 @@ function hitEnt(e, d) {
 }
 function hitMe(d, acid) {
   if (S.creative || leaving() || hitDriver(d, acid)) return;
-  const a = Object.keys(ARMOR).find(i => S.inv[i] > 0); S.hp -= a ? soak(d, ARMOR[a]) : d; S.calm = 0; events.sfx('ouch');
+  const a = worn(), A = a && ARMOR[a]; S.hp -= absorb(mySuit(), A ? soak(d, acid && A[2] ? [0, A[2]] : A) : d); S.calm = 0; events.sfx('ouch');
   if (S.hp > 0) return;
   while (S.queue.length) cancelCraft(0);
   const inv = {}; for (const i in S.inv) if (S.inv[i] > 0) inv[i] = S.inv[i];

@@ -9,29 +9,29 @@ const CANNON = {ueshell: {dmg: 360, boom: 600, r: 6.5}, ucshell: {dmg: 2000, boo
 const isAuto = t => !!CARS[t], driven = () => S.drive ? S.cars.find(c => c.id === S.drive) : null;
 Object.assign(events, {wreck() {}});
 
-function carInit(o) { S.cars = (o.cars || []).map(c => ({...c, v: 0}));      // после загрузки машины стоят
+function carInit(o) { S.cars = (o.cars || []).map(c => ({...c, v: 0, ...(c.k === 'spidertron' ? {suit: c.suit || newSuit()} : {})}));      // после загрузки машины стоят
   S.drive = o.drive || 0; S.trip = o.trip || 0; }
-const carSave = () => ({drive: S.drive || 0, trip: Math.round(S.trip || 0), cars: S.cars.map(({id, k, x, y, a, hp, fuel, burn, hot, inv, mag, shell, tank, gun}) => ({id, k, x: +x.toFixed(2), y: +y.toFixed(2), a: +a.toFixed(3), hp: Math.round(hp), fuel, burn: Math.round(burn), hot, inv, mag, shell, tank, gun}))});
+const carSave = () => ({drive: S.drive || 0, trip: Math.round(S.trip || 0), cars: S.cars.map(({id, k, x, y, a, hp, fuel, burn, hot, inv, mag, shell, tank, gun, suit, go, tail, mute}) => ({suit: suit && packSuit(suit), go, tail, mute, id, k, x: +x.toFixed(2), y: +y.toFixed(2), a: +a.toFixed(3), hp: Math.round(hp), fuel, burn: Math.round(burn), hot, inv, mag, shell, tank, gun}))});
 function putCar(k, x, y) {
   const why = cantPlace(k, x, y, 0); if (why) return why; if (!(S.inv[k] > 0)) return 'Нет в инвентаре';
   const {w, h} = BUILD[k], X = x + w / 2, Y = y + h / 2; if (S.cars.some(c => Math.hypot(c.x - X, c.y - Y) < 2)) return 'Место занято';
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) chop(x + i, y + j);
-  S.inv[k]--; S.cars.push({id: Math.max(0, ...S.cars.map(c => c.id)) + 1, k, x: X, y: Y, a: 0, v: 0, hp: CARS[k].hp, fuel: null, burn: 0, inv: {}}); return null;
+  S.inv[k]--; S.cars.push({id: Math.max(0, ...S.cars.map(c => c.id)) + 1, k, x: X, y: Y, a: 0, v: 0, hp: CARS[k].hp, fuel: null, burn: 0, inv: {}, ...(k === 'spidertron' ? {suit: newSuit()} : {})}); return null;
 }
-const carAt = (x, y) => S.cars.find(c => Math.hypot(c.x - x, c.y - y) < CARS[c.k].r + .3), nearCar = d => { let b = null, bd = d; for (const c of S.cars) { const l = Math.hypot(c.x - S.me.x, c.y - S.me.y); if (l < bd) { bd = l; b = c; } } return b; };
+const carAt = (x, y) => S.cars.find(c => c.k === 'spidertron' ? Math.hypot(c.x - x, c.y - .9 - y) < 1.4 : Math.hypot(c.x - x, c.y - y) < CARS[c.k].r + .3), nearCar = d => { let b = null, bd = d; for (const c of S.cars) { const l = Math.hypot(c.x - S.me.x, c.y - S.me.y); if (l < bd) { bd = l; b = c; } } return b; };
 function getIn(c) { S.drive = c.id; S.me.x = c.x; S.me.y = c.y; S.me.go = false; }
 function getOut() { const c = driven(); S.drive = 0; if (!c) return; c.v = 0; const r = CARS[c.k].r + .5; Object.assign(S.me, freeSpot(c.x - Math.sin(c.a) * r, c.y + Math.cos(c.a) * r)); }
 const bulk = o => Object.keys(o).reduce((a, i) => a + Math.ceil(o[i] / ITEMS[i].stack), 0);
 function trunkRoom(c, i) { const st = ITEMS[i].stack, n = c.inv[i] || 0; return Math.max(0, CARS[c.k].slots - bulk(c.inv)) * st + Math.ceil(n / st) * st - n; }
 // Убрать машину в инвентарь вместе со всем, что в ней лежит
-function packCar(c) { if (S.drive === c.id) getOut(); S.cars.splice(S.cars.indexOf(c), 1); give(c.k, 1); if (c.fuel) give(c.fuel.i, c.fuel.n); for (const i in c.inv) give(i, c.inv[i]); }
+function packCar(c) { if (S.drive === c.id) getOut(); S.cars.splice(S.cars.indexOf(c), 1); stripSpider(c); give(c.k, 1); if (c.fuel) give(c.fuel.i, c.fuel.n); for (const i in c.inv) give(i, c.inv[i]); }
 
 // ---------- езда ----------
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 // Что мешает проехать: вода, постройки, гнёзда. Деревья танк ломает, а машина сбивает только на скорости
 function blockedAt(c, x, y, soft) {
   const r = CARS[c.k].r;
-  for (const o of S.cars) if (o !== c) { const d = Math.hypot(o.x - x, o.y - y); if (d < r + CARS[o.k].r && d < Math.hypot(o.x - c.x, o.y - c.y)) return true; }      // другая машина не пускает, но отъехать от неё можно
+  for (const o of S.cars) if (o !== c && o.k !== 'spidertron') { const d = Math.hypot(o.x - x, o.y - y); if (d < r + CARS[o.k].r && d < Math.hypot(o.x - c.x, o.y - c.y)) return true; }      // другая машина не пускает, но отъехать от неё можно
   for (let q = 0; q < 9; q++) {
     const p = Math.floor(x + (q < 8 ? Math.cos(q * Math.PI / 4) * r : 0)), w = Math.floor(y + (q < 8 ? Math.sin(q * Math.PI / 4) * r : 0)), t = tile(p, w), e = entAt(p, w);
     if (t.water || (e && !STEP_OVER.test(e.type)) || nestGrid.has(K(p, w)) || inWreck(p, w)) return true;
@@ -43,7 +43,7 @@ function blockedAt(c, x, y, soft) {
   return false;
 }
 function drive(dt, vx, vy) {      // vx, vy — куда показывает джойстик; машина сама доворачивает туда нос
-  const c = driven(); if (!c) { S.drive = 0; return null; } const C = CARS[c.k], len = Math.min(1, Math.hypot(vx, vy)); let gas = 0, why = null;
+  const c = driven(); if (!c) { S.drive = 0; return null; } if (c.k === 'spidertron') return rideSpider(c, dt, vx, vy); const C = CARS[c.k], len = Math.min(1, Math.hypot(vx, vy)); let gas = 0, why = null;
   if (len > .1) {
     const d = wrap(Math.atan2(vy, vx) - c.a), back = Math.abs(d) > 2.1; gas = back ? c.v > 1 ? -1 : -.45 * len : len * (Math.abs(d) > 1.2 ? .45 : 1);
     if (!(c.burn > 0)) { if (c.fuel && c.fuel.n) { const i = c.fuel.i; if (!--c.fuel.n) c.fuel = null; c.burn = ITEMS[i].fuel; c.hot = i === 'nuclear_fuel' ? 1.5 : i === 'rocket_fuel' ? 1.2 : 1; } else { gas = 0; why = 'Нет топлива: откройте машину и положите уголь'; } }
@@ -73,7 +73,7 @@ function ramFoes(c) {
 
 // ---------- урон и оружие ----------
 function hurtCar(c, d) {
-  if (c.dead || (c.hp -= d) > 0) return; c.dead = true; S.cars.splice(S.cars.indexOf(c), 1);
+  if (c.dead || (c.hp -= absorb(c.suit, d)) > 0) return; c.dead = true; S.cars.splice(S.cars.indexOf(c), 1); stripSpider(c);
   const inv = {...c.inv}; if (c.fuel) inv[c.fuel.i] = (inv[c.fuel.i] || 0) + c.fuel.n; if (Object.keys(inv).length) S.corpses.push({x: c.x, y: c.y, inv});      // груз остаётся на месте
   events.boom(c.x, c.y, 2.2, 'fire'); events.sfx('boom', c.x, c.y); const mine = S.drive === c.id; if (mine) { S.drive = 0; Object.assign(S.me, freeSpot(c.x + 2, c.y + 1)); } events.wreck(c); if (mine) hitMe(60);
 }
@@ -84,9 +84,9 @@ const carStock = (c, set) => Object.keys(set).find(i => S.inv[i] > 0 || c.inv[i]
 function carTake(c, i) { if (S.inv[i] > 0) S.inv[i]--; else if (!--c.inv[i]) delete c.inv[i]; }
 const hasShell = c => !!(c.shell && c.shell.n) || !!carStock(c, CANNON);
 const fireOn = c => c.k === 'tank_car' && c.gun === 'fire' && !!((c.tank && c.tank.n) || carStock(c, FLAMES));      // огнемёт танка
-const cannonOn = c => c.k === 'tank_car' && (!c.gun || c.gun === 'cannon') && hasShell(c), carRange = c => cannonOn(c) ? 30 : fireOn(c) ? 14 : 20;
+const cannonOn = c => c.k === 'tank_car' && (!c.gun || c.gun === 'cannon') && hasShell(c), carRange = c => c.k === 'spidertron' ? 36 : cannonOn(c) ? 30 : fireOn(c) ? 14 : 20;
 function carShoot(dt) {
-  const c = driven(); gunCd -= dt; const big = cannonOn(c), t = nearestFoe(c.x, c.y, carRange(c)); if (!t) return 'Рядом нет врагов';
+  const c = driven(); if (c.k === 'spidertron') return spiderFire(c); gunCd -= dt; const big = cannonOn(c), t = nearestFoe(c.x, c.y, carRange(c)); if (!t) return 'Рядом нет врагов';
   const [x, y] = mid(t), a = c.aim = Math.atan2(y - c.y, x - c.x); if (gunCd > 0) return null; const jet = fireOn(c), slot = big ? 'shell' : jet ? 'tank' : 'mag', set = big ? CANNON : jet ? FLAMES : AMMO;
   if (!c[slot] || !c[slot].n) { const i = carStock(c, set); if (!i) return 'Кончились патроны'; carTake(c, i); c[slot] = {i, n: big ? 1 : jet ? 50 : MAGSIZE}; }
   const i = c[slot].i; c[slot].n--; gunCd = Math.max(gunCd, -dt) + 1 / ((big ? .67 : jet ? 10 : 15) * rateUp());
