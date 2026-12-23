@@ -55,6 +55,7 @@ function itemIcon(i) {
   if (isVirt(i)) return sigIcon(i);
   if (!ITEMS[i] && !FLUIDS[i]) return itemIcon(RECIPES[i].out);
   return sprite('i:' + i, 0, 0, g => {       // холст в одну клетку, центр в нуле
+    if (LOOK[i]?.icon) return LOOK[i].icon(g);
     if (BUILD[i] && !isFloor(i)) {
       const d = i === 'engine' || i === 'turbine' || i === 'pump' ? 1 : 0, [w, h] = dims(i, d), arm = /inserter/.test(i), k = arm ? .6 : .92 / Math.max(w, h);
       g.scale(k, k); g.translate(arm ? -.8 : -w / 2, arm ? -.36 : -h / 2); /* у манипулятора в значок входит и рука */ if (KD(i) === 'belt' && MODELS.belts) { drawBelt(g, 1, 1, 0, tierOf(i), 0, 0); return; } const s = KD(i) === 'belt' ? beltSprite(1, 1, 0, tierOf(i)) : entSprite(i, d, /^(heat_)?pipe$|^pipe_inf$/.test(i) ? 10 : KD(i) === 'under' ? 'in' : 0);

@@ -224,26 +224,28 @@ const MODELS = (() => {
   const tops = (g, img, i, w, h) => { const b = img.box, c = b[0], j = 1 + i * 6, y = h / 2 + b[j + 5] / c, n = Math.min(b[j + 3], Math.ceil((-.5 - y) * c) + 1); if (n > 1) g.drawImage(img, b[j], b[j + 1], b[j + 2], n, w / 2 + b[j + 4] / c, y, b[j + 2] / c, n / c); };
   const simple = (t, img, i, w, h) => { LOOK[t] = {quick: 1, still(g) { whole(g, img, i, w, h); }, live(g) { tops(g, img, i, w, h); }}; };
   const INKY = '#1c1a17';
-  late(['provider', 'storage', 'requester', 'active', 'buffer'], ['lchests'], img => ['provider', 'storage', 'requester', 'active', 'buffer'].forEach((t, k) => simple(t, img, k, 1, 1)));
-  late(['solar'], ['solar'], img => simple('solar', img, 0, 3, 3));
+  // Значок: постройка целиком с высоким верхом, high — на сколько клеток она выше своего места. Центр значка в нуле
+  const badge = (t, w, h, high, f) => { LOOK[t].icon = g => { const k = .96 / Math.max(w, h + high); g.scale(k, k); g.translate(-w / 2, (high - h) / 2); f ? f(g) : LOOK[t].still(g, LOOK.map(t, 0), 0); }; };
+  late(['provider', 'storage', 'requester', 'active', 'buffer'], ['lchests'], img => ['provider', 'storage', 'requester', 'active', 'buffer'].forEach((t, k) => { simple(t, img, k, 1, 1); badge(t, 1, 1, .42); }));
+  late(['solar'], ['solar'], img => { simple('solar', img, 0, 3, 3); badge('solar', 3, 3, .7); });
   late(['accumulator'], ['accumulator'], img => {
     LOOK.accumulator = {quick: 1, still(g) { whole(g, img, 0, 2, 2); }, live(g, e) {
       tops(g, img, 0, 2, 2); const q = Math.min(1, (e.charge || 0) / 5000); if (q < .01) return; const [x, y] = at(2, 2, 0, 0, -.37, .33), h = .62 * up * q, c = e.flow < -.01 ? '#ffb04a' : '#6fd8ff';
       g.fillStyle = c; g.fillRect(x - .055, y - h, .11, h); g.fillStyle = 'rgba(255,255,255,.45)'; g.fillRect(x - .035, y - h, .025, h); if (Math.abs(e.flow || 0) > .01) LOOK.shine(g, x, y - h, .35, c, .6);
-    }};
+    }}; badge('accumulator', 2, 2, .7);
   });
-  late(['wall'], ['walls'], img => { LOOK.wall = {quick: 1, still(g, m, x) { whole(g, img, x & 15, 1, 1); }, live(g, e) { tops(g, img, wallMask(e), 1, 1); }}; });
-  late(['gate'], ['gates'], img => { LOOK.gate = {quick: 1, still(g, m, x) { whole(g, img, x & 3, 1, 1); }, live(g, e) { tops(g, img, gateMask(e), 1, 1); }}; });
+  late(['wall'], ['walls'], img => { LOOK.wall = {quick: 1, still(g, m, x) { whole(g, img, x & 15, 1, 1); }, live(g, e) { tops(g, img, wallMask(e), 1, 1); }}; badge('wall', 1, 1, .5, g => whole(g, img, 10, 1, 1)); });
+  late(['gate'], ['gates'], img => { LOOK.gate = {quick: 1, still(g, m, x) { whole(g, img, x & 3, 1, 1); }, live(g, e) { tops(g, img, gateMask(e), 1, 1); }}; badge('gate', 1, 1, .5); });
   // Светофор: линзы 0 и 2 — зелёная и красная
   late(['signal', 'chain_signal'], ['signals'], img => ['signal', 'chain_signal'].forEach((t, k) => {
     LOOK[t] = {quick: 1, still(g) { whole(g, img, k, 1, 1); }, live(g, e) {
       tops(g, img, k, 1, 1); const c = ['#5a5f5c', '#5cf07a', '#ff4a35'][e.lit || 0]; if (e.lit) { const [x, y] = at(1, 1, 0, 0, -.13, e.lit === 1 ? 1.02 : 1.48); circ(g, x, y, .085, c); circ(g, x, y, .045, '#fff'); LOOK.shine(g, x, y, .4, c, .75); }
       if (e.r) { g.save(); g.translate(.5 + DX[(e.d + 3) % 4] * .5 + DX[e.d] * .45, .6 + DY[(e.d + 3) % 4] * .5 + DY[e.d] * .45); g.rotate(e.d * RAD); arrow(g, 0, .02, .18, INKY); arrow(g, 0, 0, .12, c); g.restore(); }
-    }};
+    }}; badge(t, 1, 1, .95);
   }));
   // Станция: будка, плиты под путём и балка с номером над ним
   late(['station'], ['station', 'slab', 'beam'], (img, slab, beam) => {
-    LOOK.station = {still(g) { whole(g, img, 0, 2, 2); }};
+    LOOK.station = {still(g) { whole(g, img, 0, 2, 2); }}; badge('station', 2, 2, .3);
     const side = [[-1, 0], [0, -1], [1, 0], [0, 1]], fore = [[0, -1], [1, 0], [0, 1], [-1, 0]];      // где путь и куда едет поезд, по экрану
     LOOK.stop = {
       pad(g, d) { pic(g, slab, d & 1 ? 0 : 1, 1 + side[d][0] * 2, 1 + side[d][1] * 2); }, clamps() {},
@@ -255,15 +257,16 @@ const MODELS = (() => {
   });
   late(['laser'], ['laser_base', 'laser_head'], (img, head) => {
     LOOK.laser = {quick: 1, still(g) { whole(g, img, 0, 2, 2); }, live(g, e, now) { const a = e.aim ?? -RAD; spin(g, head, a, 1, 1, 1.02 * up); if (e.on) LOOK.shine(g, 1 + Math.cos(a) * 1.13, 1 - 1.02 * up + Math.sin(a) * 1.13, .4, 'rgba(255,90,60,.9)', .6 + .25 * Math.sin(now / 170)); }};
+    badge('laser', 2, 2, .65, g => { whole(g, img, 0, 2, 2); spin(g, head, -.55, 1, 1, 1.02 * up); });
   });
-  late(['radar'], ['radar_base', 'radar_head'], (img, head) => { LOOK.radar = {quick: 1, still(g) { whole(g, img, 0, 3, 3); }, live(g, e, now, m, s) { spin(g, head, s * .35 - .9, 1.5, 1.5, 1.2 * up); }}; });
+  late(['radar'], ['radar_base', 'radar_head'], (img, head) => { LOOK.radar = {quick: 1, still(g) { whole(g, img, 0, 3, 3); }, live(g, e, now, m, s) { spin(g, head, s * .35 - .9, 1.5, 1.5, 1.2 * up); }}; badge('radar', 3, 3, 1.15, g => { whole(g, img, 0, 3, 3); spin(g, head, 1.05, 1.5, 1.5, 1.2 * up); }); });
   // Маяк: светится, когда в нём есть модули и ток; цветные пластины показывают модули
   late(['beacon'], ['beacon'], img => {
     LOOK.beacon = {quick: 1, still(g) { whole(g, img, 0, 3, 3); }, live(g, e, now) {
       const l = e.mods || [], hue = q => !q ? '#23282a' : q[0] === 's' ? '#4aa3ff' : q[0] === 'e' ? '#63d86a' : '#ff8a3a'; tops(g, img, 0, 3, 3);
       if (e.on && l.length) { g.save(); g.globalAlpha *= .75 + .25 * Math.sin(now / 260); whole(g, img, 1, 3, 3); g.restore(); const [x, y] = at(3, 3, 0, 0, 0, 1.95); for (let k = 0; k < 2; k++) { const q = (now / 1800 + k / 2) % 1; g.save(); g.globalAlpha *= (1 - q) * .55; g.strokeStyle = hue(l[0]); g.lineWidth = .07; circ(g, x, y, .35 + q * 1.1); g.stroke(); g.restore(); } }
       [-.32, .32].forEach((q, k) => { const [x, y] = at(3, 3, 0, q, -1.12, .53); rr(g, x - .12, y - .09, .24, .18, .03, hue(l[k])); });
-    }};
+    }}; badge('beacon', 3, 3, .65, g => { whole(g, img, 0, 3, 3); whole(g, img, 1, 3, 3); });
   });
   // Роботы: 8 сторон, два положения винтов
   const path = new WeakMap();
@@ -277,11 +280,11 @@ const MODELS = (() => {
       const k = Math.round(o * 4); if (k) { pic(g, img, k, 2, 2); LOOK.shine(g, x, y, .5 + o * .5, 'rgba(110,240,215,.7)', .5 + .3 * o); } tops(g, img, 0, 4, 4);
       if (e.bag) { if (e.bag.logi_bot > 0) drone(g, 'logi_bot', 1.2, 0, .6, 3.4 - .85 * up, .95); if (e.bag.build_bot > 0) drone(g, 'build_bot', 1.9, 0, 3.4, .6 - .85 * up, .95); }
       if (e.on && now % 1200 < 600) LOOK.shine(g, 3.62, 1.9 - 2.64 * up, .25, '#ff6a4a', .9);
-    }};
+    }}; badge('roboport', 4, 4, .3);
   });
   // Шахта: корпус, руки и башня по четвертям; корабль поднимается из ствола по мере сборки
   const LIMB = [[-3.35, 3.05, 6, .9], [3.35, 3.05, -6, .5], [-3.35, -3.05, -9, .3], [3.35, -3.05, 9, .6]];      // те же числа, что ARMS в models/wave4.py
-  late(['silo'], ['silo'], img => {
+  late(['silo'], ['silo', 'rocket'], (img, ship) => {
     LOOK.silo = {quick: 1, still(g) { whole(g, img, 0, 9, 9); }, live(g, e, now, m, s) {
       const go = e.on && e.launch === undefined, f = Math.floor((s * .9 / TAU % 1) * 6), q = Math.min(1, (e.parts || 0) / PARTS), quad = k => pic(g, img, 1 + f * 4 + k, 4.5, 4.5);
       quad(0); quad(1);
@@ -289,7 +292,7 @@ const MODELS = (() => {
       quad(2); quad(3);
       if (go) LIMB.forEach(([x, y, a, b], k) => { if (Math.sin(now / 90 + k * 2.3) * Math.sin(now / 410 + k * 1.7) < .25) return; const t = f / 6 * TAU + k * 1.7, w = Math.atan2(-y, -x) + (a + 11 * Math.sin(t)) * Math.PI / 180, [u, v] = at(9, 9, 0, x + Math.cos(w) * 2.27, y + Math.sin(w) * 2.27, 1.17 + (b + .3 * Math.cos(t)) * .5); LOOK.shine(g, u, v, .5, '#fff3b0'); circ(g, u, v, .07, '#fff'); });
       rr(g, 2.7, 8.6, 3.6, .2, .06, INKY); rr(g, 2.74, 8.64, Math.max(.04, 3.52 * q), .12, .04, q >= 1 ? '#8fd66a' : '#f0862e');
-    }};
+    }}; badge('silo', 9, 9, .9, g => { whole(g, img, 0, 9, 9); pic(g, ship, 0, 4.5, 4.5); });
   });
   api.rocket = g => put(g, 'rocket', 0, 0, -1.7);
   // Старт: мягкий дым вокруг шахты и огонь из сопел. t — секунд с начала, ноль огня — место rocketShape
