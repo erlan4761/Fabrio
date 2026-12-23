@@ -451,7 +451,7 @@ const LOOK = (() => {
   L.move = (g, e, now) => {
     const t = e.type, look = L[t], d = BUILD[t].dir ? e.d : 0, s = e.spin || 0; if (e.load) e.spin = s + e.load * (t === 'turbine' ? .3 : .16); if (!look.live) return;
     g.save(); g.translate(e.x, e.y);
-    if (S.cam.z >= FAR || !LOOPED.test(t)) { if (S.cam.z >= FAR && frames.size) frames.clear(); look.live(g, e, now, mapper(t, d), s); g.restore(); return; }
+    if (S.cam.z >= FAR || look.quick || !LOOPED.test(t)) { if (S.cam.z >= FAR && frames.size) frames.clear(); look.live(g, e, now, mapper(t, d), s); g.restore(); return; }
     const f = Math.floor((s % TAU) / TAU * N), W = e.w + 1, H = e.h + 1, key = `${t}:${d}:${e.on ? 1 : 0}:${e.load > .02 ? 1 : 0}:${f}`; let c = frames.get(key);
     if (!c) { c = canvas(W * PX, H * PX); const q = c.getContext('2d'); q.scale(PX, PX); q.translate(.5, .5); look.live(q, {type: t, x: 0, y: 0, w: e.w, h: e.h, d, on: e.on, load: e.load, flat: 1}, f / N * 1700, mapper(t, d), f / N * TAU); frames.set(key, c); }
     const m = mapper(t, d); if (e.rec && BUILD[t].ports) { if (RECIPES[e.rec].fin) stub(g, m, 1, 0, 0, C.pipe, .1); if (RECIPES[e.rec].fout) stub(g, m, 1, 2, 2, C.pipe, .1); }

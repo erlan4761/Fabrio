@@ -294,7 +294,7 @@ def rubble(c, r, n, col=(.13, .09, .055), size=.09):
 
 
 # ---------- съёмка ----------
-def shoot(file, w=3., h=3., px=128, pad=.6, up=1.2, samples=48, shadow=True):
+def shoot(file, w=3., h=3., px=128, pad=.6, up=1.2, samples=48, shadow=True, crop=None):
     """Снимок w×h клеток, поле pad вокруг и ещё up клеток сверху. Клетка = px точек."""
     sc = bpy.context.scene; W, H = w + pad * 2, h + pad * 2 + up; cy = up / 2                       # центр кадра на земле
     cam = bpy.data.cameras.new('c'); cam.type = 'ORTHO'; o = bpy.data.objects.new('c', cam); sc.collection.objects.link(o); sc.camera = o
@@ -307,6 +307,8 @@ def shoot(file, w=3., h=3., px=128, pad=.6, up=1.2, samples=48, shadow=True):
         g = poly([(-9, -9), (9, -9), (9, 9), (-9, 9)], .001, plain((.3, .25, .18), 1), -.002, 0); g.is_shadow_catcher = True
     import addon_utils; addon_utils.enable('cycles'); r.engine = 'CYCLES'; c = sc.cycles; c.device = 'CPU'; c.samples = samples; c.use_denoising = True; c.max_bounces = 4; c.use_adaptive_sampling = True
     r.film_transparent = True; r.image_settings.file_format = 'PNG'; r.image_settings.color_mode = 'RGBA'; sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'; sc.view_settings.exposure = .35
+    if crop:                       # снять только часть кадра: x0, y0, x1, y1 в клетках от левого верхнего угла
+        r.use_border = True; r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = crop[0] / W, crop[2] / W, 1 - crop[3] / H, 1 - crop[1] / H
     r.filepath = file; bpy.ops.render.render(write_still=True)
     from PIL import Image, ImageFilter
     im = Image.open(file); im = im.resize((im.width, round(H * px)), Image.LANCZOS); a = im.getchannel('A'); q = im.convert('RGB').filter(ImageFilter.UnsharpMask(1.6, 70, 2)); q.putalpha(a); q.save(file)
