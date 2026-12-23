@@ -42,7 +42,27 @@ def robo(p, a, bend=.6, col=ORG, spark=False):
     if spark: ball(t + (t - e).normalized() * .27, .07, glow((1, .85, .5), 40)); L = bpy.data.lights.new('w', 'POINT'); L.energy = 60; L.color = (1, .8, .5); L.shadow_soft_size = .1; o = bpy.data.objects.new('w', L); o.location = t + (t - e).normalized() * .3; bpy.context.scene.collection.objects.link(o)
 
 
-def silo(part=1.):
+def tower():
+    """Башня обслуживания сзади справа, мостик к люку корабля."""
+    i, s, y = IRON(), STEEL(), metal(YEL)
+    X, Y = 1.75, 3.05; f = lambda x, d, z: V((X + x, Y + d, z))
+    for x in (-.35, .35):
+        for d in (-.3, .3): box(f(x, d, 2.35), (.1, .1, 4.1), y, .012)
+    for n in range(5):
+        z = .5 + n * .8
+        for d in (-.3, .3): cyl(f(-.35, d, z), f(.35, d, z), .035, y, n=10); cyl(f(-.35, d, z), f(.35, d, z + .75), .028, s, n=10)
+        for x in (-.35, .35): cyl(f(x, -.3, z), f(x, .3, z + .75), .028, s, n=10)
+    box(f(0, 0, 4.42), (1.1, .95, .1), i, .02); box(f(.05, .08, 4.72), (.7, .55, .5), metal(TEAL), .06); box(f(.05, -.205, 4.78), (.5, .03, .22), plain((.03, .16, .2), .08, .3), .01); cyl(f(.3, .2, 5.0), f(.3, .2, 5.6), .02, s); lamp(f(.3, .2, 5.62), (1, .1, .04), .06)
+    A, B = f(-.3, -.3, 3.55), V((.55, .85, 3.55)); u = (B - A).normalized(); q = u.cross(V((0, 0, 1))) * .22; w = math.atan2(u.y, u.x); box((A + B) / 2, ((B - A).length, .46, .07), y, .012, (0, 0, w))
+    for g in (q, -q): cyl(A + g + V((0, 0, .32)), B + g + V((0, 0, .32)), .022, y, n=8); [cyl(A.lerp(B, t) + g, A.lerp(B, t) + g + V((0, 0, .32)), .016, y, n=8) for t in (0, .33, .66, 1)]
+    hose([f(-.3, -.35, 2.6), (1.2, 1.9, 2.0), (.62, .8, 2.5)], .07, BRASS()); hose([f(-.1, -.35, 2.1), (1.5, 1.7, 1.4), (.85, .6, 1.9)], .06, s)
+
+
+ARMS = ((-3.35, 3.05, 6, .9), (3.35, 3.05, -6, .5), (-3.35, -3.05, -9, .3), (3.35, -3.05, 9, .6))      # место, доворот к центру, подъём лапы
+
+
+def silo(part=1., arms=0.):
+    """part — сколько корабля собрано, arms — фаза движения рук 0..1 (None — без рук и башни)."""
     st, i, s, y = metal((.21, .2, .175), .3, .35, .9, (.36, .34, .29), 0.), IRON(), STEEL(), metal(YEL)
     octo(8.9, 8.9, 1.5, .22, st, 0, .06); octo(8.3, 8.3, 1.5, .14, metal((.13, .145, .15)), .22, .04)
     for k in range(8):                                                                   # плиты настила вокруг шахты
@@ -61,19 +81,10 @@ def silo(part=1.):
         pts = [(math.cos(math.radians(t)) * 2.5, math.sin(math.radians(t)) * 2.5) for t in range(-62, 63, 6)]; m = Matrix.Translation((f * 1.95, 0, 0)) @ Matrix.Rotation(0 if f > 0 else math.pi, 4, 'Z'); poly(pts, .16, metal((.2, .22, .21)), 1.1, .03, m)
         [box((f * (3.25 + w * .33), 0, 1.29), (.1, 2.9 - w * .55, .08), i, .012) for w in range(4)]; [box((f * 3.7, v, 1.0), (1.3, .12, .12), s, .01) for v in (-1.5, 1.5)]; box((f * 3.15, 0, 1.275), (.16, 3.6, .02), hazard(), .004)
     if part: rocket(.2 - (1 - part) * 5.6)
-    for k, (x, yy) in enumerate(((-3.35, 3.05), (3.35, 3.05), (-3.35, -3.05), (3.35, -3.05))): cyl((x, yy, .3), (x, yy, .52), .8, s, .72); robo((x, yy), math.degrees(math.atan2(-yy, -x)) + (6, -6, -9, 9)[k], (.9, .5, .3, .6)[k], ORG, k in (1, 2))
-    # башня обслуживания сзади справа, мостик к люку корабля
-    X, Y = 1.75, 3.05; f = lambda x, d, z: V((X + x, Y + d, z))
-    for x in (-.35, .35):
-        for d in (-.3, .3): box(f(x, d, 2.35), (.1, .1, 4.1), y, .012)
-    for n in range(5):
-        z = .5 + n * .8
-        for d in (-.3, .3): cyl(f(-.35, d, z), f(.35, d, z), .035, y, n=10); cyl(f(-.35, d, z), f(.35, d, z + .75), .028, s, n=10)
-        for x in (-.35, .35): cyl(f(x, -.3, z), f(x, .3, z + .75), .028, s, n=10)
-    box(f(0, 0, 4.42), (1.1, .95, .1), i, .02); box(f(.05, .08, 4.72), (.7, .55, .5), metal(TEAL), .06); box(f(.05, -.205, 4.78), (.5, .03, .22), plain((.03, .16, .2), .08, .3), .01); cyl(f(.3, .2, 5.0), f(.3, .2, 5.6), .02, s); lamp(f(.3, .2, 5.62), (1, .1, .04), .06)
-    A, B = f(-.3, -.3, 3.55), V((.55, .85, 3.55)); u = (B - A).normalized(); q = u.cross(V((0, 0, 1))) * .22; w = math.atan2(u.y, u.x); box((A + B) / 2, ((B - A).length, .46, .07), y, .012, (0, 0, w))
-    for g in (q, -q): cyl(A + g + V((0, 0, .32)), B + g + V((0, 0, .32)), .022, y, n=8); [cyl(A.lerp(B, t) + g, A.lerp(B, t) + g + V((0, 0, .32)), .016, y, n=8) for t in (0, .33, .66, 1)]
-    hose([f(-.3, -.35, 2.6), (1.2, 1.9, 2.0), (.62, .8, 2.5)], .07, BRASS()); hose([f(-.1, -.35, 2.1), (1.5, 1.7, 1.4), (.85, .6, 1.9)], .06, s)
+    for k, (x, yy, a, b) in enumerate(ARMS):
+        cyl((x, yy, .3), (x, yy, .52), .8, s, .72)
+        if arms is not None: t = arms * math.tau + k * 1.7; robo((x, yy), math.degrees(math.atan2(-yy, -x)) + a + 11 * math.sin(t), b + .3 * math.cos(t), ORG, bool(part) and k in (1, 2))
+    if arms is not None: tower()
     # баки топлива и рубка у передней стенки
     for k, x in enumerate((-1.75, -1.12)): lathe((x, -3.72, .36), (x, -3.72, 1.35), [(0, .27), (.1, .3), (.85, .3), (1, .12)], metal((WHT, OCH)[k]), 40); ring((x, -3.72, .7), (x, -3.72, .78), .32, .05, i, 36); pipe([(x, -3.72, 1.35), (x, -3.72, 1.52), (x, -3.0, 1.35), (x * .95, -2.85, 1.12)], .055, COPPER())
     box((1.35, -3.75, .78), (1.4, .72, .85), metal(TEAL), .07); box((1.35, -4.12, .92), (1.1, .03, .36), plain((.03, .16, .2), .08, .3), .01); [box((1.35 + w * .37, -4.14, .92), (.05, .03, .38), i, .005) for w in (-.5, .5)]; box((1.35, -3.75, 1.23), (1.55, .86, .07), i, .02); vent((1.35, -4.12, .55), (.9, .18), 3, s); [lamp((.95 + w * .16, -4.0, 1.29), c, .04) for w, c in enumerate(((.2, 1, .2), (1, .5, .05), (1, .08, .03)))]
@@ -84,25 +95,38 @@ def silo(part=1.):
 
 
 # ---------- железная дорога ----------
-def station(no='1'):
-    """Перрон справа от пути, будка, козырёк и балка с табло над рельсами. Путь идёт вправо через y = 2."""
+def booth():
+    """Перрон справа от пути и будка с козырьком."""
     st = metal((.24, .215, .175), .3, .3, .9, (.38, .35, .29), 0.); r, i, s, y = metal(RED), IRON(), STEEL(), metal(YEL)
     octo(1.96, 1.72, .22, .3, st, 0, .04); box((0, .8, .32), (1.7, .13, .03), y, .006); [box((-.7 + k * .35, .1, .31), (.31, 1.2, .02), metal([(.2, .18, .15), (.26, .235, .19)][k % 2], .2, .2, .9, (.3, .28, .24), 0.), .008) for k in range(5)]
     # будка с окнами и покатой крышей
     box((-.3, -.18, .72), (1.0, .72, .84), r, .07); box((-.3, -.55, .86), (.66, .03, .34), plain((.05, .24, .28), .08, .3), .01); [box((-.3 + w, -.565, .86), (.035, .03, .36), i, .004) for w in (-.17, .17)]; box((-.3, -.56, .47), (.8, .03, .12), hazard(), .005)
     poly([(-.62, 0), (.62, 0), (.52, .13), (.2, .2), (-.2, .2), (-.52, .13)], .98, metal((.12, .14, .145)), -.49, .015, Matrix.Translation((-.3, -.18, 1.13)) @ Matrix.Rotation(math.pi / 2, 4, 'X')); [ball((-.3 + a, -.18 + b, 1.3), .03, s) for a in (-.3, .3) for b in (-.3, .3)]
     cyl((-.62, .02, 1.25), (-.62, .02, 1.65), .06, i); ring((-.62, .02, 1.6), (-.62, .02, 1.7), .085, .04, s); vent((.21, -.18, .7), (.4, .3), 4, s, math.pi / 2)
-    # балка над путём
-    for q in (.62, 3.1):
-        box((.72, q, .08), (.36, .3, .16), st, .03); [cyl((.72 + d, q, .12), (.72 + d * .55, q, 2.0), .035, r, n=12) for d in (-.12, .12)]; [cyl((.62, q, .4 + n * .4), (.82, q, .6 + n * .4), .018, s, n=8) for n in range(4)]
-    for z in (1.98, 2.22): box((.72, 1.86, z), (.1, 2.7, .06), r, .01)
-    for n in range(9): cyl((.72, .62 + n * .29, 1.98), (.72, .76 + n * .29 if n % 2 else .62 + n * .29, 2.22), .016, s, n=8)
-    T = Matrix.Translation((.72, 1.7, 2.42)) @ Matrix.Rotation(-.55, 4, 'X'); old = set(bpy.data.objects); box((0, 0, 0), (1.05, .16, .74), i, .05); box((0, -.085, 0), (.88, .02, .57), plain((.01, .012, .012), .3), .01); box((0, .02, .4), (1.12, .26, .05), r, .015)
-    cu = bpy.data.curves.new('n', 'FONT'); cu.body = no; cu.size = .62; cu.align_x = 'CENTER'; cu.align_y = 'CENTER'; cu.extrude = .01; cu.materials.append(glow((1, .4, .04), 2.2)); o = bpy.data.objects.new('n', cu); o.matrix_world = Matrix.Translation((0, -.105, 0)) @ Matrix.Rotation(math.pi / 2, 4, 'X'); bpy.context.scene.collection.objects.link(o)
-    bpy.context.view_layer.update()
-    for o in set(bpy.data.objects) - old: o.matrix_world = T @ o.matrix_world
-    for q in (.62, 3.1): lamp((.72, q, 2.12), (1, .2, .05), .05)
-    cable((-.3, .1, 1.3), (.72, .62, 1.9), .12, .018); cyl((.6, -.6, .3), (.6, -.6, .95), .03, i); lathe((.6, -.6, .95), (.6, -.6, 1.15), [(0, .06), (.5, .1), (1, .03)], glow((1, .75, .4), 2.5), 20); box((.55, -.2, .4), (.3, .4, .2), wood(1), .015); box((.55, -.2, .53), (.32, .42, .05), wood(0), .01)
+    cyl((.6, -.6, .3), (.6, -.6, .95), .03, i); lathe((.6, -.6, .95), (.6, -.6, 1.15), [(0, .06), (.5, .1), (1, .03)], glow((1, .75, .4), 2.5), 20); box((.55, -.2, .4), (.3, .4, .2), wood(1), .015); box((.55, -.2, .53), (.32, .42, .05), wood(0), .01)
+
+
+def beam(d=1, no=None):
+    """Балка с табло над путём, d — куда едет поезд; табло всегда лицом к зрителю."""
+    r, i, s = metal(RED), IRON(), STEEL(); st = stone(1); u = [V((0, 1, 0)), V((1, 0, 0)), V((0, -1, 0)), V((-1, 0, 0))][d]; l = V((-u.y, u.x, 0)); e = u * (-.72 if d == 2 else .72); P = lambda q, z: e + l * q + V((0, 0, z)); w = math.atan2(l.y, l.x)
+    for q in (.66, 3.06):
+        box(P(q, .08), (.3, .36, .16), st, .03, (0, 0, w)); [cyl(P(q, .12) + u * g, P(q, 2.0) + u * g * .55, .035, r, n=12) for g in (-.12, .12)]; [cyl(P(q, .4 + n * .4) - u * .1, P(q, .6 + n * .4) + u * .1, .018, s, n=8) for n in range(4)]
+    for z in (1.98, 2.22): box(P(1.86, z), (2.6, .1, .06), r, .01, (0, 0, w))
+    for n in range(8): cyl(P(.7 + n * .29, 1.98), P(.84 + n * .29, 2.22), .016, s, n=8); cyl(P(.84 + n * .29, 2.22), P(.99 + n * .29, 1.98), .016, s, n=8)
+    T = Matrix.Translation(P(1.86, 2.42) + V((0, -.16, 0))) @ Matrix.Rotation(-.55, 4, 'X'); old = set(bpy.data.objects); box((0, 0, 0), (1.05, .16, .74), i, .05); box((0, -.085, 0), (.88, .02, .57), plain((.01, .012, .012), .3), .01); box((0, .02, .4), (1.12, .26, .05), r, .015)
+    if no: cu = bpy.data.curves.new('n', 'FONT'); cu.body = no; cu.size = .62; cu.align_x = 'CENTER'; cu.align_y = 'CENTER'; cu.extrude = .01; cu.materials.append(glow((1, .4, .04), 2.2)); o = bpy.data.objects.new('n', cu); o.matrix_world = Matrix.Translation((0, -.105, 0)) @ Matrix.Rotation(math.pi / 2, 4, 'X'); bpy.context.scene.collection.objects.link(o)
+    for o in set(bpy.data.objects) - old: o.matrix_world = T @ o.matrix_basis
+    for q in (.66, 3.06): lamp(P(q, 2.32), (1, .2, .05), .05)
+
+
+def slab(v=False):
+    """Плиты под путём у станции: 2×2 клетки, v — путь вверх."""
+    for k in range(4):
+        for f in (-1, 1): x, y = (k - 1.5) * .49, f * .81; box((y, x, .0) if v else (x, y, .0), (.36, .47, .05) if v else (.47, .36, .05), stone(k + (f > 0)), .02)
+    for f in (-1, 1): box((f * .66, 0, .03) if v else (0, f * .66, .03), (.05, 1.94, .01) if v else (1.94, .05, .01), metal(YEL), .002)
+
+
+def station(no='1'): booth(); beam(1, no)
 
 
 def signal(chain=False, lit=1):
@@ -115,16 +139,22 @@ def signal(chain=False, lit=1):
 
 
 # ---------- лазер ----------
-def laser(a=.6, on=True):
-    s, i, w, r = STEEL(), IRON(), metal(WHT), metal(RED); foot4(.72, .16); octo(1.35, 1.35, .4, .2, metal((.13, .14, .14)), .08, .04); lathe((0, 0, .26), (0, 0, .62), [(0, .56), (.4, .5), (.5, .42), (1, .38)], i, 48); ring((0, 0, .3), (0, 0, .4), .58, .08, r, 56); bolts((0, 0, .4), .54, 14, s=.03)
+def laser_base():
+    s, i, r = STEEL(), IRON(), metal(RED); foot4(.72, .16); octo(1.35, 1.35, .4, .2, metal((.13, .14, .14)), .08, .04); lathe((0, 0, .26), (0, 0, .62), [(0, .56), (.4, .5), (.5, .42), (1, .38)], i, 48); ring((0, 0, .3), (0, 0, .4), .58, .08, r, 56); bolts((0, 0, .4), .54, 14, s=.03)
     for k in range(3): c = pol(.6, 200 + k * 70); box((c.x, c.y, .42), (.26, .16, .3), metal(TEAL), .03, (0, 0, math.radians(200 + k * 70 + 90))); hose([(c.x, c.y, .55), (c.x * .9, c.y * .9, .72), (c.x * .4, c.y * .4, .72)], .035, COPPER())
-    old = set(bpy.data.objects); g = glow((1, .16, .05), 7) if on else plain((.12, .02, .01), .2)
+
+
+def laser_head(a=.6, on=True):
+    s, i, w, r = STEEL(), IRON(), metal(WHT), metal(RED); old = set(bpy.data.objects); g = glow((1, .16, .05), 7) if on else plain((.12, .02, .01), .2)
     for y in (-.36, .36): poly([(-.3, .6), (.22, .6), (.14, 1.12), (-.14, 1.12)], .07, r, -.035, .015, Matrix.Translation((0, y, 0)) @ Matrix.Rotation(math.pi / 2, 4, 'X')); cyl((0, y - .06, 1.02), (0, y + .06, 1.02), .13, s)
     lathe((-.62, 0, 1.02), (.34, 0, 1.02), [(0, .16), (.08, .25), (.35, .31), (.8, .29), (1, .2)], w, 48); [box((-.5 + k * .1, 0, 1.3), (.035, .3, .13), i, .006) for k in range(4)]; [ring((x, 0, 1.02), (x + .05, 0, 1.02), .325, .05, r, 44) for x in (-.16, .1)]
     cyl((.3, 0, 1.02), (1.12, 0, 1.02), .075, g, n=24); [ring((.38 + k * .15, 0, 1.02), (.44 + k * .15, 0, 1.02), .2 - k * .012, .11, COPPER() if k % 2 else s, 36) for k in range(5)]
     for t in (45, 135, 225, 315): c = pol(.16, t); cyl((.3, c.x, 1.02 + c.y), (1.08, c.x * .8, 1.02 + c.y * .8), .024, s, n=10)
     ring((1.02, 0, 1.02), (1.2, 0, 1.02), .19, .07, i, 36); ball((1.13, 0, 1.02), .115, g); box((-.1, 0, 1.38), (.3, .12, .1), i, .02); lamp((.06, 0, 1.4), (.2, .9, 1), .035); hose([(-.55, .1, .9), (-.62, .12, .6), (-.35, .1, .55)], .06, RUBBER())
     for o in set(bpy.data.objects) - old: o.rotation_euler.z = a
+
+
+def laser(a=.6, on=True): laser_base(); laser_head(a, on)
 
 
 # ---------- роботы ----------
@@ -144,7 +174,7 @@ def bot(kind='log', t=0., load=None):
         cyl((.1, -.1, -.13), (.18, -.18, -.28), .026, s, n=12); [cyl((.18, -.18, -.28), (.18 + q, -.24, -.38), .014, i, n=8) for q in (-.05, .05)]
 
 
-def roboport(op=.55):
+def roboport(op=.55, bots=True):
     """База роботов: круглый люк с лепестками, четыре зарядных стола по углам, мачта."""
     i, s, y, t = IRON(), STEEL(), metal(YEL), metal((.12, .16, .165)); octo(3.9, 3.9, .95, .2, stone(1), 0, .05); octo(3.5, 3.5, .9, .22, t, .2, .05)
     lathe((0, 0, .4), (0, 0, 1.15), [(0, 1.42), (.35, 1.36), (.5, 1.22), (1, 1.16)], metal((.17, .19, .185)), 72); ring((0, 0, 1.1), (0, 0, 1.26), 1.22, .2, y, 80, .03); bolts((0, 0, 1.26), 1.12, 24, s=.03); cyl((0, 0, 1.0), (0, 0, 1.165), 1.03, VOID(), n=64, bev=0); [ring((0, 0, 1.16), (0, 0, 1.172), r, w, glow((.1, .8, .7), p), 48, 0) for r, w, p in ((.3, .3, 1.2), (.52, .04, 3))]
@@ -159,7 +189,7 @@ def roboport(op=.55):
     for a in (90, 210, 330): c = pol(.13, a); cyl((1.62 + c.x, .1 + c.y, .4), (1.62 + c.x * .3, .1 + c.y * .3, 2.6), .022, s, n=8)
     [ring((1.62, .1, .8 + k * .4), (1.62, .1, .83 + k * .4), .13 - k * .02, .02, s, 16) for k in range(4)]; [cyl((1.62 - w, .1, z), (1.62 + w, .1, z), .016, i, n=8) for w, z in ((.3, 2.1), (.2, 2.35))]; lamp((1.62, .1, 2.64), (1, .1, .04), .055)
     box((0, -1.68, .55), (.9, .26, .38), metal(TEAL), .04); vent((-.18, -1.815, .56), (.42, .24), 4, s); lamp((.2, -1.81, .62), (.2, 1, .2), .035); lamp((.32, -1.81, .62), (1, .5, .05), .035); [box((x, -1.75, .43), (.5, .22, .02), hazard(), .004) for x in (-.8, .8)]
-    group(lambda: bot('log', .4), -1.4, -1.4, .3, 1, 1.15); group(lambda: bot('con', 1.4), 1.4, 1.4, -.4, 1, 1.15)
+    if bots: group(lambda: bot('log', .4), -1.4, -1.4, .3, 1, 1.15); group(lambda: bot('con', 1.4), 1.4, 1.4, -.4, 1, 1.15)
 
 
 def lchest(col, lit=(.2, .9, 1)):
@@ -196,11 +226,14 @@ def accumulator(q=.7):
     box((0, 0, .62), (.24, .5, .8), i, .03); cyl((0, -.3, .3), (0, -.3, 1.0), .07, plain((.03, .07, .08), .15)); cyl((0, -.31, .3), (0, -.31, .3 + .7 * q), .062, glow((.2, .75, 1), 4)); [ring((0, -.3, z), (0, -.3, z + .05), .09, .03, s, 24) for z in (.28, .62, .98)]; ball((0, 0, 1.12), .1, BRASS()); box((0, -.86, .28), (.5, .12, .2), metal(TEAL), .02); lamp((.12, -.93, .3), (.2, 1, .2), .025)
 
 
-def radar(a=-.9):
-    """Решётчатая чаша на поворотной башне, аппаратная сбоку."""
-    i, s, w = IRON(), STEEL(), metal((.35, .35, .32), .7, .5); octo(2.9, 2.9, .75, .14, stone(1), 0, .05); lathe((0, 0, .12), (0, 0, .75), [(0, 1.0), (.3, .9), (.45, .7), (1, .6)], metal(SAGE), 60); ring((0, 0, .72), (0, 0, .84), .68, .16, metal(YEL), 60); bolts((0, 0, .84), .6, 16, s=.03); skirt(.85, .15, .55)
+def radar_base():
+    i, s = IRON(), STEEL(); octo(2.9, 2.9, .75, .14, stone(1), 0, .05); lathe((0, 0, .12), (0, 0, .75), [(0, 1.0), (.3, .9), (.45, .7), (1, .6)], metal(SAGE), 60); ring((0, 0, .72), (0, 0, .84), .68, .16, metal(YEL), 60); bolts((0, 0, .84), .6, 16, s=.03); skirt(.85, .15, .55)
     box((-.98, -.72, .42), (.6, .62, .56), metal(TEAL), .05); vent((-.98, -1.045, .42), (.4, .3), 4, s); box((1.0, -.78, .32), (.5, .42, .36), metal(OCH), .04); lamp((1.0, -1.0, .4), (.2, 1, .2), .035); hose([(1.0, -.7, .5), (.8, -.4, .7), (.5, -.25, .6)], .05, COPPER())
-    old = set(bpy.data.objects)                                                         # дальше всё крутится, чаша смотрит вправо
+
+
+def radar_head(a=-.9):
+    """Решётчатая чаша, смотрит вправо под углом a."""
+    i, s, w = IRON(), STEEL(), metal((.35, .35, .32), .7, .5); old = set(bpy.data.objects)
     cyl((0, 0, .84), (0, 0, 1.0), .5, i); [poly([(-.3, .95), (.3, .95), (.14, 1.62), (-.14, 1.62)], .08, metal(SAGE), -.04, .015, Matrix.Translation((0, y, 0)) @ Matrix.Rotation(math.pi / 2, 4, 'X')) for y in (-.44, .44)]; cyl((0, -.55, 1.52), (0, .55, 1.52), .09, s)
     C = V((.12, 0, 1.55)); u = V((.86, 0, .5)).normalized(); f, _ = frame(C, C + u); dish = lambda r: .34 * (r / 1.3) ** 2
     lathe(C, C + u, [(0, .001)] + [(dish(r), r) for r in (.3, .6, .9, 1.15, 1.3)] + [(dish(1.3) + .02, 1.31), (dish(1.3) - .035, 1.31), (dish(1.0) - .04, 1.0), (dish(.5) - .05, .5), (-.05, .001)], w, 72)
@@ -211,35 +244,48 @@ def radar(a=-.9):
     for o in set(bpy.data.objects) - old: o.matrix_world = Matrix.Rotation(a, 4, 'Z') @ o.matrix_basis
 
 
-def beacon():
+def radar(a=-.9): radar_base(); radar_head(a)
+
+
+def beacon(on=True):
     """Маяк модулей: стеклянный столб в катушках, четыре лапы с усилителями."""
-    i, s = IRON(), STEEL(); g = glow((.55, .3, 1), 5); octo(2.9, 2.9, .85, .14, stone(1), 0, .05); lathe((0, 0, .12), (0, 0, .6), [(0, .95), (.3, .9), (.5, .62), (1, .5)], metal((.14, .16, .18)), 60); ring((0, 0, .3), (0, 0, .38), .94, .1, BRASS(), 60); skirt(.84, .14, .4)
+    i, s = IRON(), STEEL(); g = glow((.55, .3, 1), 5) if on else plain((.09, .05, .17), .15); octo(2.9, 2.9, .85, .14, stone(1), 0, .05); lathe((0, 0, .12), (0, 0, .6), [(0, .95), (.3, .9), (.5, .62), (1, .5)], metal((.14, .16, .18)), 60); ring((0, 0, .3), (0, 0, .38), .94, .1, BRASS(), 60); skirt(.84, .14, .4)
     cyl((0, 0, .6), (0, 0, 2.1), .13, g, n=28); [ring((0, 0, .68 + k * .19), (0, 0, .76 + k * .19), .36 - k * .022, .1, COPPER() if k % 2 else i, 48) for k in range(7)]
     for t in (45, 135, 225, 315):
-        c, d = pol(1.08, t), pol(.3, t); cyl((c.x, c.y, .1), (c.x, c.y, .5), .24, metal(VIO), .2); bolts((c.x, c.y, .48), .15, 6, s=.022); ball((c.x, c.y, .52), .1, g); poly([(-.07, 0), (.07, 0), (.05, 1.3), (-.05, 1.3)], .06, s, -.03, .01, Matrix.Translation((c.x, c.y, .5)) @ Matrix.Rotation(math.radians(t + 90), 4, 'Z') @ Matrix.Rotation(math.pi / 2 + .0, 4, 'X') @ Matrix.Rotation(0, 4, 'Z')) if False else tube([(c.x, c.y, .5), (c.x * .82, c.y * .82, 1.3), (d.x, d.y, 1.95)], .05, s, .4)
+        c, d = pol(1.08, t), pol(.3, t); cyl((c.x, c.y, .1), (c.x, c.y, .5), .24, metal(VIO), .2); bolts((c.x, c.y, .48), .15, 6, s=.022); ball((c.x, c.y, .52), .1, g); tube([(c.x, c.y, .5), (c.x * .82, c.y * .82, 1.3), (d.x, d.y, 1.95)], .05, s, .4)
     ring((0, 0, 1.92), (0, 0, 2.04), .4, .1, metal(VIO), 48); lathe((0, 0, 2.08), (0, 0, 2.5), [(0, .2), (.4, .24), (.8, .14), (1, .03)], g, 40); [cyl(pol(.3, t, 2.0), pol(.12, t, 2.6), .018, s, n=8) for t in (0, 120, 240)]
     for x, m in ((-.32, BLU), (.32, ORG)): box((x, -1.1, .32), (.36, .3, .34), metal((.13, .14, .14)), .03); box((x, -1.12, .5), (.26, .2, .05), metal(m), .01); lamp((x, -1.26, .36), (.2, 1, .3), .03)
 
 
 # ---------- стены ----------
-def wall(l=1, r=1, seed=0):
-    """Кладка из грубых блоков с железным гребнем."""
-    q = random.Random(seed); x0, x1 = -.5 if l else -.42, .5 if r else .42
-    for lay in range(4):
-        n = 3; w = (x1 - x0) / n; sh = (lay % 2) * w * .5
-        for y in (-.17, .17):
-            x = x0 - (0 if not lay % 2 else w * .5)
-            for k in range(n + lay % 2): a, b = max(x0, x), min(x1, x + w); x += w; b - a > .05 and box(((a + b) / 2, y + q.uniform(-.015, .015), .1 + lay * .19), (b - a - .012, .34 - lay * .02, .18), stone(q.randrange(4)), .035, (0, 0, q.uniform(-.03, .03)))
-    box((0, 0, .8), (x1 - x0, .2, .06), IRON(), .012); [cyl((x, 0, .82), (x, 0, .98), .035, RUST(), .012, n=8, bev=.003) for x in (-.33, 0, .33)]
-    rubble((0, -.36, 0), .4, 7, size=.05)
+def walltile(m):
+    """Кусок стены по соседям: биты 0 север, 1 восток, 2 юг, 3 запад. Прямой кусок без столбика."""
+    q = random.Random(m); n = [m >> k & 1 for k in range(4)]; line = m in (5, 10); X = (-.5 if n[3] else -.3, .5 if n[1] else .3); Y = (-.5 if n[2] else -.3, .5 if n[0] else .3)
+    def run(lo, hi, v):
+        for lay in range(4):
+            k = max(1, round((hi - lo) / .3)); w = (hi - lo) / k
+            for y in (-.17, .17):
+                x = lo - (w * .5 if lay % 2 else 0)
+                for _ in range(k + lay % 2):
+                    a, b = max(lo, x), min(hi, x + w); x += w
+                    if b - a > .05: u, j = (a + b) / 2, y + q.uniform(-.015, .015); e = (b - a - .012, .34 - lay * .02, .18); box((j, u, .1 + lay * .19) if v else (u, j, .1 + lay * .19), (e[1], e[0], e[2]) if v else e, stone(q.randrange(4)), .035, (0, 0, q.uniform(-.03, .03)))
+        box((0, (lo + hi) / 2, .8) if v else ((lo + hi) / 2, 0, .8), (.2, hi - lo, .06) if v else (hi - lo, .2, .06), IRON(), .012)
+        for u in (-.33, 0, .33):
+            if lo < u < hi and (line or u): cyl((0, u, .82) if v else (u, 0, .82), (0, u, .98) if v else (u, 0, .98), .035, RUST(), .012, n=8, bev=.003)
+    if n[1] or n[3] or not m: run(*X, False)
+    if n[0] or n[2]: run(*Y, True)
+    if not line:                                                                        # столбик на углах и концах
+        for z in range(4): octo(.74 - z * .015, .74 - z * .015, .12, .2, stone(z + m), .01 + z * .2, .03)
+        octo(.82, .82, .14, .09, stone(1), .81, .025); cyl((0, 0, .9), (0, 0, 1.08), .05, RUST(), .015, n=8); [cyl((x, y, .9), (x, y, 1.0), .03, RUST(), .01, n=8, bev=.003) for x in (-.26, .26) for y in (-.26, .26)]
 
 
-def gate(op=0.):
-    """Ворота: две тумбы с моторами, полосатые створки уходят вбок."""
-    i, s = IRON(), STEEL()
-    for f in (-1, 1): box((f * .43, 0, .45), (.16, .62, .9), i, .03); cyl((f * .43, -.33, .62), (f * .43, -.38, .62), .07, metal(YEL)); lamp((f * .43, -.2, .94), (1, .2, .05), .04)
-    for f in (-1, 1): x = f * (.18 + op * .3); box((x, 0, .42), (.34, .16, .72), hazard(), .02); [box((x, -.09, z), (.34, .03, .06), s, .006) for z in (.14, .42, .72)]
-    box((0, 0, .03), (.8, .3, .05), s, .01)
+def gate(op=0., v=False):
+    """Ворота: две тумбы с моторами, полосатые створки опускаются в землю. v — стена идёт вверх."""
+    i, s = IRON(), STEEL(); T = Matrix.Rotation(math.pi / 2 if v else 0, 4, 'Z'); old = set(bpy.data.objects); h = .84 * (1 - op) + .06; box((0, 0, .02), (.8, .34, .05), s, .01)
+    for f in (-1, 1): box((f * .43, 0, .45), (.16, .62, .9), i, .03); lamp((f * .43, -.2, .94), (.2, 1, .2) if op else (1, .2, .05), .04)
+    for f in (-1, 1): x = f * .18; box((x, 0, h / 2), (.34, .16, h), hazard(), .02); [box((x, k * .09, h * z), (.34, .03, .06), s, .006) for z in ((.14, .5, .85) if not op else ()) for k in (-1, 1)]
+    for o in set(bpy.data.objects) - old: o.matrix_world = T @ o.matrix_basis
+    for f in (-1, 1): c = T @ V((f * .43, 0, 0)); cyl((c.x, c.y - (.08 if v else .31), .62), (c.x, c.y - (.13 if v else .38), .62), .07, metal(YEL))
 
 
 def scene():
@@ -247,7 +293,7 @@ def scene():
     put(silo, -5.3, .9); put(roboport, 1.75, 5.6); put(solar, 5.55, 5.8); put(lambda: accumulator(.7), 8.5, 5.9)
     put(radar, 1.5, .3); put(beacon, 4.85, .3); put(lambda: laser(.55), 7.25, 1.2); put(lambda: laser(-2.2, False), 9.0, 1.2)
     for k, (c, l) in enumerate(((RED, (1, .25, .1)), (OCH, (1, .7, .15)), (BLU, (.2, .6, 1)), (VIO, (.75, .3, 1)), (GRN, (.3, 1, .3)))): put(lambda: lchest(c, l), .75 + k * 1.1, -2.9)
-    for k in range(4): put((lambda: gate()) if k == 2 else (lambda: wall(k > 0, k < 3, k)), 6.3 + k, -1.5)
+    for k in range(4): put((lambda: gate()) if k == 2 else (lambda: walltile((2 if k < 3 else 0) + (8 if k else 0))), 6.3 + k, -1.5)
     put(lambda: track(20.4), 0, -5.6); put(lambda: station('2'), -1.0, -7.5); put(lambda: signal(False, 0), 2.6, -7.15); put(lambda: signal(True, 2), 4.2, -7.15); put(loco, -7.9, -5.6)
     for k, x, y, z, a, l in (('log', 6.9, -7.7, 1.2, .3, COPPER()), ('con', 8.8, -7.7, 1.2, -.3, None)): group(lambda: bot(k, x, l), x, y, a, 1.3, z)
 

@@ -145,12 +145,13 @@ def pack(out):
         if n[:4] == 'belt' and have(n): to(row(cells(n), 12), n, 88)
     import sheets2; sheets2.pack(have, cells, over, row, moving, to)
     import sheets3; boxes = json.loads(open('../js/boxes.js').read().split('=', 1)[1].rstrip().rstrip(';')) if os.path.exists('../js/boxes.js') else {}; sheets3.pack(have, cells, SHEETS, TOP, SCALE, C, to, boxes)
+    import sheets4; sheets4.pack(have, cells, over, SHEETS, TOP, SCALE, to, boxes)
     open('../js/boxes.js', 'w').write('// Собрано models/sheets.py, руками не править: рамки кадров в img/. Точек на клетку, затем на каждый кадр x, y, ширина, высота, сдвиг\nconst BOX = ' + json.dumps(boxes, separators=(',', ':')).replace('],', '],\n') + ';\n')
     print(json.dumps(info))
 
 
 if __name__ == '__main__':
-    import sheets2, sheets3; sheets2.add(SHEETS, TOP, SCALE); sheets3.add(SHEETS, TOP, SCALE)
+    import sheets2, sheets3, sheets4; sheets2.add(SHEETS, TOP, SCALE); sheets3.add(SHEETS, TOP, SCALE); sheets4.add(SHEETS, TOP, SCALE)
     if sys.argv[1] == 'pack': pack(sys.argv[2])
     else:
         for n in sys.argv[3:]: shoot_sheet(n, sys.argv[2])
