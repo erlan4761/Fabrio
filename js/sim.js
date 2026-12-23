@@ -362,6 +362,15 @@ function tickSeg(b, v, alt, own) {
 }
 
 // ---------- сети: конвейеры, трубы, провода ----------
+// Сколько клеток не хватает проводу от столба e до столба type в точке (x, y). Ноль и меньше значит, что дотянется
+const poleGap = (type, e, x, y) => { const h = BUILD[type].w / 2; return Math.hypot(x + h - e.x - e.w / 2, y + h - e.y - e.h / 2) - Math.min(BUILD[type].reach, BUILD[e.type].reach); };
+// Самое дальнее место для следующего столба по дороге к (x, y). ok отсеивает места, до которых не достать
+function nextPole(type, e, x, y, ok) {
+  const h = BUILD[type].w / 2, r = Math.min(BUILD[type].reach, BUILD[e.type].reach), ax = e.x + e.w / 2, ay = e.y + e.h / 2; let dx = x + h - ax, dy = y + h - ay; if (Math.abs(dy) < Math.abs(dx) * .15) dy = 0; else if (Math.abs(dx) < Math.abs(dy) * .15) dx = 0;      // почти прямая линия становится прямой
+  const l = Math.hypot(dx, dy) || 1, gx = ax + dx / l * r - h, gy = ay + dy / l * r - h, all = []; dx /= l; dy /= l;
+  for (let q = Math.floor(gy) - 4; q <= gy + 5; q++) for (let p = Math.floor(gx) - 4; p <= gx + 5; p++) { const along = (p + h - ax) * dx + (q + h - ay) * dy; if (along > r * .3 && poleGap(type, e, p, q) <= 0) all.push([along - Math.abs((p + h - ax) * dy - (q + h - ay) * dx) * 1.5, p, q]); }
+  all.sort((a, b) => b[0] - a[0]); for (const [, p, q] of all) if (!entAt(p, q) && !cantPlace(type, p, q, 0) && ok(p, q)) return [p, q]; return null;
+}
 const coverOf = (t, x, y) => { const {w, cover} = BUILD[t]; return [x + w / 2 - cover, y + w / 2 - cover, cover * 2]; };
 function rebuild() {
   dirty = false;

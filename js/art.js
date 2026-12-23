@@ -723,6 +723,7 @@ function drawWorld(g, W, H, dpr, now, ui) {
   for (const [a, b] of S.wires) { if (a.dead || b.dead) continue; const ax = a.x + a.w / 2, ay = a.y - .28, bx = b.x + b.w / 2, by = b.y - .28; g.beginPath(); g.moveTo(ax, ay); g.quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 + .3 + Math.hypot(ax - bx, ay - by) * .04, bx, by); g.stroke(); }
   drawBots(g, x0, y0, x1, y1, now);
   drawFx(g, now, vis);
+  if (ui.span && ui.ghost) { const e = ui.span.e, q = ui.ghost, w = BUILD[ui.build || e.type].w, ax = e.x + e.w / 2, ay = e.y - .28, bx = q.x + w / 2, by = q.y - .28; g.lineWidth = .07; g.strokeStyle = ui.span.far ? '#ff5a40' : '#ffd34d'; g.beginPath(); g.moveTo(ax, ay); g.quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 + .3 + Math.hypot(ax - bx, ay - by) * .04, bx, by); g.stroke(); }
   if (flight) drawFlight(g, now);
   drawNight(g, W, H, dpr, z, x0, y0);
   drawOverlay(g, vis, now, ui);

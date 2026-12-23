@@ -42,6 +42,18 @@ function dragRails(x, y) {
     a += DX[d] * 2; b += DY[d] * 2; const why = lay(a, b); if (why) return stop(why); linkRails(from, d); g1.rd = d; g1.rail = [a, b]; buzz();
   }
 }
+// Столбы тянутся как в Factorio: следующий встаёт сам, как только палец ушёл дальше длины провода.
+// Вызывается и на каждом кадре: можно держать палец на месте и идти джойстиком
+function dragPoles(x, y) {
+  const b = ui.build, [w] = dims(b, 0), at = anchor(x, y); if (!g1.from) { const e = poleNear(...g1.last); if (e) g1.from = e; else { if (!tryPlace(...g1.first, 0)) { g1 = null; ui.ghost = null; return; } g1.from = entAt(...g1.first); if (!g1.from) { g1 = null; return; } } }
+  if (g1.from.dead) { g1 = null; ui.ghost = ui.span = null; return; }
+  for (let n = 0; n < 20 && poleGap(b, g1.from, ...at) > 0; n++) {
+    const q = nextPole(b, g1.from, ...at, (p, o) => !farPlace(b, p, o, 0)); if (!q) { if (!g1.told) { g1.told = true; toast(nextPole(b, g1.from, ...at, () => true) ? 'Не отпускайте палец и идите: столбы поставятся сами' : 'Здесь столб не поставить, обойдите препятствие'); } break; }
+    if (!tryPlace(...q, 0)) { g1 = null; ui.ghost = ui.span = null; return; } g1.from = entAt(...q); g1.told = false; if (!(S.inv[b] > 0)) { g1 = null; ui.ghost = ui.span = null; bar(); return; }
+  }
+  setGhost(x, y); ui.span = {e: g1.from, far: poleGap(b, g1.from, ...at) > 0}; if (ui.ghost && entAt(at[0], at[1]) === g1.from) ui.ghost = null;
+}
+const poleNear = (x, y) => { const e = entAt(x, y); return e && KD(e.type) === 'pole' ? e : null; };
 function anchor(x, y) { const [w, h] = dims(ui.build, ui.dir), [a, b] = toTile(x, y); return [Math.round(a - w / 2), Math.round(b - h / 2)]; }
 function setGhost(x, y) {
   let [a, b] = anchor(x, y), d = ui.dir;
@@ -135,8 +147,8 @@ cv.addEventListener('pointerdown', ev => {
   if (ptr.size === 2) { g1 = null; ui.ghost = ui.box = ui.sp = null; ui.mine = null; const [a, b] = [...ptr.values()]; pinch = {d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: S.cam.z, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]}; return; }
   if (ptr.size > 2) return;
   const x = px(ev), y = py(ev), [tx, ty] = toTile(x, y).map(Math.floor);
-  g1 = {x, y, lx: x, ly: y, moved: false, at: performance.now(), mode: ev.button > 0 ? 'pan' : ui.frame ? 'frame' : ui.print ? 'print' : ui.remove ? 'remove' : ui.paste ? 'paste' : ui.build ? (ui.build === 'rail' ? 'rail' : BUILD[ui.build].line ? 'line' : 'place') : 'pan', last: [tx, ty], rail: railCell(x, y), drawn: false};
-  newStep(); if (/place|line|rail/.test(g1.mode)) setGhost(x, y); if (g1.mode === 'print') ui.sp = printAt(x, y); if (g1.mode === 'frame') ui.box = boxTo(x, y);
+  g1 = {x, y, lx: x, ly: y, moved: false, at: performance.now(), mode: ev.button > 0 ? 'pan' : ui.frame ? 'frame' : ui.print ? 'print' : ui.remove ? 'remove' : ui.paste ? 'paste' : ui.build ? (ui.build === 'rail' ? 'rail' : KD(ui.build) === 'pole' ? 'pole' : BUILD[ui.build].line ? 'line' : 'place') : 'pan', last: [tx, ty], rail: railCell(x, y), drawn: false}; if (g1.mode === 'pole') g1.first = anchor(x, y); ui.span = null;
+  newStep(); if (/place|line|rail|pole/.test(g1.mode)) setGhost(x, y); if (g1.mode === 'print') ui.sp = printAt(x, y); if (g1.mode === 'frame') ui.box = boxTo(x, y);
   if (g1.mode === 'pan' && ev.button === 0) { const t = tile(tx, ty); if (!entAt(tx, ty) && (handOre(t) || t.tree || inWreck(tx, ty))) g1.dig = [tx, ty]; }
   if (g1.mode !== 'remove') ui.then = null;
 });
@@ -155,6 +167,7 @@ cv.addEventListener('pointermove', ev => {
     if (ui.mine) { const [a, b] = toTile(x, y).map(Math.floor), t = tile(a, b); if ((a !== g1.dig[0] || b !== g1.dig[1]) && distTile(a, b) <= DIG && !entAt(a, b) && (handOre(t) || t.tree)) { g1.dig = [a, b]; ui.mine = {x: a, y: b, q: 0}; } return; }
     if (g1.moved) { S.cam.x -= (x - g1.lx) / S.cam.z; S.cam.y -= (y - g1.ly) / S.cam.z; g1.lx = x; g1.ly = y; }
   } else if (g1.mode === 'place') setGhost(x, y);
+  else if (g1.mode === 'pole') { g1.lx = x; g1.ly = y; if (g1.moved) dragPoles(x, y); else setGhost(x, y); }
   else if (g1.mode === 'remove') { if (g1.moved) removeAt(x, y); }
   else if (g1.mode === 'print') ui.sp = printAt(x, y);
   else if (g1.mode === 'frame') ui.box = boxTo(x, y);
@@ -182,11 +195,12 @@ cv.addEventListener('pointermove', ev => {
 function up(ev) {
   if (!ptr.delete(ev.pointerId)) return;
   if (pinch) { if (ptr.size < 2) pinch = null; g1 = null; return; }
-  const g = g1; g1 = null; const dug = ui.mine; ui.mine = null;
+  const g = g1; g1 = null; const span = ui.span; ui.span = null; const dug = ui.mine; ui.mine = null;
   if (!g || ev.type === 'pointercancel') { ui.ghost = ui.box = ui.sp = null; return; }
   if (dug || (g.dig && ui.path && performance.now() - g.at > 220)) { bar(); return; }
   const [tx, ty] = toTile(px(ev), py(ev)).map(Math.floor);
-  if (g.mode === 'place' && ui.ghost) { const q = ui.ghost, e = entAt(tx, ty); if (e && e.type === ui.build && q.why) rotateSel(e); else tryPlace(q.x, q.y, q.d); }
+  if (g.mode === 'pole' && g.from) { const q = ui.ghost; if (q && !q.why && span && !span.far && S.inv[ui.build] > 0) tryPlace(q.x, q.y, 0); }      // последний встаёт там, где отпустили
+  else if (/place|pole/.test(g.mode) && ui.ghost) { const q = ui.ghost, e = entAt(tx, ty); if (e && e.type === ui.build && q.why) rotateSel(e); else tryPlace(q.x, q.y, q.d); }
   else if (g.mode === 'rail') {      // конец линии сам цепляется к свободному концу впереди
     if (!g.drawn) { const [a, b] = g.rail; if (farPlace('rail', a, b, 0)) refuse(FAR); else { const why = railAt(a, b) ? null : layRail(a, b, true); if (why) refuse(why); else buzz(); } }
     else { const e = railAt(...g.rail), n = e && railNext(e, g.rd); if (n && ways(links(n)).length < 2) linkRails(e, g.rd); }
@@ -280,7 +294,7 @@ function moveMe(dt) {
     if (!p) { ui.path = null; const f = ui.then; ui.then = null; f?.(); }
     else { const dx = p[0] - m.x, dy = p[1] - m.y, d = Math.hypot(dx, dy); if (d < .15) ui.path.shift(); else { const v = Math.min(1, d / (WALK * dt)); vx = dx / d * v; vy = dy / d * v; } if (d === ui.lastD) { if (++ui.jam > 20) { ui.path = null; ui.then = null; } } else ui.jam = 0; ui.lastD = d; }
   }
-  walk(dt, vx, vy);
+  walk(dt, vx, vy); if (g1 && g1.mode === 'pole' && g1.from && m.go) dragPoles(g1.lx, g1.ly);
   const f = m.go ? Math.exp(-5 * dt) : 1, c = v => Math.max(-30, Math.min(30, v * f));   // при ходьбе камера возвращается к персонажу
   S.cam.x = m.x + c(lx); S.cam.y = m.y + c(ly);
   if (ui.mine && !m.go) { const dx = ui.mine.x + .5 - m.x, dy = ui.mine.y + .5 - m.y, l = Math.hypot(dx, dy) || 1; m.fx = dx / l; m.fy = dy / l; }
@@ -323,7 +337,7 @@ function bar() {
   setHTML($('slots'), own.map(i => `<button data-b="${i}" class="slot${ui.build === i ? ' on' : ''}" aria-label="${ITEMS[i].n}">${img(i)}<b>${num(S.inv[i] || 0)}</b></button>`).join('') + '<div class="slot empty"></div>'.repeat(Math.max(0, 12 - own.length)));
   $('tools').hidden = !ui.build && !ui.remove && !ui.paste && !ui.print && !ui.frame; $('keep').hidden = !ui.print || S.prints.includes(ui.print); $('undo').disabled = !undoSteps().length; $('turn').hidden = !ui.print && (!ui.build || !BUILD[ui.build].dir);
   $('remove').classList.toggle('on', ui.remove);
-  $('hint').textContent = ui.frame ? (ui.frame === 'raze' ? 'Снос участка' : 'Копирование') + ': обведите постройки пальцем' : ui.print ? 'Чертёж: нажмите, где поставить' : ui.remove ? 'Снос: нажмите или проведите по постройкам' : ui.paste ? `${nameOf(ui.paste)}: нажмите на машины или проведите по ним` : ui.build ? ITEMS[ui.build].n + (isCar(ui.build) ? ': нажмите на рельсы' : BUILD[ui.build].line || ui.build === 'rail' ? ': ведите пальцем' : ': нажмите, где поставить') : '';
+  $('hint').textContent = ui.frame ? (ui.frame === 'raze' ? 'Снос участка' : 'Копирование') + ': обведите постройки пальцем' : ui.print ? 'Чертёж: нажмите, где поставить' : ui.remove ? 'Снос: нажмите или проведите по постройкам' : ui.paste ? `${nameOf(ui.paste)}: нажмите на машины или проведите по ним` : ui.build ? ITEMS[ui.build].n + (isCar(ui.build) ? ': нажмите на рельсы' : KD(ui.build) === 'pole' ? ': нажмите или ведите пальцем' : BUILD[ui.build].line || ui.build === 'rail' ? ': ведите пальцем' : ': нажмите, где поставить') : '';
   $('joy').hidden = S.mode === 3; $('act').hidden = S.mode !== 2 || !!ui.build || ui.remove || !!ui.paste || !!ui.print || !!ui.frame;
   setHTML($('act'), !ui.near ? 'Действие' : ui.near.e ? 'Открыть' : inWreck(ui.near.x, ui.near.y) ? 'Разобрать' : tile(ui.near.x, ui.near.y).tree ? 'Рубить' : 'Копать'); $('act').classList.toggle('off', !ui.near);
   $('turnarrow').style.transform = `rotate(${ui.dir * 90}deg)`;
@@ -474,7 +488,7 @@ function bagHTML() {
 function menuHTML() {
   const p = ui.page, back = '<div class="row"><button data-page="">Назад</button></div>';
   if (p === 'set') return `<h3>Звук</h3><div class="vol">${VOLN.map((n, i) => `<button data-v="${i}" class="${snd.vol === i ? 'on' : ''}" aria-pressed="${snd.vol === i}">${n}</button>`).join('')}</div><p class="dim2">На iPhone звук молчит, если включён беззвучный режим.</p><h3>Управление</h3><div class="modes">${[1, 2, 3].map(i => `<button data-m="${i}" class="${S.mode === i ? 'on' : ''}" aria-pressed="${S.mode === i}"><strong>${MODES[i][0]}</strong><span>${MODES[i][1]}</span></button>`).join('')}</div><h3>Враги</h3><p>${S.war ? 'Жуки нападают, когда до их гнёзд доходит дым завода.' : 'Мирный режим: жуки не нападают.'}</p><button data-a="war">${S.war ? 'Включить мирный режим' : 'Включить врагов'}</button>` + back;
-  if (p === 'help') return '<ul><li>Проведите пальцем по карте, чтобы осмотреться. Два пальца меняют масштаб.</li><li>Строить можно в пределах 10 клеток от персонажа, копать в пределах 3.</li><li>Удерживайте палец на руде или дереве, чтобы добывать.</li><li>Нажмите на постройку, чтобы открыть её. Ряд «Сколько» задаёт, по сколько предметов класть и забирать за одно нажатие. Кнопка с буквой i под меню показывает значками, что лежит внутри всех построек, на клавиатуре это Alt.</li><li>Бур кладёт руду туда, куда смотрит стрелка: на землю, конвейер, в сундук, печь или другой бур. С земли руда подбирается, когда вы подходите или нажимаете на неё.</li><li>Корабль у места крушения можно разобрать на материалы: удерживайте на нём палец.</li><li>Когда выбрана постройка, один палец строит, а ходить можно джойстиком.</li><li>Рельсы ведите пальцем. Поставьте паровоз и вагоны на путь, станции рядом с ним, потом нажмите на поезд и составьте расписание. Поезд сам ждёт, пока путь освободится, и умеет ехать задним ходом.</li><li>Сутки длятся 7 минут. Ночью солнечные панели не работают, а лампы светят.</li><li>Кнопка с корзиной включает снос, а кнопка со стрелкой отменяет последнее действие, до 50 подряд.</li><li>В окне машины «Копировать рецепт» переносит рецепт на другие машины.</li><li>Кнопка с квадратами открывает чертежи: обведите кусок завода и поставьте его копию. Сначала появятся синие призраки. Их строите вы сами, когда подойдёте с нужными вещами, или роботы.</li><li>Роботы живут в дронстанции. Они берут вещи из красных и жёлтых сундуков, строят призраков, чинят, сносят и носят грузы.</li><li>Конвейер и трубы ведите пальцем, линия поворачивает сама.</li></ul>' + back;
+  if (p === 'help') return '<ul><li>Проведите пальцем по карте, чтобы осмотреться. Два пальца меняют масштаб.</li><li>Строить можно в пределах 10 клеток от персонажа, копать в пределах 3.</li><li>Удерживайте палец на руде или дереве, чтобы добывать.</li><li>Нажмите на постройку, чтобы открыть её. Ряд «Сколько» задаёт, по сколько предметов класть и забирать за одно нажатие. Кнопка с буквой i под меню показывает значками, что лежит внутри всех построек, на клавиатуре это Alt.</li><li>Бур кладёт руду туда, куда смотрит стрелка: на землю, конвейер, в сундук, печь или другой бур. С земли руда подбирается, когда вы подходите или нажимаете на неё.</li><li>Корабль у места крушения можно разобрать на материалы: удерживайте на нём палец.</li><li>Когда выбрана постройка, один палец строит, а ходить можно джойстиком.</li><li>Столбы тоже можно вести пальцем: следующий встаёт сам на длину провода и соединяется с прежним. Чтобы тянуть линию далеко, держите палец на карте и идите джойстиком.</li><li>Рельсы ведите пальцем. Поставьте паровоз и вагоны на путь, станции рядом с ним, потом нажмите на поезд и составьте расписание. Поезд сам ждёт, пока путь освободится, и умеет ехать задним ходом.</li><li>Сутки длятся 7 минут. Ночью солнечные панели не работают, а лампы светят.</li><li>Кнопка с корзиной включает снос, а кнопка со стрелкой отменяет последнее действие, до 50 подряд.</li><li>В окне машины «Копировать рецепт» переносит рецепт на другие машины.</li><li>Кнопка с квадратами открывает чертежи: обведите кусок завода и поставьте его копию. Сначала появятся синие призраки. Их строите вы сами, когда подойдёте с нужными вещами, или роботы.</li><li>Роботы живут в дронстанции. Они берут вещи из красных и жёлтых сундуков, строят призраков, чинят, сносят и носят грузы.</li><li>Конвейер и трубы ведите пальцем, линия поворачивает сама.</li></ul>' + back;
   if (p === 'new') return '<p>Текущий завод будет удалён без возможности вернуть. Точно начать заново?</p><div class="row"><button data-page="">Оставить завод</button><button data-a="wipe" class="danger">Да, начать заново</button></div>';
   return `<div class="mlist"><button data-a="go" class="go">Продолжить игру</button><button data-a="save">Сохранить игру</button>${tall() ? `<button data-a="flip">${flipText()}</button>` : ''}<button data-page="set">Настройки</button><button data-page="help">Как играть</button><button data-a="story">История</button><button data-page="new">Новая карта</button></div><p class="dim2">${saveNote()}</p>`;
 }
