@@ -97,9 +97,9 @@ const LOOK = (() => {
       if (n > 2) { hazard(g, .95, .12, 1.1, .15); g.strokeStyle = '#ffe48a'; g.lineWidth = .04; circ(g, 1.5, 1.34, .9); g.stroke(); }
     },
     live(g, e, now, m, s) {
-      const on = e.on; if (e.rec && BUILD[type].ports) { if (RECIPES[e.rec].fin) stub(g, m, 1, 0, 0, C.pipe, .1); if (RECIPES[e.rec].fout) stub(g, m, 1, 2, 2, C.pipe, .1); }
+      const on = e.on; if (e.rec && BUILD[type].ports && !e.flat) { if (RECIPES[e.rec].fin) stub(g, m, 1, 0, 0, C.pipe, .1); if (RECIPES[e.rec].fout) stub(g, m, 1, 2, 2, C.pipe, .1); }
       gear(g, 1.5, 1.34, .76, 12, s * .5, C.steel); circ(g, 1.5, 1.34, .47, K); circ(g, 1.5, 1.36, .42, '#2b3432'); if (e.rec) g.drawImage(itemIcon(e.rec), 1.06, .88, .88, .88);
-      const A = [[.62, .56, 1], [2.38, 2.02, 1], [2.38, .56, -1], [.62, 2.02, -1]].slice(0, n + 1); A.forEach(([x, y, b], k) => { const t = s * 1.1 + k * 2, tx = 1.5 + (x < 1.5 ? -1 : 1) * (.42 + .1 * Math.sin(t)), ty = 1.34 + (y < 1.5 ? -1 : 1) * (.32 + .1 * Math.cos(t * 1.3)); arm(g, x, y, tx, ty, .78, c, b * .8); if (on && Math.sin(t * 2) > .1) { shine(g, tx, ty, .24, '#fff3b0'); circ(g, tx, ty, .055, '#fff'); } });
+      const A = [[.62, .56, 1], [2.38, 2.02, 1], [2.38, .56, -1], [.62, 2.02, -1]].slice(0, n + 1); A.forEach(([x, y, b], k) => { const t = s + k * 2, tx = 1.5 + (x < 1.5 ? -1 : 1) * (.42 + .1 * Math.sin(t)), ty = 1.34 + (y < 1.5 ? -1 : 1) * (.32 + .1 * Math.cos(t * 2)); arm(g, x, y, tx, ty, .78, c, b * .8); if (on && Math.sin(t * 2) > .1) { shine(g, tx, ty, .24, '#fff3b0'); circ(g, tx, ty, .055, '#fff'); } });
     }
   };
   asm('assembler', C.sage, 1); asm('assembler2', C.blue, 2); asm('assembler3', C.yellow, 3);
@@ -158,8 +158,8 @@ const LOOK = (() => {
     },
     live(g, e, now, m, s) {
       const x = 1.5, y = 1.3; if (e.on) shine(g, x, y, .84, 'rgba(100,225,240,.85)', .75 + .25 * Math.sin(now / 250)); else circ(g, x, y, .78, '#1d4556');
-      for (let k = 0; k < 3; k++) { g.beginPath(); g.ellipse(x, y, .7, .25, k * Math.PI / 3 + s * .2, 0, TAU); g.strokeStyle = '#0d2b38'; g.lineWidth = .11; g.stroke(); g.strokeStyle = '#c5f5f8'; g.lineWidth = .05; g.stroke(); }
-      ball(g, x, y, .15, e.on ? C.yellow : C.steel, false); if (e.on) for (let k = 0; k < 3; k++) { const a = s * .9 + k * 2.1, q = k * Math.PI / 3 + s * .2, u = Math.cos(a) * .7, v = Math.sin(a) * .25; circ(g, x + u * Math.cos(q) - v * Math.sin(q), y + u * Math.sin(q) + v * Math.cos(q), .08, '#fff'); } glass(g, x, y, .85);
+      for (let k = 0; k < 3; k++) { g.beginPath(); g.ellipse(x, y, .7, .25, k * Math.PI / 3, 0, TAU); g.strokeStyle = '#0d2b38'; g.lineWidth = .11; g.stroke(); g.strokeStyle = '#c5f5f8'; g.lineWidth = .05; g.stroke(); }
+      ball(g, x, y, .15, e.on ? C.yellow : C.steel, false); if (e.on) for (let k = 0; k < 3; k++) { const a = s + k * 2.1, q = k * Math.PI / 3, u = Math.cos(a) * .7, v = Math.sin(a) * .25; circ(g, x + u * Math.cos(q) - v * Math.sin(q), y + u * Math.sin(q) + v * Math.cos(q), .08, '#fff'); } glass(g, x, y, .85);
     }
   };
   L.beacon = {
@@ -257,7 +257,7 @@ const LOOK = (() => {
       [x, y, w, h] = m.B(.8, .55, 1.4, 1.75); barrel(g, x, y, w, h, m.vert, C.copper, .32); for (const o of [.82, 1.35, 1.88]) { [x, y, w, h] = m.B(.8, o, 1.4, .16); hoop(g, x, y, w, h, m.vert, C.steel); } const [a, b] = m.P(1.5, 3.5); hole(g, a, b, .98, '#22282a');
     },
     live(g, e, now, m, s) {
-      e.spin = s + (e.load || 0) * .16; const [x, y] = m.P(1.5, 3.5), a = e.spin, [px, py] = m.P(1.5, 2.38), cx = x + Math.cos(a) * .42, cy = y + Math.sin(a) * .42;
+      const [x, y] = m.P(1.5, 3.5), a = s, [px, py] = m.P(1.5, 2.38), cx = x + Math.cos(a) * .42, cy = y + Math.sin(a) * .42;
       circ(g, x + .06, y + .12, .84, 'rgba(0,0,0,.4)'); circ(g, x, y, .87, K); circ(g, x, y, .81, C.yellow[1]); circ(g, x - .03, y - .05, .76, C.yellow[0]); circ(g, x, y, .6, K); circ(g, x, y, .55, '#22282a'); for (let k = 0; k < 5; k++) { const q = a + k * TAU / 5; limb(g, x, y, x + Math.cos(q) * .62, y + Math.sin(q) * .62, .13, .1, K); limb(g, x, y, x + Math.cos(q) * .62, y + Math.sin(q) * .62, .08, .055, C.yellow[1]); }
       limb(g, px, py, cx, cy, .13, .12, K); limb(g, px, py, cx, cy, .08, .07, C.steel[0]); joint(g, px, py, .13, C.steel); joint(g, cx, cy, .12, C.red); joint(g, x, y, .16, C.steel);
     }
@@ -267,7 +267,7 @@ const LOOK = (() => {
       steamPorts(g, m, 'turbine'); let [x, y, w, h] = m.B(.24, .3, 2.52, 4.4); box(g, x, y, w, h, .22, .3, C.dark); bolts4(g, x + .17, y + .17, w - .34, h - .56, .055); [x, y, w, h] = m.B(.62, .52, 1.76, 3.8); barrel(g, x, y, w, h, m.vert, C.blue, .6);
       for (const o of [.95, 3.85]) { [x, y, w, h] = m.B(.62, o, 1.76, .2); hoop(g, x, y, w, h, m.vert, C.yellow); } for (const o of [1.3, 3.5]) { [x, y, w, h] = m.B(.62, o, 1.76, .14); hoop(g, x, y, w, h, m.vert, C.steel); } const [a, b] = m.P(1.5, 2.5); circ(g, a, b, .92, K); circ(g, a, b, .86, C.steel[1]); circ(g, a - .03, b - .04, .8, C.steel[0]); hole(g, a, b, .74, '#152029');
     },
-    live(g, e, now, m, s) { e.spin = s + (e.load || 0) * .3; const [x, y] = m.P(1.5, 2.5); for (let k = 0; k < 11; k++) { const a = e.spin + k * TAU / 11, p = (r, o) => [x + Math.cos(a + o) * r, y + Math.sin(a + o) * r]; g.beginPath(); g.moveTo(...p(.16, 0)); g.quadraticCurveTo(...p(.45, -.12), ...p(.66, .06)); g.lineTo(...p(.64, .38)); g.quadraticCurveTo(...p(.42, .25), ...p(.16, .5)); g.closePath(); out(g, .045); g.fillStyle = grad(g, x - .6, y - .6, x + .6, y + .6, '#f1f6f3', '#8b9792'); g.fill(); } joint(g, x, y, .17, e.load > .02 ? C.green : C.red); }
+    live(g, e, now, m, s) { const [x, y] = m.P(1.5, 2.5); for (let k = 0; k < 11; k++) { const a = s + k * TAU / 11, p = (r, o) => [x + Math.cos(a + o) * r, y + Math.sin(a + o) * r]; g.beginPath(); g.moveTo(...p(.16, 0)); g.quadraticCurveTo(...p(.45, -.12), ...p(.66, .06)); g.lineTo(...p(.64, .38)); g.quadraticCurveTo(...p(.42, .25), ...p(.16, .5)); g.closePath(); out(g, .045); g.fillStyle = grad(g, x - .6, y - .6, x + .6, y + .6, '#f1f6f3', '#8b9792'); g.fill(); } joint(g, x, y, .17, e.load > .02 ? C.green : C.red); }
   };
   L.exchanger = {
     still(g, m) {
@@ -412,6 +412,17 @@ const LOOK = (() => {
       rr(g, -1.34, -.74, 2.72, 1.46, .2); out(g, .12); g.fillStyle = C.olive[2]; g.fill(); rr(g, -1.34, -.74, 2.72, 1.34, .2, grad(g, 0, -.7, 0, .6, C.olive[0], C.olive[1])); rr(g, -1.2, -.7, 2.4, .05, .02, C.olive[3]); vent(g, -1.22, -.44, .4, .8, 5); rr(g, 1.02, -.62, .05, 1.14, .02, C.olive[2]); for (const y of [-.52, .42]) led(g, 1.22, y, '#fff3b0', .08);
       g.save(); g.translate(.1, .16); g.rotate(aim); circ(g, 0, 0, .66, SH); rr(g, .3, -.12, 1.5, .24, .06, SH); g.restore(); g.save(); g.rotate(aim); limb(g, .4, 0, 1.72, 0, .18, .14, K); limb(g, .4, 0, 1.72, 0, .13, .09, C.olive[1]); limb(g, .4, -.045, 1.7, -.03, .045, .03, C.olive[3]); rr(g, 1.58, -.22, .32, .44, .08, K); rr(g, 1.63, -.17, .22, .34, .05, C.dark[0]); circ(g, 0, 0, .69, K); circ(g, 0, 0, .63, C.olive[1]); circ(g, -.04, -.05, .55, C.olive[0]); hazard(g, -.55, -.08, .16, .16); if (me) { circ(g, -.08, -.04, .27, K); circ(g, -.08, -.04, .21, '#f4f1e6'); rr(g, 0, -.15, .11, .22, .05, '#2f6f86'); } else joint(g, -.08, -.04, .22, C.dark); joint(g, .36, .28, .07, C.red); g.restore();
     }
+  };
+  // Издалека подвижные части берутся из готовых кадров: на большом заводе их сотни. Рядом рисуются вживую.
+  const FAR = 26, N = 16, frames = new Map(), LOOPED = /^(assembler\d?|drill|burner_drill|(steel_|electric_)?furnace|centrifuge|lab|engine|turbine|boiler)$/;
+  L.move = (g, e, now) => {
+    const t = e.type, look = L[t], d = BUILD[t].dir ? e.d : 0, s = e.spin || 0; if (e.load) e.spin = s + e.load * (t === 'turbine' ? .3 : .16); if (!look.live) return;
+    g.save(); g.translate(e.x, e.y);
+    if (S.cam.z >= FAR || !LOOPED.test(t)) { if (S.cam.z >= FAR && frames.size) frames.clear(); look.live(g, e, now, mapper(t, d), s); g.restore(); return; }
+    const f = Math.floor((s % TAU) / TAU * N), W = e.w + 1, H = e.h + 1, key = `${t}:${d}:${e.on ? 1 : 0}:${e.load > .02 ? 1 : 0}:${f}`; let c = frames.get(key);
+    if (!c) { c = canvas(W * PX, H * PX); const q = c.getContext('2d'); q.scale(PX, PX); q.translate(.5, .5); look.live(q, {type: t, x: 0, y: 0, w: e.w, h: e.h, d, on: e.on, load: e.load, flat: 1}, f / N * 1700, mapper(t, d), f / N * TAU); frames.set(key, c); }
+    const m = mapper(t, d); if (e.rec && BUILD[t].ports) { if (RECIPES[e.rec].fin) stub(g, m, 1, 0, 0, C.pipe, .1); if (RECIPES[e.rec].fout) stub(g, m, 1, 2, 2, C.pipe, .1); }
+    g.drawImage(c, -.5, -.5, W, H); if (e.rec) { if (t === 'centrifuge') item(g, e.rec, 1.5, 1.28, .62); else if (/^assembler/.test(t)) g.drawImage(itemIcon(e.rec), 1.06, .88, .88, .88); } g.restore();
   };
   L.map = mapper; L.box = box; L.bolt = bolt; L.K = K; L.C = C; return L;
 })();

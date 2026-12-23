@@ -227,7 +227,7 @@ function drawFloor(g, t, x, y) {
 function laserHead(g, on) { rr(g, .2, -.16, .75, .32, .08, '#2a1618'); rr(g, .24, -.11, .68, .2, .05, '#8f3a34'); circ(g, .92, 0, .15, '#2a1618'); circ(g, .92, 0, .1, on ? '#ff5a4a' : '#6b4a48'); rr(g, -.52, -.44, .95, .88, .3, '#2a1618'); rr(g, -.47, -.41, .85, .76, .26, grad(g, 0, -.4, 0, .4, '#e6d8d4', '#9a7f7b')); circ(g, -.08, -.03, .2, '#2a1618'); circ(g, -.08, -.03, .13, on ? '#ff5a4a' : '#6b4a48'); }
 function entSprite(type, d, extra = 0) {
   const [W, H] = dims(type, d), look = LOOK[type];
-  if (look) return sprite(`e:${type}:${d}:${extra}`, W, H, g => look.still(g, LOOK.map(type, d), extra), Math.max(W, H) > 5 ? 1.25 : 2);
+  if (look) return sprite(`e:${type}:${d}:${extra}`, W, H, g => look.still(g, LOOK.map(type, d), extra), Math.max(W, H) > 5 ? 1.25 : Math.max(W, H) > 1 ? 1.5 : 2);
   return sprite(`e:${type}:${d}:${extra}`, W, H, g => {
     const kind = KD(type), tc = TIER[tierOf(type)];
     if (kind === 'chest' && type !== 'wagon') { const c = {chest: ['#c98f4e', '#94602b', '#5a3615', '#6b4319'], iron_chest: ['#d3dcdf', '#8b9ba2', '#434f55', '#62717a'], steel_chest: ['#a9b8d6', '#5e6f92', '#2a3349', '#3c4a68'], provider: ['#ff8f7a', '#b8321e', '#521008', '#7d1f12'], storage: ['#ffe08a', '#c9921c', '#5a3c06', '#8a6410'], requester: ['#8fc4f0', '#2f6fb0', '#0f2c50', '#1c4a7d'], active: ['#d9a4f0', '#8a3fb0', '#38104d', '#5f2280'], buffer: ['#a5e39a', '#3f9a45', '#12401a', '#22692b']}[type]; body(g, .08, .1, .84, .82, .07, c[0], c[1], c[2]); g.strokeStyle = c[3]; g.lineWidth = .04; for (const y of [.33, .55]) { g.beginPath(); g.moveTo(.13, y); g.lineTo(.87, y); g.stroke(); } rr(g, .42, .4, .16, .2, .03, '#e6dcc4'); }
@@ -415,7 +415,7 @@ function limb(g, x, y, p, q, w, v, col) { const l = Math.hypot(p - x, q - y) || 
 function drawMoving(g, e, now) {
   const cx = e.x + e.w / 2, cy = e.y + e.h / 2; if (e.on) e.spin = (e.spin || 0) + .09;
   const s = e.spin || 0, look = LOOK[e.type];
-  if (look) { if (look.live) { g.save(); g.translate(e.x, e.y); look.live(g, e, now, LOOK.map(e.type, BUILD[e.type].dir ? e.d : 0), s); g.restore(); } return; }
+  if (look) return LOOK.move(g, e, now);
   if (e.type === 'burner_drill' || e.type === 'drill') {
     const r = e.type === 'drill' ? .86 : .52;
     gearPath(g, cx, cy, r, 6, s); g.fillStyle = e.type === 'drill' ? '#9fc4c6' : '#a59787'; g.fill();
