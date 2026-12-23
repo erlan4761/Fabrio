@@ -86,8 +86,12 @@ def shoot(file, x0, y0, W, H, px, samples, catcher=True, clear=True, sharp=60, s
         b = Heap(); b.add([V((-99, -99, 0)), V((99, -99, 0)), V((99, 99, 0)), V((-99, 99, 0))], [(0, 1, 2, 3)], (.2, .16, .1)); b.put(mat('floor')).is_shadow_catcher = True
     import addon_utils; addon_utils.enable('cycles'); r.engine = 'CYCLES'; c = sc.cycles; c.device = 'CPU'; c.samples = samples; c.use_denoising = clear; c.max_bounces = 4; c.use_adaptive_sampling = True
     r.film_transparent = catcher; r.image_settings.file_format = 'PNG'; r.image_settings.color_mode = 'RGBA' if catcher else 'RGB'; sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'; sc.view_settings.exposure = .35
-    r.filepath = file; bpy.ops.render.render(write_still=True); im = Image.open(file); im = im.resize((im.width, round(H * px)), Image.LANCZOS)
-    q = im.convert('RGB').filter(ImageFilter.UnsharpMask(1.2, sharp, 2)); 
+    r.filepath = file; bpy.ops.render.render(write_still=True); im = Image.open(file); w, h = im.size
+    if not catcher:                # плитка: обработать с запасом по краям, чтобы резкость не выдала стык
+        b = Image.new('RGB', (w * 3, h * 3)); [b.paste(im, (i * w, j * h)) for i in range(3) for j in range(3)]; im = b.resize((w * 3, round(H * px) * 3), Image.LANCZOS)
+    else: im = im.resize((w, round(H * px)), Image.LANCZOS)
+    q = im.convert('RGB').filter(ImageFilter.UnsharpMask(1.2, sharp, 2))
+    if not catcher: q = q.crop((w, round(H * px), w * 2, round(H * px) * 2))
     if catcher: q.putalpha(im.getchannel('A'))
     q.save(file); print('готово', file, q.size, flush=True)
 

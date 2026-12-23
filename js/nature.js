@@ -16,10 +16,11 @@ const SEAM = [.2, .62, 1.12], WETC = [[92, 88, 58], [66, 84, 66], [40, 66, 66], 
 let natBuf = null;
 function paintNature(c) {
   const F = 4, M = CH * F + 4, X0 = c.cx * CH, Y0 = c.cy * CH, A = NW;
-  if (!natBuf) natBuf = {w: new Float32Array(M * M), t: new Float32Array(M * M), g: new Float32Array(M * M), l: new Float32Array(M * M)};
-  const {w, t, g: wg, l: lt} = natBuf;
+  if (!natBuf) natBuf = {w: new Float32Array(M * M), t: new Float32Array(M * M), g: new Float32Array(M * M), l: new Float32Array(M * M), old: new Float32Array(M * M)};
+  const {w, t, g: wg, l: lt, old} = natBuf, fill = S.fill.size > 0;
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const x = X0 + (i - 1.5) / F, y = Y0 + (j - 1.5) / F, k = j * M + i, n = noise(x * 1.7, y * 1.7, 52) - .5; w[k] = waterField(x, y) + n * .03; t[k] = (noise(x / 14, y / 14, 41) * .75 + noise(x / 3.5, y / 3.5, 51) * .25 - .34) / .3 + n * .16; lt[k] = .8 + .4 * noise(x / 9, y / 9, 53); }
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const k = j * M + i, a = i ? k - 1 : k, b = i < M - 1 ? k + 1 : k, e = j ? k - M : k, f = j < M - 1 ? k + M : k; wg[k] = Math.max(.06, Math.hypot(w[b] - w[a], w[f] - w[e]) * F / 2); }
+  if (fill) fillShore(w, wg, old, M, F, X0, Y0);
   const cv = c.cv || (c.cv = canvas(CH * GP, CH * GP)), g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); const im = g.createImageData(A, A), D = im.data, [s0, s1, s2, s3] = NAT.soil, T = NAT.soil, rip = NAT.rip, st = F / NP;
   for (let j = 0, p = 0; j < A; j++) {
     const v = (j + .5) * st + 1.5, vj = v | 0, fy = v - vj;
@@ -34,6 +35,7 @@ function paintNature(c) {
         const x = mix(t); let q = 0; while (q < 3 && x > SEAM[q]) q++; const a = T[q]; r = a[p]; gg = a[p + 1]; b = a[p + 2];
         // Переход между почвами рваный: верхняя почва выступает там, где её рисунок светлее
         const near = q < 3 && (!q || SEAM[q] - x < x - SEAM[q - 1]) ? q : q - 1, o = x - SEAM[near]; if (o > -.12 && o < .12) { const e = T[near], f = T[near + 1], m = Math.max(0, Math.min(1, .5 + o * 4.2 + (f[p + 1] - e[p + 1]) * .006)); r = e[p] + (f[p] - e[p]) * m; gg = e[p + 1] + (f[p + 1] - e[p + 1]) * m; b = e[p + 2] + (f[p + 2] - e[p + 2]) * m; }
+        if (fill) { const o = Math.min(1, mix(old) * 5 + (s1[p + 1] - 80) * .012); if (o > 0) { r += (s1[p] * .92 - r) * o; gg += (s1[p + 1] * .86 - gg) * o; b += (s1[p + 2] * .8 - b) * o; } }      // насыпь: утрамбованный грунт
         r *= l; gg *= l; b *= l;
         if (d > -1.7) {  // берег: сырой песок, у самой воды тёмный ил
           const h = s0[p + 1] * .006, e = Math.max(0, Math.min(1, (d + 1.35 + h * .5) * 2.4)), wet = d > -.75 ? .52 + .48 * Math.min(1, -d / .75) : 1; r += (s0[p] * .98 - r) * e; gg += (s0[p + 1] * .95 - gg) * e; b += (s0[p + 2] * .88 - b) * e; r *= wet; gg *= wet; b *= wet;
@@ -47,7 +49,7 @@ function paintNature(c) {
   const L = [];
   for (let j = 0; j < CH; j++) for (let i = 0; i < CH; i++) {
     const n = j * CH + i, x = X0 + i, y = Y0 + j, h = hash(x, y, 61), k = Math.round((j + .5) * F + 1.5) * M + Math.round((i + .5) * F + 1.5), d = w[k] / wg[k];
-    if (S.fill.size && S.fill.has(K(x, y))) { landfill(g, i, j, x, y); continue; }
+    if (S.fill.size && S.fill.has(K(x, y))) { if (d < -.8 && hash(x, y, 92) < .3) L.push([2, ...inside(i + .5, j + .6, .9), .9, x, y]); continue; }
     if (c.water[n]) { if (d > .8 && h < .07) c.waves.push([x + .5, y + .5, h * 90]); continue; }
     if (c.ore[n]) continue; const lush = t[k], s = .75 + .5 * hash(x, y, 63), put = (row, z) => L.push([row, ...inside(i + .2 + .6 * hash(x, y, 62), j + .3 + .6 * hash(x, y, 65), z), z, x, y]);
     if (d > -1.1) { if (d > -.75 && h < .22) put(3, s); else if (h > .94) put(2, s); continue; }
@@ -56,12 +58,6 @@ function paintNature(c) {
   }
   L.sort((a, b) => a[2] - b[2]); for (const [row, x, y, s, a, b] of L) deco(row, x, y, s, a, b);
   drawOre3(g, c); c.painted = true;
-}
-// Насыпь: утрамбованный грунт, у воды тёмный откос
-function landfill(g, i, j, x, y) {
-  if (!NAT.fill) { const q = canvas(NW, NW), z = q.getContext('2d'), m = z.createImageData(NW, NW); for (let p = 0; p < m.data.length; p += 4) { m.data[p] = NAT.soil[1][p] * .9; m.data[p + 1] = NAT.soil[1][p + 1] * .84; m.data[p + 2] = NAT.soil[1][p + 2] * .78; m.data[p + 3] = 255; } z.putImageData(m, 0, 0); NAT.fill = q; }
-  g.drawImage(NAT.fill, i * NP, j * NP, NP, NP, i, j, 1, 1); if (hash(x, y, 92) < .3) { g.save(); g.beginPath(); g.rect(i, j, 1, 1); g.clip(); g.drawImage(NAT.decor, Math.floor(hash(x, y, 93) * 8) * 96, 192, 96, 96, i - .25, j - .5, 1.5, 1.5); g.restore(); }
-  for (let q = 0; q < 4; q++) if (tile(x + DX[q], y + DY[q]).water) { g.save(); g.translate(i + .5, j + .5); g.rotate(Math.atan2(DY[q], DX[q])); const z = g.createLinearGradient(.12, 0, .5, 0); z.addColorStop(0, 'rgba(24,20,12,0)'); z.addColorStop(.8, 'rgba(24,20,12,.6)'); z.addColorStop(1, 'rgba(18,24,20,.85)'); g.fillStyle = z; g.fillRect(.12, -.5, .38, 1); g.restore(); }
 }
 const grit = () => sprite('grit', 1, 1, g => { const q = g.createRadialGradient(.5, .5, .1, .5, .5, 1); q.addColorStop(0, 'rgba(30,22,14,.17)'); q.addColorStop(1, 'rgba(30,22,14,0)'); g.fillStyle = q; g.fillRect(-.5, -.5, 2, 2); });      // взрытая тёмная земля под рудой
 function drawOre3(g, c) {

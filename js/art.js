@@ -588,7 +588,7 @@ function drawFx(g, now, vis) {
 const MAPC = {1: [92, 140, 175], 2: [222, 110, 50], 3: [30, 28, 26], 4: [225, 208, 170], 5: [110, 255, 60]};
 function mapChunk(c) {
   if (c.map) return c.map; const m = canvas(CH, CH), g = m.getContext('2d'), im = g.createImageData(CH, CH);
-  for (let n = 0; n < CH * CH; n++) { const x = c.cx * CH + n % CH, y = c.cy * CH + Math.floor(n / CH), t = noise(x / 14, y / 14, 41), p = c.water[n] ? [40, 108, 128] : c.ore[n] ? MAPC[c.ore[n]] : c.tree[n] ? isRock(c.tree[n]) ? [122, 116, 108] : [66, 92, 42] : [196 - t * 90, 154 - t * 28, 98 - t * 40]; im.data.set([...p, 255], n * 4); }
+  for (let n = 0; n < CH * CH; n++) { const x = c.cx * CH + n % CH, y = c.cy * CH + Math.floor(n / CH), t = noise(x / 14, y / 14, 41), p = c.water[n] ? [34, 66, 76] : c.ore[n] ? MAPC[c.ore[n]] : c.tree[n] ? isRock(c.tree[n]) ? [122, 116, 108] : [48, 64, 32] : [158 - t * 78, 128 - t * 36, 86 - t * 42]; im.data.set([...p, 255], n * 4); }
   g.putImageData(im, 0, 0); return c.map = m;
 }
 const wellSprite = () => sprite('well', 1, 1, g => {
@@ -646,7 +646,7 @@ function drawNight(g, W, H, dpr, z, x0, y0) {
 let used = [];
 function drawWorld(g, W, H, dpr, now, ui) {
   const {x: cx, y: cy, z} = S.cam, x0 = cx - W / 2 / z, y0 = cy - H / 2 / z, x1 = x0 + W / z, y1 = y0 + H / z, k = z * dpr;
-  g.setTransform(1, 0, 0, 1, 0, 0); let budget = 2;
+  g.setTransform(1, 0, 0, 1, 0, 0); let budget = NAT.on ? 1 : 2;
   const ox = Math.round(-x0 * k), oy = Math.round(-y0 * k);
   for (let j = Math.floor(y0 / CH); j <= Math.floor(y1 / CH); j++) for (let i = Math.floor(x0 / CH); i <= Math.floor(x1 / CH); i++) {
     const c = chunkAt(i, j), px = ox + Math.round(i * CH * k), py = oy + Math.round(j * CH * k), pw = ox + Math.round((i + 1) * CH * k) - px, ph = oy + Math.round((j + 1) * CH * k) - py;
