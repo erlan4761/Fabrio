@@ -90,6 +90,8 @@ function wetUnder(l, x, y) { const r = []; for (const e of l) { const [w, h] = d
 function findBase(px, py) {
   const G = 4, R = 420, N = R * 2 / G, X = Math.floor(px / G) * G - R, Y = Math.floor(py / G) * G - R, cost = new Float32Array(N * N), add = (x, y, r, v) => { for (let j = Math.max(0, Math.floor((y - r - Y) / G)); j <= Math.min(N - 1, (y + r - Y) / G); j++) for (let i = Math.max(0, Math.floor((x - r - X) / G)); i <= Math.min(N - 1, (x + r - X) / G); i++) cost[j * N + i] = Math.max(cost[j * N + i], v); };
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (waterField(X + i * G + 2, Y + j * G + 2) > -.02) cost[j * N + i] = 16;
+  // Обрывы: перепад высоты между углами клетки. Лучше обойти, а что останется под страницей, уберёт clearCliffs
+  if (S.cliffs && gen('cliff')) { let row = null; for (let j = 0; j <= N; j++) { const now = Array.from({length: N + 1}, (_, i) => highAt(X + i * G, Y + j * G)); if (row) for (let i = 0; i < N; i++) if ((now[i] !== now[i + 1] || row[i] !== row[i + 1] || now[i] !== row[i]) && [0, 1, 2, 3].some(q => cliffy(X + i * G + (q & 1) * 3, Y + j * G - G + (q >> 1) * 3))) cost[(j - 1) * N + i] = Math.max(cost[(j - 1) * N + i], 5); row = now; } }
   for (const p of start.slice(0, 4)) add(p.x, p.y, p.r + 1, 8); for (let b = Math.floor(Y / CELL) - 1; b <= (Y + R * 2) / CELL; b++) for (let a = Math.floor(X / CELL) - 1; a <= (X + R * 2) / CELL; a++) { const p = patch(a, b); if (p) add(p.x, p.y, p.r, 3); }
   for (const n of S.nests) add(n.x + 2, n.y + 2, 14, 60); for (const e of S.ents) add(e.x + e.w / 2, e.y + e.h / 2, e.w / 2, 40); if (S.wreck) add(0, -2, 4, 40);
   const top = FACTORY.map(id => { const [a, b, c] = pageBox(id); return [Math.ceil((c + 8) / G), BOOKDATA[id].y[1] - BOOKDATA[id].y[0] + 1]; }), bus = Math.ceil((BOOKBUS + 10) / G), wide = Math.max(...top.map(q => q[0])), all = top.reduce((s, q) => s + q[1], 0); let best = null;
@@ -108,10 +110,12 @@ function findBase(px, py) {
   const [x, y] = r === 0 ? [X + u, Y + S2 - v] : r === 1 ? [X + v, Y + u] : r === 2 ? [X + S2 - u, Y + v] : [X + S2 - v, Y + S2 - u];
   return {x, y, r, off};
 }
+// Завод по книге строят раньше, чем открывают взрывчатку, поэтому обрывы под страницей и на шаг вокруг убираются сами
+function clearCliffs(p, x, y) { for (let j = -2; j < p.h + 2; j++) for (let i = -2; i < p.w + 2; i++) if (tile(x + i, y + j).tree === CLIFF) cut(x + i, y + j); }
 // Поставить страницу призраками по разметке. Воду под ней засыпать насыпью из инвентаря
 function layPage(id) {
   const {p, x, y} = planned(id), wet = wetUnder(p.l, x, y), have = S.inv.landfill || 0; if (wet.length > have) return {need: wet.length, have};
-  for (const [a, b] of wet) putFloor('landfill', a, b); newStep(); return {...layPrint(p, x, y), p, x, y, wet: wet.length};
+  for (const [a, b] of wet) putFloor('landfill', a, b); clearCliffs(p, x, y); newStep(); return {...layPrint(p, x, y), p, x, y, wet: wet.length};
 }
 
 // ---------- перенос из Factorio ----------
@@ -128,7 +132,7 @@ const ITEMF = {
   'iron-gear-wheel': 'gear', 'copper-cable': 'cable', 'electronic-circuit': 'circuit', 'advanced-circuit': 'adv_circuit', 'processing-unit': 'proc_unit', 'iron-stick': 'stick', 'steel-plate': 'steel', 'stone-brick': 'brick', 'automation-science-pack': 'red', 'logistic-science-pack': 'green', 'chemical-science-pack': 'blue', 'production-science-pack': 'purple', 'utility-science-pack': 'yellow', 'military-science-pack': 'black', 'space-science-pack': 'space',
   'engine-unit': 'engine_unit', 'electric-engine-unit': 'electric_engine', 'flying-robot-frame': 'robot_frame', 'low-density-structure': 'lds', 'rocket-fuel': 'rocket_fuel', 'plastic-bar': 'plastic', 'solid-fuel': 'solid', 'solid-fuel-from-petroleum-gas': 'solid', 'solid-fuel-from-light-oil': 'solid_light', 'solid-fuel-from-heavy-oil': 'solid_heavy', 'heavy-oil-cracking': 'crack_heavy', 'light-oil-cracking': 'crack_light', 'basic-oil-processing': 'basic_oil', 'advanced-oil-processing': 'adv_oil', 'coal-liquefaction': 'coal_oil', 'sulfuric-acid': 'acid', lubricant: 'lube',
   'speed-module': 'speed_module', 'speed-module-2': 'speed_module2', 'speed-module-3': 'speed_module3', 'productivity-module': 'prod_module', 'productivity-module-2': 'prod_module2', 'productivity-module-3': 'prod_module3', 'effectivity-module': 'eff_module', 'effectivity-module-2': 'eff_module2', 'effectivity-module-3': 'eff_module3', 'efficiency-module': 'eff_module', 'efficiency-module-2': 'eff_module2', 'efficiency-module-3': 'eff_module3',
-  'construction-robot': 'build_bot', 'logistic-robot': 'logi_bot', 'firearm-magazine': 'mag', 'piercing-rounds-magazine': 'pmag', 'uranium-rounds-magazine': 'umag', 'repair-pack': 'repair', 'refined-concrete': 'refined', 'uranium-processing': 'uranium', 'kovarex-enrichment-process': 'kovarex', 'nuclear-fuel-reprocessing': 'reprocess', 'uranium-fuel-cell': 'fuel_cell', 'nuclear-fuel': 'nuclear_fuel', 'uranium-235': 'u235', 'uranium-238': 'u238', 'cannon-shell': 'cshell', 'explosive-cannon-shell': 'eshell', 'artillery-shell': 'arty_shell',
+  'construction-robot': 'build_bot', 'logistic-robot': 'logi_bot', 'firearm-magazine': 'mag', 'piercing-rounds-magazine': 'pmag', 'uranium-rounds-magazine': 'umag', 'repair-pack': 'repair', 'refined-concrete': 'refined', 'hazard-concrete-left': 'hazard', 'uranium-processing': 'uranium', 'kovarex-enrichment-process': 'kovarex', 'nuclear-fuel-reprocessing': 'reprocess', 'uranium-fuel-cell': 'fuel_cell', 'nuclear-fuel': 'nuclear_fuel', 'uranium-235': 'u235', 'uranium-238': 'u238', 'cannon-shell': 'cshell', 'explosive-cannon-shell': 'eshell', 'artillery-shell': 'arty_shell',
   rail: 'rail', 'train-stop': 'station', 'rail-signal': 'signal', 'rail-chain-signal': 'chain_signal', locomotive: 'loco', 'cargo-wagon': 'wagon', 'fluid-wagon': 'tanker', 'offshore-pump': 'pump', 'defender-capsule': 'defender', 'distractor-capsule': 'distractor', 'destroyer-capsule': 'destroyer', 'poison-capsule': 'poison', 'slowdown-capsule': 'slow', 'cluster-grenade': 'cluster'
 };
 const itemF = n => { if (n && typeof n === 'object') n = n.name; const i = Object.hasOwn(ITEMF, n) ? ITEMF[n] : Object.hasOwn(FROMF, n) ? FROMF[n] : String(n || '').replace(/-/g, '_'); return Object.hasOwn(RECIPES, i) || Object.hasOwn(ITEMS, i) ? i : null; };

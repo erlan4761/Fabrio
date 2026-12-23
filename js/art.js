@@ -68,6 +68,7 @@ function itemIcon(i) {
       const c = i === 'umag' ? ['#c8ff8a', '#3f9c1c'] : i === 'mag' ? ['#ffd97a', '#b9851a'] : ['#ff8a72', '#a3301a']; rr(g, -.24, -.06, .48, .42, .06, '#2f3b36'); rr(g, -.24, -.1, .48, .4, .06, '#71857c');
       for (const x of [-.15, 0, .15]) { g.beginPath(); g.moveTo(x - .06, .08); g.lineTo(x - .06, -.24); g.quadraticCurveTo(x, -.44, x + .06, -.24); g.lineTo(x + .06, .08); g.fillStyle = grad(g, x - .06, 0, x + .06, 0, c[0], c[1]); g.fill(); } rr(g, -.24, .04, .48, .1, .02, '#f0562e'); return;
     }
+    if (i === 'cliff_bomb') { for (const x of [-.13, .13]) { rr(g, x - .13, -.2, .26, .56, .05, '#33210f'); rr(g, x - .11, -.18, .22, .52, .04, grad(g, x - .1, 0, x + .1, 0, '#ffb45e', '#b85a12')); } rr(g, -.3, .02, .6, .13, .02, '#2b2622'); rr(g, -.09, -.02, .18, .2, .03, '#8fd16a'); g.strokeStyle = '#d9d2c0'; g.lineWidth = .04; g.beginPath(); g.moveTo(-.1, -.2); g.quadraticCurveTo(0, -.46, .26, -.36); g.stroke(); circ(g, .27, -.36, .05, '#ffd97a'); return; }
     if (i === 'explosives') { for (const x of [-.2, 0, .2]) { rr(g, x - .1, -.26, .2, .62, .04, '#5a1408'); rr(g, x - .085, -.25, .17, .58, .04, grad(g, x - .08, 0, x + .08, 0, '#ff8a72', '#b8321e')); } rr(g, -.32, -.02, .64, .12, .02, '#ffd97a'); g.strokeStyle = '#d9d2c0'; g.lineWidth = .04; g.beginPath(); g.moveTo(0, -.25); g.quadraticCurveTo(.05, -.44, .26, -.4); g.stroke(); circ(g, .27, -.4, .05, '#ffb03a'); return; }
     if (i === 'cshell' || i === 'eshell') { g.rotate(.5); const c = i === 'cshell' ? ['#aab5b9', '#4e5d64'] : ['#ff8a72', '#b8321e']; rr(g, -.15, -.06, .3, .48, .03, '#7a5a08'); rr(g, -.13, -.05, .26, .44, .03, grad(g, -.13, 0, .13, 0, '#ffe08a', '#c9921c')); g.beginPath(); g.moveTo(-.14, -.05); g.lineTo(-.14, -.2); g.quadraticCurveTo(-.1, -.4, 0, -.47); g.quadraticCurveTo(.1, -.4, .14, -.2); g.lineTo(.14, -.05); g.closePath(); g.fillStyle = grad(g, -.13, 0, .13, 0, c[0], c[1]); g.fill(); return; }
     if (/^p?shell$/.test(i)) { const c = i === 'shell' ? ['#ff8a72', '#b8321e'] : ['#8fc4f0', '#2f6fb0']; for (const [x, y, a] of [[-.2, .06, -.25], [.02, -.04, 0], [.23, .08, .25]]) { g.save(); g.translate(x, y); g.rotate(a); rr(g, -.11, -.34, .22, .7, .04, '#22201c'); rr(g, -.09, -.33, .18, .5, .04, grad(g, -.09, 0, .09, 0, c[0], c[1])); rr(g, -.09, .14, .18, .2, .02, '#ffd97a'); g.restore(); } return; }
@@ -104,6 +105,7 @@ function itemIcon(i) {
     if (i === 'nuclear_fuel') { rr(g, -.24, -.26, .48, .66, .1, '#17440f'); rr(g, -.21, -.26, .42, .62, .09, grad(g, -.2, 0, .2, 0, '#c8ff8a', '#3f9c1c')); rr(g, -.12, -.4, .24, .16, .04, '#c9d3cc'); rr(g, -.21, -.02, .42, .12, 0, '#fff3c0'); return; }
     if (/^b_|^barrel$/.test(i)) { const c = i === 'barrel' ? '#8b9590' : FLUIDS[i.slice(2)].c; rr(g, -.27, -.36, .54, .76, .12, '#1d2421'); rr(g, -.24, -.34, .48, .7, .1, grad(g, -.24, 0, .24, 0, '#c9d3cc', '#6c7671')); rr(g, -.24, -.12, .48, .26, 0, c); for (const y of [-.16, .12]) rr(g, -.26, y, .52, .05, .02, '#3b4441'); g.beginPath(); g.ellipse(0, -.3, .2, .07, 0, 0, TAU); g.fillStyle = '#3b4441'; g.fill(); return; }
     if (i === 'landfill') { for (const [r, c] of [[.4, '#4d3820'], [.36, '#8a6a44']]) { g.beginPath(); g.moveTo(-r, .3); g.quadraticCurveTo(-r * .5, -.3, 0, -r * .85); g.quadraticCurveTo(r * .6, -.25, r, .3); g.closePath(); g.fillStyle = c; g.fill(); } for (const [x, y, q] of [[-.1, .1, .06], [.12, .16, .08], [.02, -.1, .05], [-.2, .2, .05]]) circ(g, x, y, q, '#b8945f'); return; }
+    if (i === 'hazard' || i === 'rhazard') { rr(g, -.36, -.24, .72, .6, .05, '#2b302d'); g.save(); g.beginPath(); g.rect(-.36, -.3, .72, .6); g.clip(); g.translate(-.36, -.36); g.scale(.72, .72); drawFloor(g, i, 0, 0); g.restore(); return; }
     if (i === 'refined') { rr(g, -.36, -.24, .72, .6, .05, '#2b302d'); rr(g, -.36, -.3, .72, .6, .05, grad(g, -.3, -.3, .3, .3, '#a2a8a2', '#666d67')); g.strokeStyle = '#454b46'; g.lineWidth = .035; g.beginPath(); g.moveTo(0, -.3); g.lineTo(0, .3); g.moveTo(-.36, 0); g.lineTo(.36, 0); g.stroke(); for (const x of [-.18, .18]) for (const y of [-.15, .15]) circ(g, x, y, .035, '#2b302d'); return; }
     if (i === 'rail') { g.rotate(.5); for (const y of [-.3, -.1, .1, .3]) rr(g, -.32, y - .05, .64, .1, .02, '#6b4319'); for (const x of [-.2, .14]) { rr(g, x, -.42, .08, .84, .02, '#4e5d64'); rr(g, x, -.42, .04, .84, .02, '#dfe8eb'); } return; }
     if (i === 'concrete') { rr(g, -.36, -.24, .72, .6, .05, '#4b504c'); rr(g, -.36, -.3, .72, .6, .05, grad(g, -.3, -.3, .3, .3, '#c9ccc4', '#8b908a')); g.strokeStyle = '#6c716b'; g.lineWidth = .03; g.beginPath(); g.moveTo(0, -.3); g.lineTo(0, .3); g.moveTo(-.36, 0); g.lineTo(.36, 0); g.stroke(); return; }
@@ -245,6 +247,10 @@ function drawFloor(g, t, x, y) {
   const h = hash(x, y, 91);
   if (t === 'landfill') { rr(g, x, y, 1, 1, .1, '#8a6a44'); for (let k = 0; k < 4; k++) circ(g, x + .15 + hash(x, y, 92 + k) * .7, y + .15 + hash(x, y, 97 + k) * .7, .06 + .06 * hash(x, y, 101 + k), k % 2 ? '#a58358' : '#6e5232'); return; }
   if (t === 'brick') { g.fillStyle = '#6b5a48'; g.fillRect(x - .01, y - .01, 1.02, 1.02); for (let j = 0; j < 3; j++) for (let i = 0; i < 2; i++) { const o = j % 2 ? .25 : 0, v = hash(x * 2 + i, y * 3 + j, 93) * 22; g.fillStyle = `rgb(${168 + v},${146 + v},${120 + v})`; g.fillRect(x + (i * .5 + o) % 1 + .02, y + j / 3 + .02, (i * .5 + o) % 1 > .6 ? .23 : .46, .295); if (o && i) g.fillRect(x + .01, y + j / 3 + .02, .22, .295); } return; }
+  if (t === 'hazard' || t === 'rhazard') {      // полосы идут наискосок и сходятся на стыке клеток
+    g.fillStyle = t === 'hazard' ? '#d9a520' : '#c08d12'; g.fillRect(x - .01, y - .01, 1.02, 1.02); g.save(); g.beginPath(); g.rect(x - .01, y - .01, 1.02, 1.02); g.clip(); g.fillStyle = '#2e2c29'; for (const o of [-.75, -.25, .25, .75]) { g.beginPath(); g.moveTo(x + o + .25, y + 1); g.lineTo(x + o + .5, y + 1); g.lineTo(x + o + 1.5, y); g.lineTo(x + o + 1.25, y); g.fill(); } g.restore();
+    g.fillStyle = `rgba(20,16,10,${.05 + h * .1})`; g.fillRect(x, y, 1, 1); if (t === 'rhazard') { g.fillStyle = 'rgba(20,18,14,.45)'; g.fillRect(x, y, 1, .035); g.fillRect(x, y, .035, 1); } return;
+  }
   const c = t === 'refined' ? 118 : 146, v = c + h * 9; g.fillStyle = `rgb(${v},${v + 3},${v})`; g.fillRect(x - .01, y - .01, 1.02, 1.02);
   g.fillStyle = 'rgba(30,30,28,.35)'; if (t === 'refined') { g.fillRect(x, y, 1, .035); g.fillRect(x, y, .035, 1); g.fillStyle = 'rgba(255,255,255,.14)'; g.fillRect(x + .035, y + .035, .96, .03); circ(g, x + .5, y + .5, .05, 'rgba(30,30,28,.25)'); }
   else { if (!(mod(x, 2))) g.fillRect(x, y, .03, 1); if (!(mod(y, 2))) g.fillRect(x, y, 1, .03); if (h > .6) { g.fillStyle = 'rgba(255,255,255,.1)'; g.fillRect(x + .2 + h * .2, y + .3, .3, .12); } }
@@ -588,7 +594,7 @@ function drawFx(g, now, vis) {
 const MAPC = {1: [92, 140, 175], 2: [222, 110, 50], 3: [30, 28, 26], 4: [225, 208, 170], 5: [110, 255, 60]};
 function mapChunk(c) {
   if (c.map) return c.map; const m = canvas(CH, CH), g = m.getContext('2d'), im = g.createImageData(CH, CH);
-  for (let n = 0; n < CH * CH; n++) { const x = c.cx * CH + n % CH, y = c.cy * CH + Math.floor(n / CH), t = noise(x / 14, y / 14, 41), p = c.water[n] ? [40, 108, 128] : c.ore[n] ? MAPC[c.ore[n]] : c.tree[n] ? isRock(c.tree[n]) ? [122, 116, 108] : [66, 92, 42] : [196 - t * 90, 154 - t * 28, 98 - t * 40]; im.data.set([...p, 255], n * 4); }
+  for (let n = 0; n < CH * CH; n++) { const x = c.cx * CH + n % CH, y = c.cy * CH + Math.floor(n / CH), t = noise(x / 14, y / 14, 41), p = c.water[n] ? [40, 108, 128] : c.ore[n] ? MAPC[c.ore[n]] : c.tree[n] === CLIFF ? [92, 70, 50] : c.tree[n] ? isRock(c.tree[n]) ? [122, 116, 108] : [66, 92, 42] : [196 - t * 90, 154 - t * 28, 98 - t * 40]; im.data.set([...p, 255], n * 4); }
   g.putImageData(im, 0, 0); return c.map = m;
 }
 const wellSprite = () => sprite('well', 1, 1, g => {
@@ -693,7 +699,7 @@ function drawWorld(g, W, H, dpr, now, ui) {
   const my = Math.floor(S.me.y);
   for (let y = Math.floor(y0) - 1; y <= y1 + 1; y++) {
    if (y === my && !leaving() && !S.ride && !S.drive) drawMe(g, S.me, now, ui.mine);
-   for (let x = Math.floor(x0) - 1; x <= x1 + 1; x++) { const t = tile(x, y); if (t.tree) { const s = 1 + (hash(x, y, 44) - .5) * .4; g.drawImage(treeSprite(t.tree, Math.floor(hash(x, y, 45) * TREEV)), x + .5 - 1.5 * s, y + .3 - 1.7 * s, 3 * s, 3 * s); } }
+   for (let x = Math.floor(x0) - 1; x <= x1 + 1; x++) { const t = tile(x, y); if (t.tree) { const s = t.tree === CLIFF ? 1 : 1 + (hash(x, y, 44) - .5) * .4; g.drawImage(treeSprite(t.tree, Math.floor(hash(x, y, 45) * TREEV)), x + .5 - 1.5 * s, y + .3 - 1.7 * s, 3 * s, 3 * s); } }
   }
   for (const e of rest) if (KD(e.type) === 'pole') g.drawImage(entSprite(e.type, 0), e.x - .5, e.y - .5, e.w + 1, e.h + 1);
   g.lineWidth = .05; g.strokeStyle = '#c4622a';

@@ -1,10 +1,10 @@
 'use strict';
 // Планы сноса: лежат в инвентаре рядом с чертежами. Что план сносит, решает razes() в robot.js
-const WILDNAME = {tree: 'Деревья', rock: 'Камни'}, RAZEMODES = [['wild', 'Деревья и камни', 'Убирает только деревья и камни. Постройки остаются на месте.'], ['white', 'Белый список', 'Сносит только то, что отмечено ниже.'], ['black', 'Чёрный список', 'Сносит всё, кроме отмеченного ниже.']];
-const wildPic = (() => { const m = {}; return i => { const key = i + S.seed; if (!m[key]) { const c = canvas(72, 72); c.getContext('2d').drawImage(treeSprite(i === 'rock' ? 5 : 1, 0), 0, 0, 72, 72); m[key] = c.toDataURL(); } return `<img src="${m[key]}" alt="">`; }; })();
+const WILDNAME = {tree: 'Деревья', rock: 'Камни', cliff: 'Обрывы'}, RAZEMODES = [['wild', 'Только природа', 'Убирает деревья, камни и обрывы. Для обрывов в сундуках нужна взрывчатка. Постройки остаются на месте.'], ['white', 'Белый список', 'Сносит только то, что отмечено ниже.'], ['black', 'Чёрный список', 'Сносит всё, кроме отмеченного ниже.']];
+const wildPic = (() => { const m = {}; return i => { const key = i + S.seed; if (!m[key]) { const c = canvas(72, 72); c.getContext('2d').drawImage(treeSprite(i === 'cliff' ? CLIFF : i === 'rock' ? 5 : 1, 0), 0, 0, 72, 72); m[key] = c.toDataURL(); } return `<img src="${m[key]}" alt="">`; }; })();
 const razeImg = i => WILDNAME[i] ? wildPic(i) : img(i), razeItem = i => WILDNAME[i] || ITEMS[i].n;
-const razeName = p => !p ? 'Снос участка' : p.m === 'wild' ? 'Только деревья и камни' : p.m === 'white' ? 'Снос по белому списку' : 'Снос по чёрному списку';
-const razeList = p => p.m === 'wild' ? ['tree', 'rock'] : p.l;
+const razeName = p => !p ? 'Снос участка' : p.m === 'wild' ? 'Только природа' : p.m === 'white' ? 'Снос по белому списку' : 'Снос по чёрному списку';
+const razeList = p => p.m === 'wild' ? ['tree', 'rock', 'cliff'] : p.l;
 const razePic = p => `<span class="rzp">${razeList(p).slice(0, 4).map(razeImg).join('')}<i>${p.m === 'black' ? '✓' : '✕'}</i></span>`;
 
 const marksHTML = () => { const n = marks(); return n ? `<h3>Роботы снесут: ${n}</h3><div class="row"><button data-rz="unmark">Отменить снос</button></div>` : ''; };
@@ -14,7 +14,7 @@ function razersHTML() {
 function razerHTML() {
   const p = S.razers[ui.rz]; if (!p) return ''; const solid = Object.keys(BUILD).filter(i => ITEMS[i] && !isCar(i) && !isAuto(i) && !isFloor(i) && (unlocked(i) || p.l.includes(i)));
   return `<div class="mlist">${RAZEMODES.map(([m, n]) => `<button data-rz="mode:${m}" class="${p.m === m ? 'on' : ''}" aria-pressed="${p.m === m}">${n}</button>`).join('')}</div><p class="dim2">${RAZEMODES.find(m => m[0] === p.m)[2]}</p>
-  ${p.m === 'wild' ? '' : `<div class="chips">${['tree', 'rock', ...solid].map(i => { const on = p.l.includes(i); return `<button data-rz="item:${i}" class="${on ? 'on' : ''}" aria-pressed="${on}" aria-label="${razeItem(i)}">${razeImg(i)}</button>`; }).join('')}</div><p class="dim2">${p.l.length ? 'Отмечено: ' + p.l.map(i => razeItem(i).toLowerCase()).join(', ') : 'Нажмите на то, что хотите отметить.'}</p>`}
+  ${p.m === 'wild' ? '' : `<div class="chips">${['tree', 'rock', 'cliff', ...solid].map(i => { const on = p.l.includes(i); return `<button data-rz="item:${i}" class="${on ? 'on' : ''}" aria-pressed="${on}" aria-label="${razeItem(i)}">${razeImg(i)}</button>`; }).join('')}</div><p class="dim2">${p.l.length ? 'Отмечено: ' + p.l.map(i => razeItem(i).toLowerCase()).join(', ') : 'Нажмите на то, что хотите отметить.'}</p>`}
   <div class="row"><button data-rz="use:${ui.rz}" class="go">Обвести участок</button><button data-page="">Готово</button></div>`;
 }
 // Чертежи и планы в инвентаре. Места они не занимают

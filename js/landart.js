@@ -141,8 +141,21 @@ function drawRock(g, k, v) {
   g.fillStyle = 'rgba(20,14,8,.32)'; g.beginPath(); g.ellipse(1.14, 1.56, big ? .86 : .6, big ? .34 : .25, 0, 0, TAU); g.fill();
   if (big) { lump(1.42, 1.22, .42); lump(.86, 1.1, .62); lump(1.2, 1.5, .24); } else { lump(1, 1.28, .46); lump(1.42, 1.5, .18); }
 }
+// Кусок обрыва: слоистая стена и светлая кромка сверху. Соседние куски перекрываются и сливаются в гряду
+function drawCliff(g, v) {
+  const R = i => hash(i, v * 23 + 3, 9 - S.seed), n = 5, x0 = .3, x1 = 1.7, at = i => x0 + (x1 - x0) * i / n, top = [], lip = [], foot = [];
+  for (let i = 0; i <= n; i++) { const e = i === 0 || i === n ? .1 : 0; top.push([at(i), .72 + e + R(i) * .09]); lip.push([at(i), 1.12 - e * .3 + R(i + 10) * .12]); foot.push([at(i), 1.82 - e * 1.4 + R(i + 20) * .1]); }
+  const path = l => { g.beginPath(); l.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); }, back = l => [...l].reverse();
+  g.fillStyle = 'rgba(20,14,8,.3)'; g.beginPath(); g.ellipse(1.08, 1.84, .8, .17, 0, 0, TAU); g.fill();
+  path([...top, ...back(foot)]); g.lineWidth = .1; g.lineJoin = 'round'; g.strokeStyle = INK; g.stroke(); g.fillStyle = '#6b4c33'; g.fill(); g.save(); g.clip();
+  for (let i = 0; i < n; i++) { path([lip[i], lip[i + 1], foot[i + 1], foot[i]]); g.fillStyle = ['#7d5a3c', '#6b4c33', '#8a6646', '#5d422d'][Math.floor(R(i + 30) * 4)]; g.fill(); }
+  g.strokeStyle = 'rgba(38,24,14,.55)'; g.lineWidth = .035; for (const q of [.38, .7]) { g.beginPath(); for (let i = 0; i <= n; i++) { const y = lip[i][1] + (foot[i][1] - lip[i][1]) * (q + (R(i + 40) - .5) * .12); i ? g.lineTo(at(i), y) : g.moveTo(at(i), y); } g.stroke(); }
+  g.lineWidth = .045; for (let i = 1; i < n; i++) { g.beginPath(); g.moveTo(...lip[i]); g.lineTo(foot[i][0] + (R(i + 50) - .5) * .12, foot[i][1]); g.stroke(); }
+  path([...top, ...back(lip)]); g.fillStyle = '#b08d62'; g.fill(); path([...top, ...back(top.map(([x, y], i) => [x, y + .17 + R(i + 60) * .08]))]); g.fillStyle = '#cdac7c'; g.fill();
+  g.strokeStyle = 'rgba(255,232,190,.5)'; g.lineWidth = .035; g.beginPath(); lip.forEach(([x, y], i) => i ? g.lineTo(x, y - .02) : g.moveTo(x, y - .02)); g.stroke(); g.restore();
+}
 const treeSprite = (k, v) => sprite(`t${k}:${v}`, 2, 2, g => {
-  if (isRock(k)) return drawRock(g, k, v);
+  if (k === CLIFF) return drawCliff(g, v); if (isRock(k)) return drawRock(g, k, v);
   const c = LEAF[k === 3 && v ? (v === 1 ? 3 : 0) : k - 1], R = i => hash(k * 31 + i, v * 17 + 5, 7 - S.seed); g.fillStyle = 'rgba(20,14,8,.32)'; g.beginPath(); g.ellipse(1.2, 1.64, .72, .27, 0, 0, TAU); g.fill();
   // Ствол с корнями
   const trunk = (w, top) => { const p = () => { g.beginPath(); g.moveTo(1 - w * .8, top); g.lineTo(1 + w * .8, top); g.quadraticCurveTo(1 + w * .8, 1.52, 1 + w * 2, 1.68); g.quadraticCurveTo(1 + w * .5, 1.64, 1, 1.72); g.quadraticCurveTo(1 - w * .5, 1.64, 1 - w * 2, 1.67); g.quadraticCurveTo(1 - w * .8, 1.52, 1 - w * .8, top); g.closePath(); }; p(); g.lineWidth = .1; g.lineJoin = 'round'; g.strokeStyle = INK; g.stroke(); g.fillStyle = '#6b4322'; g.fill(); g.save(); p(); g.clip(); g.fillStyle = '#96673a'; g.fillRect(1 - w, top, w * .7, 1); g.restore(); };

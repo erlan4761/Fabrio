@@ -1,6 +1,6 @@
 'use strict';
 // Дорожки и насыпь: покрытие клеток под постройками. Без рисования и интерфейса.
-const FLOORS = {brick: 1.3, concrete: 1.4, refined: 1.5, landfill: 1};      // во сколько раз быстрее по ним идти
+const FLOORS = {brick: 1.3, concrete: 1.4, refined: 1.5, hazard: 1.4, rhazard: 1.5, landfill: 1};      // во сколько раз быстрее по ним идти
 const isFloor = t => t in FLOORS;
 function floorInit(o) { S.floor = new Map(o.floor || []); S.fill = new Set(o.fill || []); }
 const floorSave = () => ({floor: [...S.floor], fill: [...S.fill]});
@@ -8,7 +8,7 @@ const floorAt = (x, y) => S.floor.get(K(x, y)), paceAt = (x, y) => S.floor.size 
 function floorWhy(type, x, y) {
   const wet = tile(x, y).water, e = entAt(x, y);
   if (type === 'landfill') return !wet ? 'Насыпь кладут на воду' : e ? 'Здесь стоит насос' : null;
-  return wet ? 'На воде нужна насыпь' : inWreck(x, y) ? 'Здесь лежат обломки модуля' : nestGrid.has(K(x, y)) ? 'Здесь гнездо жуков' : floorAt(x, y) === type ? 'Здесь это уже лежит' : null;
+  return wet ? 'На воде нужна насыпь' : tile(x, y).tree === CLIFF ? NOCLIFF : inWreck(x, y) ? 'Здесь лежат обломки модуля' : nestGrid.has(K(x, y)) ? 'Здесь гнездо жуков' : floorAt(x, y) === type ? 'Здесь это уже лежит' : null;
 }
 // Насыпь сглаживает берег на несколько клеток вокруг, поэтому перерисовываются и соседние куски карты
 function redraw(x, y) { const l = new Set(); for (let j = -4; j < 5; j += 4) for (let i = -4; i < 5; i += 4) l.add(tile(x + i, y + j).c); for (const c of l) { c.map = c.nt = undefined; events.chunk(c); } }

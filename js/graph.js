@@ -12,7 +12,8 @@ function grPick(rows) {      // первый раз сами выбираем т
   if (gr.seen.has(gr.tab) || !rows.length) return; gr.seen.add(gr.tab); for (const [i] of rows.slice(0, 3)) if (!(i in gr.on)) grToggle(i);
 }
 function grHTML() {
-  const tabs = [['item', 'Предметы'], ['fluid', 'Жидкости'], ['amp', 'Ток']], head = `<div class="tabs txt">${tabs.map(([k, n]) => `<button data-gt="${k}" class="${gr.tab === k ? 'on' : ''}">${n}</button>`).join('')}</div><div class="amt even">${SPANN.map((n, k) => `<button data-gk="${k}" class="${gr.k === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+  const tabs = [['item', 'Предметы'], ['fluid', 'Жидкости'], ['amp', 'Ток'], ['war', 'Бой']], head = `<div class="tabs txt">${tabs.map(([k, n]) => `<button data-gt="${k}" class="${gr.tab === k ? 'on' : ''}">${n}</button>`).join('')}</div><div class="amt even">${SPANN.map((n, k) => `<button data-gk="${k}" class="${gr.k === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+  if (gr.tab === 'war') return head.slice(0, head.indexOf('<div class="amt even">')) + fightHTML();
   if (gr.tab === 'amp') {
     const use = Object.entries(statSum(gr.k, 'e')).sort((a, b) => b[1] - a[1]), src = Object.entries(statSum(gr.k, 's')).sort((a, b) => b[1] - a[1]), l = S.hist[0], b = l[l.length - 1] || blank(), top = Math.max(1, ...use.map(q => q[1]), ...src.map(q => q[1]));
     const list = l => l.map(([i, v]) => `<div class="gm">${img(i)}<span>${ITEMS[i].n}</span><b>${kw(v)}</b><i style="width:${(v / top * 100).toFixed(1)}%"></i></div>`).join('');

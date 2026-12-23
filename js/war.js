@@ -47,7 +47,7 @@ function spreadPollution() {      // раз в 64 такта Factorio, то ес
   const add = [];
   for (const [k, v] of S.pol) {
     const [cx, cy] = unK(k), c = chunkAt(cx, cy);
-    if (c.nt === undefined) { c.nt = 0; c.nw = 0; for (let n = 0; n < CH * CH; n++) { if (c.tree[n] && !isRock(c.tree[n])) c.nt++; c.nw += c.water[n]; } }
+    if (c.nt === undefined) { c.nt = 0; c.nw = 0; for (let n = 0; n < CH * CH; n++) { if (isTree(c.tree[n])) c.nt++; c.nw += c.water[n]; } }
     const wet = c.nw / CH / CH; let r = v - (1.1 * (1 - wet) + 1.54 * wet) / 56 - c.nt * .001 * 1.07;
     if (r >= 15) { const q = r * .005; r -= q * 4; for (let d = 0; d < 4; d++) add.push([K(cx + DX[d], cy + DY[d]), q]); }
     if (r > .02) S.pol.set(k, r); else S.pol.delete(k);
@@ -60,7 +60,7 @@ function nestTiles(n, on) { const s = NEST[n.k].size; for (let j = 0; j < s; j++
 const mid = o => o.k in NEST ? [o.x + NEST[o.k].size / 2, o.y + NEST[o.k].size / 2] : [o.x, o.y];
 function addNest(k, x, y) {
   const s = NEST[k].size;
-  for (let j = -1; j <= s; j++) for (let i = -1; i <= s; i++) if (tile(x + i, y + j).water || nestGrid.has(K(x + i, y + j)) || entAt(x + i, y + j) || wellAt(x + i, y + j)) return false;
+  for (let j = -1; j <= s; j++) for (let i = -1; i <= s; i++) if (tile(x + i, y + j).water || tile(x + i, y + j).tree === CLIFF || nestGrid.has(K(x + i, y + j)) || entAt(x + i, y + j) || wellAt(x + i, y + j)) return false;
   for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) { cut(x + i, y + j); }
   const n = {k, x, y, hp: NEST[k].hp, ab: 0}; S.nests.push(n); nestTiles(n, true); return true;
 }
@@ -135,7 +135,7 @@ function launch() {              // собранный отряд идёт к б
 }
 // Дорога в обход воды по крупным клеткам
 function landPath(x0, y0, x1, y1) {
-  const Z = 4, open = (a, b) => !(tile(a * Z + 1, b * Z + 1).water || tile(a * Z + 3, b * Z + 1).water || tile(a * Z + 1, b * Z + 3).water || tile(a * Z + 3, b * Z + 3).water);
+  const Z = 4, shut = (x, y) => { const t = tile(x, y); return t.water || t.tree === CLIFF; }, open = (a, b) => { for (let q = 0; q < Z; q++) if (shut(a * Z + q, b * Z + q) || shut(a * Z + q, b * Z + Z - 1 - q)) return false; return true; };
   const s = [Math.floor(x0 / Z), Math.floor(y0 / Z)], g = [Math.floor(x1 / Z), Math.floor(y1 / Z)], H = (a, b) => Math.hypot(a - g[0], b - g[1]);
   const cost = new Map([[K(...s), 0]]), from = new Map(), heap = [[H(...s), ...s]]; let n = 0;
   const push = v => { heap.push(v); let i = heap.length - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
@@ -157,19 +157,19 @@ function hitFoe(o, d, raw) {
   if (o.dead) return; const nest = o.k in NEST; o.hp -= raw ? d : soak(d, nest ? NEST[o.k].arm : FOES[o.k].arm); o.mad = 300;
   if (nest) for (const f of S.foes) if (f.m === 'i' && Math.hypot(f.x - o.x, f.y - o.y) < 25) f.mad = 300;
   if (o.hp > 0) return;
-  o.dead = true; const [x, y] = mid(o); events.boom(x, y, nest ? 1.8 : FOES[o.k].r, 'goo'); events.bug('die', o);
+  o.dead = true; S.slain[o.k] = (S.slain[o.k] || 0) + 1; const [x, y] = mid(o); events.boom(x, y, nest ? 1.8 : FOES[o.k].r, 'goo'); events.bug('die', o);
   if (nest) { S.nests.splice(S.nests.indexOf(o), 1); nestTiles(o, false); if (o.k === 'hive') { evolve(.002); S.hives++; } } else S.kills++;
 }
 function hitEnt(e, d) {
   if (e.dead) return; if (e.pet) { if ((e.hp -= d) <= 0) e.dead = true; return; } e.hp = (e.hp ?? maxHp(e)) - d; events.hurt(e);
   if (e.hp > 0) return;
-  detach(e); S.ents.splice(S.ents.indexOf(e), 1); e.dead = true; if (S.tech.construction && covered(...midE(e))) addGhost(pick(e, e.x, e.y)); events.boom(e.x + e.w / 2, e.y + e.h / 2, e.w * .6, 'fire'); events.lost(e);
+  detach(e); S.ents.splice(S.ents.indexOf(e), 1); e.dead = true; S.lostN = (S.lostN || 0) + 1; if (S.tech.construction && covered(...midE(e))) addGhost(pick(e, e.x, e.y)); events.boom(e.x + e.w / 2, e.y + e.h / 2, e.w * .6, 'fire'); events.lost(e);
 }
 function hitMe(d, acid, by) {
   if ((S.creative && !S.frail) || leaving() || hitDriver(d, acid)) return;
   const a = worn(), A = a && ARMOR[a]; S.hp -= absorb(mySuit(), A ? soak(d, acid && A[2] ? [0, A[2]] : A) : d); S.calm = 0; events.sfx('ouch');
   if (S.hp > 0) return; if (S.creative) { S.hp = HP; Object.assign(S.me, freeSpot(.5, .5)); for (const f of S.foes) { f.tg = null; f.mad = 0; } return events.died(by); }
-  while (S.queue.length) cancelCraft(0);
+  if (S.deaths !== undefined) S.deaths++; while (S.queue.length) cancelCraft(0);
   const inv = {}; for (const i in S.inv) if (S.inv[i] > 0) inv[i] = S.inv[i];
   if (S.mag) { inv[S.mag.i] = (inv[S.mag.i] || 0); S.mag = null; } S.shell = S.rkt = S.flame = null;
   S.corpses.push({x: S.me.x, y: S.me.y, inv}); S.inv = {pistol: 1, mag: 10}; S.hp = HP;
@@ -260,7 +260,7 @@ function tickFoe(f) {
   const a = Math.atan2(gy - f.y, gx - f.x), st = F.v * DT * (f.slow > 0 ? .25 : 1); f.go = true; f.side = f.side || (Math.random() < .5 ? 1 : -1);
   for (const o of [0, .6, 1.2, 1.7, -.6, -1.2, -1.7, 2.4]) {
     const b = a + o * f.side, x = f.x + Math.cos(b) * st, y = f.y + Math.sin(b) * st, p = Math.floor(x + Math.cos(b) * F.r), q = Math.floor(y + Math.sin(b) * F.r);
-    if (tile(p, q).water && !tile(Math.floor(f.x), Math.floor(f.y)).water) continue;
+    const wall = tile(p, q), here = wall.water || wall.tree === CLIFF ? tile(Math.floor(f.x), Math.floor(f.y)) : null; if (here && !here.water && here.tree !== CLIFF) continue;
     const e = entAt(p, q); if (e && (!STEP_OVER.test(e.type) || (e.type === 'gate' && !e.open))) { if (!me || o === 0) { f.tg = e; f.go = false; return; } continue; }
     if (o < 0) f.side = -f.side;
     f.x = x; f.y = y; f.a = b; break;
