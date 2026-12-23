@@ -2,8 +2,8 @@
 // Мир и симуляция. Здесь нет ни рисования, ни интерфейса.
 const CH = 32;
 let S;              // состояние игры
-let grid, chunks, cells, dirty, nets, steamNets;
-const events = {chunk() {}, toast() {}, gain() {}};
+let grid, chunks, cells, dirty, nets, steamNets, laneOrder = [];
+const events = {chunk() {}, toast() {}, gain() {}, tech() {}};
 
 const K = (x, y) => (x + 1e6) * 4194304 + (y + 1e6);
 const mod = (a, n) => ((a % n) + n) % n;
@@ -89,12 +89,13 @@ function chop(x, y) {
 // ---------- инвентарь игрока и ручной крафт ----------
 function give(i, n) { if (n) { S.inv[i] = (S.inv[i] || 0) + n; events.gain(i, n); } }
 function made(i, n, auto) { S.made[i] = (S.made[i] || 0) + n; if (auto) S.auto[i] = (S.auto[i] || 0) + n; }
+const unlocked = i => !LOCK[i] || !!S.tech[LOCK[i]];
 // Просчитать крафт вместе с промежуточными деталями
 function planCraft(item, runs) {
   const v = {...S.inv}, mk = {}; let time = 0;
   const run = (it, r, depth) => {
     if (depth > 8) return false;
-    const R = RECIPES[it];
+    const R = RECIPES[it]; if (!unlocked(it)) return false;
     for (const q in R.in) {
       const need = R.in[q] * r, lack = need - (v[q] || 0);
       if (lack > 0) { if (!RECIPES[q] || !run(q, Math.ceil(lack / RECIPES[q].n), depth + 1)) return false; }
@@ -125,14 +126,18 @@ function rot(type, lx, ly, d) {
 const WRECK = {x: -3, y: -4, w: 5, h: 3};
 const inWreck = (x, y) => S.wreck && x >= WRECK.x && x < WRECK.x + WRECK.w && y >= WRECK.y && y < WRECK.y + WRECK.h;
 const entAt = (x, y) => grid.get(K(x, y));
-const swaps = (a, b) => a === b || (/inserter/.test(a) && /inserter/.test(b)) || (/drill/.test(a) && a === b);
+// Поставить поверх: другой уровень той же постройки на том же месте, а мелочь в одну клетку можно и просто повернуть
+const swaps = (e, type, x, y) => e.x === x && e.y === y && (e.type === type ? e.w * e.h === 1 : KD(e.type) === KD(type) || (/inserter/.test(e.type) && /inserter/.test(type)));
+const isLane = e => !!(e.l || e.sub), segsOf = e => e.l ? [e] : e.sub || [];
+// Часть ленты на клетке: у разделителя их две
+function segTile(e, x, y) { if (!e.sub) return e; const [a, b] = rot(e.type, 0, 0, e.d); return e.sub[e.x + a === x && e.y + b === y ? 0 : 1]; }
 // Возвращает null, если ставить можно, иначе причину
 function cantPlace(type, x, y, d, self) {
   const [w, h] = dims(type, d); let ore = false;
   const back = type === 'pump' ? rot(type, 0, 1, d) : null;
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const e = entAt(x + i, y + j), t = tile(x + i, y + j);
-    if (e && e !== self && !(w * h === 1 && swaps(e.type, type))) return 'Место занято';
+    if (e && e !== self && !swaps(e, type, x, y)) return 'Место занято';
     if (inWreck(x + i, y + j)) return 'Здесь лежат обломки модуля';
     if (back) { const wet = i === back[0] && j === back[1]; if (!!t.water !== wet) return 'Насос ставят на берег: одна клетка на воде, другая на суше'; }
     else if (t.water) return 'На воде строить нельзя';
@@ -146,12 +151,15 @@ function cantPlace(type, x, y, d, self) {
 function newEnt(type, x, y, d) {
   const e = {type, x, y, d}, b = BUILD[type];
   if (b.burner) { e.fuel = null; e.burn = 0; }
-  if (type === 'belt') e.l = [[], []];
+  if (KD(type) === 'belt' || KD(type) === 'under') e.l = [[], []];
+  if (KD(type) === 'under') e.io = 'in';
+  if (KD(type) === 'splitter') { e.sub = [{l: [[], []]}, {l: [[], []]}]; e.alt = [0, 0]; }
+  if (type === 'lab') { e.inp = {}; e.cur = null; e.prog = 0; }
   if (/inserter/.test(type)) { e.hold = null; e.a = 0; }
   if (/drill/.test(type)) { e.out = null; e.prog = 0; }
-  if (type === 'furnace') { e.in = null; e.out = null; e.cur = null; e.prog = 0; }
-  if (type === 'assembler') { e.rec = null; e.inp = {}; e.out = null; e.cur = false; e.prog = 0; }
-  if (type === 'chest') e.inv = {};
+  if (KD(type) === 'furnace') { e.in = null; e.out = null; e.cur = null; e.prog = 0; }
+  if (KD(type) === 'assembler') { e.rec = null; e.inp = {}; e.out = null; e.cur = false; e.prog = 0; }
+  if (KD(type) === 'chest') e.inv = {};
   return e;
 }
 function attach(e) {
@@ -162,11 +170,21 @@ function attach(e) {
 function detach(e) { for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) grid.delete(K(e.x + i, e.y + j)); dirty = true; }
 function place(type, x, y, d) {
   const why = cantPlace(type, x, y, d); if (why) return why;
-  const old = BUILD[type].w * BUILD[type].h === 1 ? entAt(x, y) : null;
-  if (old && old.type === type) { if (old.d !== d) { old.d = d; dirty = true; } return null; }
+  const old = entAt(x, y);
+  if (old && old.type === type) { if (old.d !== d && KD(type) !== 'under') { old.d = d; dirty = true; } return null; }
+  if (dirty) rebuild();
   if (!(S.inv[type] > 0)) return 'Закончилось: ' + ITEMS[type].n.toLowerCase();
-  if (old) removeEnt(old);
-  const e = newEnt(type, x, y, d); attach(e);
+  const pair = old ? null : findPair(type, x, y, d);
+  if (pair && pair.d !== undefined) d = pair.d;
+  let e = newEnt(type, x, y, d);
+  if (pair && pair.io) e.io = pair.io;
+  if (old && KD(old.type) === KD(type)) {      // новый уровень забирает всё содержимое и настройки
+    detach(old); S.ents.splice(S.ents.indexOf(old), 1); old.dead = true; give(old.type, 1);
+    for (const k of [...KEEP, 'l', 'sub']) if (k !== 'type' && k !== 'd' && old[k] !== undefined) e[k] = old[k];
+    if (e.sub) for (const s of e.sub) s.outs = null;
+    if (KD(type) === 'under') e.d = old.d;
+  } else if (old) removeEnt(old);
+  attach(e);
   for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) chop(x + i, y + j);
   S.inv[type]--; S.ents.push(e);
   if (S.me && stuck(S.me.x, S.me.y)) Object.assign(S.me, freeSpot(S.me.x, S.me.y));
@@ -175,12 +193,19 @@ function place(type, x, y, d) {
 function contents(e) {
   const r = {}, add = (i, n) => { if (i && n) r[i] = (r[i] || 0) + n; };
   for (const s of [e.fuel, e.in, e.out]) if (s) add(s.i, s.n);
-  if (e.cur && e.type === 'furnace') add(e.cur, e.cur === 'stone' ? 2 : 1);
-  if (e.cur && e.type === 'assembler') for (const i in RECIPES[e.rec].in) add(i, RECIPES[e.rec].in[i]);
+  if (e.cur && KD(e.type) === 'furnace') add(e.cur, SMELT[e.cur].need);
+  if (e.cur && KD(e.type) === 'assembler') for (const i in RECIPES[e.rec].in) add(i, RECIPES[e.rec].in[i]);
   for (const s of [e.inp, e.inv]) if (s) for (const i in s) add(i, s[i]);
   if (e.hold) add(e.hold, 1);
-  if (e.l) for (const l of e.l) for (const o of l) add(o.i, 1);
+  for (const s of segsOf(e)) for (const l of s.l) for (const o of l) add(o.i, 1);
   return r;
+}
+// Второй конец подземной ленты или трубы встаёт сам нужной стороной
+function findPair(type, x, y, d) {
+  const {span} = BUILD[type];
+  if (KD(type) === 'under') for (let k = 1; k <= span; k++) { const e = entAt(x - DX[d] * k, y - DY[d] * k); if (e && e.type === type && e.d === d) return e.io === 'in' && !e.pair ? {e, io: 'out'} : null; }
+  if (type === 'pipe_under') for (let q = 0; q < 4; q++) for (let k = 1; k <= span; k++) { const e = entAt(x + DX[q] * k, y + DY[q] * k); if (e && e.type === type) { if (e.d === q && !e.pair) return {e, d: (q + 2) % 4}; break; } }
+  return null;
 }
 function removeEnt(e) {
   detach(e); S.ents.splice(S.ents.indexOf(e), 1); e.dead = true;
@@ -190,6 +215,11 @@ function removeEnt(e) {
 function rotateEnt(e) {
   if (!BUILD[e.type].dir) return null;
   const n = e.w === e.h ? 1 : 2;
+  if (KD(e.type) === 'under') {      // пара разворачивается целиком, одиночный конец поворачивается
+    const a = [e, e.pair].filter(Boolean);
+    for (const u of a) { u.d = (u.d + (e.pair ? 2 : 1)) % 4; if (e.pair) { u.io = u.io === 'in' ? 'out' : 'in'; for (const l of u.l) { for (const o of l) give(o.i, 1); l.length = 0; } } }
+    dirty = true; return null;
+  }
   let d = (e.d + 1) % 4;
   if (n === 2) { detach(e); let why = cantPlace(e.type, e.x, e.y, d); if (why) { d = (e.d + 2) % 4; why = cantPlace(e.type, e.x, e.y, d); } if (!why) e.d = d; attach(e); return why && 'Не хватает места, чтобы повернуть'; }
   e.d = d; dirty = true; return null;
@@ -197,7 +227,7 @@ function rotateEnt(e) {
 
 // ---------- персонаж ----------
 // Через мелочь (ленты, трубы, столбы, манипуляторы) можно перешагнуть, крупное обходим
-const WALK = 6.5, REACH = 10, DIG = 3, STEP_OVER = /belt|pipe|pole|inserter/, R = .24;
+const WALK = 6.5, REACH = 10, DIG = 3, STEP_OVER = /belt|under|splitter|pipe|^pole|^medium|inserter/, R = .24;
 function solid(x, y) {
   const a = Math.floor(x), b = Math.floor(y), t = tile(a, b), e = entAt(a, b);
   return !!t.water || inWreck(a, b) || (e && !STEP_OVER.test(e.type)) || (t.tree > 0 && Math.hypot(x - a - .5, y - b - .5) < .38);
@@ -211,7 +241,7 @@ function freeSpot(x, y) {
 function walk(dt, vx, vy) {
   const m = S.me, len = Math.hypot(vx, vy); m.go = len > .08;
   if (m.go) { m.fx = vx / len; m.fy = vy / len; m.step = (m.step || 0) + dt * 11 * Math.min(1, len); if (len > 1) { vx /= len; vy /= len; } vx *= WALK; vy *= WALK; } else vx = vy = 0;
-  const b = entAt(Math.floor(m.x), Math.floor(m.y)); if (b && b.type === 'belt') { vx += DX[b.d] * 1.875; vy += DY[b.d] * 1.875; }
+  const b = entAt(Math.floor(m.x), Math.floor(m.y)); if (b && KD(b.type) === 'belt') { const v = BUILD[b.type].v; vx += DX[b.d] * v; vy += DY[b.d] * v; }
   for (let n = Math.ceil(dt * 60), i = 0; i < n; i++) {
     const sx = vx * dt / n, sy = vy * dt / n, free = stuck(m.x, m.y);
     if (free || !stuck(m.x + sx, m.y)) m.x += sx; if (free || !stuck(m.x, m.y + sy)) m.y += sy;
@@ -239,76 +269,110 @@ const FUEL = i => ITEMS[i].fuel;
 const slotRoom = (s, i, max) => !s || s.n === 0 ? max : s.i === i ? Math.max(0, max - s.n) : 0;
 function room(e, i, hand) {      // сколько предмета i примет постройка
   const b = BUILD[e.type];
-  if (e.type === 'chest') {
+  if (KD(e.type) === 'chest') {
     let used = 0; for (const q in e.inv) used += Math.ceil(e.inv[q] / ITEMS[q].stack);
     const st = ITEMS[i].stack, n = e.inv[i] || 0;
     return (b.slots - used) * st + (Math.ceil(n / st) * st - n);
   }
   let r = 0;
   if (b.burner && FUEL(i)) r = slotRoom(e.fuel, i, hand ? 50 : 5);
-  if (e.type === 'furnace' && SMELT[i]) r = slotRoom(e.in, i, hand ? 50 : 6);
-  if (e.type === 'assembler' && e.rec && RECIPES[e.rec].in[i]) r = Math.max(0, RECIPES[e.rec].in[i] * (hand ? 20 : 3) - (e.inp[i] || 0));
+  if (KD(e.type) === 'furnace' && SMELT[i] && (!SMELT[i].tech || S.tech[SMELT[i].tech])) r = slotRoom(e.in, i, hand ? 50 : Math.max(6, SMELT[i].need * 2));
+  if (e.type === 'lab' && (i === 'red' || i === 'green')) r = Math.max(0, (hand ? 200 : 4) - (e.inp[i] || 0));
+  if (KD(e.type) === 'assembler' && e.rec && RECIPES[e.rec].in[i]) r = Math.max(0, RECIPES[e.rec].in[i] * (hand ? 20 : 3) - (e.inp[i] || 0));
   return r;
 }
 function put(e, i, n) {
-  if (e.type === 'chest') e.inv[i] = (e.inv[i] || 0) + n;
-  else if (e.type === 'assembler') e.inp[i] = (e.inp[i] || 0) + n;
+  if (KD(e.type) === 'chest') e.inv[i] = (e.inv[i] || 0) + n;
+  else if (e.inp) e.inp[i] = (e.inp[i] || 0) + n;
   else { const s = BUILD[e.type].burner && FUEL(i) ? 'fuel' : 'in'; if (e[s] && e[s].n) e[s].n += n; else e[s] = {i, n}; }
 }
-function takeOne(e, ok) {
-  if (e.type === 'belt') {
-    for (const l of e.l) for (let k = 0; k < l.length; k++) if (l[k].p > .15 && ok(l[k].i)) return l.splice(k, 1)[0].i;
+function takeOne(e, ok, x, y) {
+  if (isLane(e)) {
+    for (const l of segTile(e, x, y).l) for (let k = 0; k < l.length; k++) if (l[k].p > .15 && l[k].p < 1.01 && ok(l[k].i)) return l.splice(k, 1)[0].i;
     return null;
   }
-  if (e.type === 'chest') { for (const i in e.inv) if (e.inv[i] > 0 && ok(i)) { if (!--e.inv[i]) delete e.inv[i]; return i; } return null; }
+  if (KD(e.type) === 'chest') { for (const i in e.inv) if (e.inv[i] > 0 && ok(i)) { if (!--e.inv[i]) delete e.inv[i]; return i; } return null; }
   if (e.out && e.out.n && ok(e.out.i)) { const i = e.out.i; if (!--e.out.n) e.out = null; return i; }
   return null;
 }
 function addOut(e, i, n) { if (e.out) e.out.n += n; else e.out = {i, n}; }
 
 // ---------- конвейеры ----------
-function beltPut(b, lane, p, i) {
+function beltPut(b, lane, p, i, t) {    // t — такт, в котором предмет уже ехал
   const l = b.l[lane]; let k = 0;
   while (k < l.length && l[k].p >= p) k++;
   if (k > 0 && l[k - 1].p - p < .249) return false;
   if (k < l.length && p - l[k].p < .249) return false;
-  l.splice(k, 0, {i, p}); return true;
+  l.splice(k, 0, t ? {i, p, t} : {i, p}); return true;
 }
 function laneFor(b, d, far) {    // полоса при укладке в направлении d
   const left = (b.d + 3) % 4, right = (b.d + 1) % 4;
   if (d === left) return far ? 0 : 1; if (d === right) return far ? 1 : 0; return 1;
 }
-function tickBelt(b) {
-  const v = 1.875 * DT;
+// b.outs — куда уходят предметы: {to, side}; side < 0 значит прямо, иначе полоса, на которую попадаем сбоку
+function tickSeg(b, v, alt) {
+  const outs = b.outs || [], len = b.len || 1;
   for (let s = 0; s < 2; s++) {
     const l = b.l[s];
     for (let k = 0; k < l.length; k++) {
-      const o = l[k]; let max;
+      const o = l[k]; if (o.t === S.t) continue;
+      let max = len - .125;
       if (k) max = l[k - 1].p - .25;
-      else if (!b.nx) max = .875;
-      else if (b.side < 0) { const t = b.nx.l[s]; max = t.length ? t[t.length - 1].p + .75 : 9; }
-      else max = 9;
+      else if (outs.length) { max = 0; for (const q of outs) { const t = q.to.l[s]; max = Math.max(max, q.side < 0 && t.length ? t[t.length - 1].p + len - .25 : 99); } }
       const p = Math.max(o.p, Math.min(o.p + v, max));
-      if (p >= 1 && !k) {
-        if (b.side < 0 ? beltPut(b.nx, s, p - 1, o.i) : beltPut(b.nx, b.side, .5, o.i)) { l.shift(); k--; continue; }
-        o.p = Math.max(o.p, .98);
+      if (p >= len && !k && outs.length) {
+        const f = alt && outs.length > 1 ? alt[s] : 0; let done = false;
+        for (let i = 0; i < outs.length && !done; i++) {
+          const j = (f + i) % outs.length, q = outs[j];
+          if (q.side < 0 ? beltPut(q.to, s, p - len, o.i, S.t) : beltPut(q.to, q.side, .5, o.i, S.t)) { done = true; if (alt) alt[s] = (j + 1) % outs.length; }
+        }
+        if (done) { l.shift(); k--; continue; }
+        o.p = Math.max(o.p, len - .02);
       } else o.p = p;
     }
   }
 }
 
 // ---------- сети: конвейеры, трубы, провода ----------
+const coverOf = (t, x, y) => { const {w, cover} = BUILD[t]; return [x + w / 2 - cover, y + w / 2 - cover, cover * 2]; };
 function rebuild() {
   dirty = false;
-  const src = new Map();
-  for (const e of S.ents) if (e.type === 'belt') {
-    const n = entAt(e.x + DX[e.d], e.y + DY[e.d]);
-    e.nx = n && n.type === 'belt' && n.d !== (e.d + 2) % 4 ? n : null; e.side = -1; e.from = e.d;
-    if (e.nx) { if (!src.has(n)) src.set(n, []); src.get(n).push(e); }
+  const src = new Map(), under = S.ents.filter(e => KD(e.type) === 'under');
+  for (const e of under) { e.pair = null; e.from = e.d; }
+  for (const e of under) if (e.io === 'in') for (let k = 1; k <= BUILD[e.type].span; k++) {
+    const q = entAt(e.x + DX[e.d] * k, e.y + DY[e.d] * k);
+    if (q && q.type === e.type && q.d === e.d) { if (q.io === 'out' && !q.pair) { e.pair = q; q.pair = e; } break; }
+  }
+  const link = (seg, x, y, d) => {          // куда попадёт предмет, выехав на клетку x, y
+    const n = entAt(x, y); if (!n) return;
+    if (KD(n.type) === 'belt') { if (n.d === (d + 2) % 4) return; const q = {to: n, side: -1, d}; seg.outs.push(q); if (!src.has(n)) src.set(n, []); src.get(n).push(q); }
+    else if (n.d === d && (n.sub || n.io === 'in')) seg.outs.push({to: segTile(n, x, y), side: -1, d, own: n});
+  };
+  for (const e of S.ents) if (isLane(e)) {
+    e.from = e.d;
+    if (e.sub) {
+      const outs = [];
+      e.sub.forEach((s, i) => { const [a, b] = rot(e.type, i, 0, e.d), t = {outs}; link(t, e.x + a + DX[e.d], e.y + b + DY[e.d], e.d); s.outs = outs; s.len = 1; });
+      continue;
+    }
+    e.outs = []; e.len = 1;
+    if (e.io === 'in') { if (e.pair) { e.len = Math.abs(e.pair.x - e.x) + Math.abs(e.pair.y - e.y); e.outs.push({to: e.pair, side: -1}); } }
+    else link(e, e.x + DX[e.d], e.y + DY[e.d], e.d);
+    if (e.io === 'in') for (const l of e.l) while (l.length && l[0].p > e.len) give(l.shift().i, 1);   // туннель стал короче
   }
   for (const [n, a] of src) {
     if (a.length === 1) { n.from = a[0].d; continue; }
-    for (const e of a) if (e.d !== n.d) e.side = (e.d + 2) % 4 === (n.d + 3) % 4 ? 0 : 1;
+    for (const q of a) if (q.d !== n.d) q.side = (q.d + 2) % 4 === (n.d + 3) % 4 ? 0 : 1;
+  }
+  // Ленты считаем с конца: тогда плотный поток едет без задержек, в каком бы порядке его ни строили
+  laneOrder = []; const seen = new Set();
+  for (const e of S.ents) for (const s0 of segsOf(e)) {
+    const st = [[s0, e]], open = new Set([s0]);
+    while (st.length) {
+      const [s, o] = st[st.length - 1], next = seen.has(s) ? null : s.outs.find(q => !seen.has(q.to) && !open.has(q.to));
+      if (next) { st.push([next.to, next.own || next.to]); open.add(next.to); continue; }
+      st.pop(); if (!seen.has(s)) { seen.add(s); laneOrder.push([s, BUILD[o.type].v * DT, o.alt]); }
+    }
   }
   // трубы
   if (steamNets) for (const n of steamNets) for (const e of n.members) e.st = n.pool / n.members.length;
@@ -327,6 +391,11 @@ function rebuild() {
     const b = ports.get(K(a.x + DX[a.d], a.y + DY[a.d]) * 4 + (a.d + 2) % 4);
     if (b) { a.e.mask |= 1 << a.d; find(a.n).p = find(b.n); }
   }
+  const tubes = S.ents.filter(e => e.type === 'pipe_under'); for (const e of tubes) e.pair = null;
+  for (const e of tubes) if (!e.pair) for (let k = 1, q = (e.d + 2) % 4; k <= BUILD.pipe_under.span; k++) {
+    const o = entAt(e.x + DX[q] * k, e.y + DY[q] * k); if (!o || o.type !== 'pipe_under' || o.d % 2 !== e.d % 2) continue;
+    if (o.d === q && !o.pair) { e.pair = o; o.pair = e; find(e.nodes.p).p = find(o.nodes.p); } break;
+  }
   const by = new Map(); steamNets = [];
   for (const n of nodes) {
     const r = find(n); let s = by.get(r);
@@ -341,11 +410,11 @@ function rebuild() {
   }
   for (const n of steamNets) if (n.water) n.pool = 0;
   // провода: соединяем ближайшие столбы без лишних петель
-  const poles = S.ents.filter(e => e.type === 'pole'), edges = []; S.wires = [];
+  const poles = S.ents.filter(e => KD(e.type) === 'pole'), edges = []; S.wires = [];
   poles.forEach(p => { p.p = p; });
   for (let i = 0; i < poles.length; i++) for (let j = 0; j < i; j++) {
-    const l = Math.hypot(poles[i].x - poles[j].x, poles[i].y - poles[j].y);
-    if (l <= BUILD.pole.reach) edges.push([l, poles[i], poles[j]]);
+    const l = Math.hypot(poles[i].x + poles[i].w / 2 - poles[j].x - poles[j].w / 2, poles[i].y + poles[i].h / 2 - poles[j].y - poles[j].h / 2);
+    if (l <= Math.min(BUILD[poles[i].type].reach, BUILD[poles[j].type].reach)) edges.push([l, poles[i], poles[j]]);
   }
   edges.sort((a, b) => a[0] - b[0]);
   for (const [, a, b] of edges) { const x = find(a), y = find(b); if (x !== y) { x.p = y; S.wires.push([a, b]); } }
@@ -353,9 +422,9 @@ function rebuild() {
   nets = new Map();
   for (const p of poles) {
     const r = find(p); if (!nets.has(r)) nets.set(r, {users: [], engines: [], sat: r.lastSat || 0, need: 0, cap: 0, r});
-    const n = p.net = nets.get(r), c = BUILD.pole.cover;
-    for (let j = -c; j <= c; j++) for (let i = -c; i <= c; i++) {
-      const e = entAt(p.x + i, p.y + j); if (!e || e.net) continue;
+    const n = p.net = nets.get(r), [x0, y0, sz] = coverOf(p.type, p.x, p.y);
+    for (let j = 0; j < sz; j++) for (let i = 0; i < sz; i++) {
+      const e = entAt(x0 + i, y0 + j); if (!e || e.net) continue;
       if (BUILD[e.type].electric) { e.net = n; n.users.push(e); } else if (e.type === 'engine') { e.net = n; n.engines.push(e); }
     }
   }
@@ -401,7 +470,7 @@ function tickDrill(e) {
   if (e.out) {
     const [x, y] = drillOut(e), t = entAt(x, y), i = e.out.i; let ok = false;
     if (t) {
-      if (t.type === 'belt') { const s = laneFor(t, e.d, false); ok = beltPut(t, s, .5, i) || (t.d % 2 === e.d % 2 && beltPut(t, 1 - s, .5, i)); }
+      if (isLane(t)) { const s = laneFor(t, e.d, false), g = segTile(t, x, y); ok = beltPut(g, s, .5, i) || (t.d % 2 === e.d % 2 && beltPut(g, 1 - s, .5, i)); }
       else if (room(t, i) > 0) { put(t, i, 1); ok = true; }
     }
     if (ok && !--e.out.n) e.out = null;
@@ -424,15 +493,14 @@ function tickFurnace(e) {
   e.on = false; e.stat = '';
   if (!e.cur) {
     const s = e.in; if (!s || !s.n) { e.in = null; e.stat = 'input'; return; }
-    const R = SMELT[s.i], c = s.i === 'stone' ? 2 : 1;
+    const R = SMELT[s.i], c = R.need;
     if (s.n < c) { e.stat = 'input'; return; }
     if (e.out && (e.out.i !== R.out || e.out.n >= 100)) { e.stat = 'full'; return; }
     if (e.burn < 3 && !(e.fuel && e.fuel.n)) { e.stat = 'power'; return; }
     e.cur = s.i; if (!(s.n -= c)) e.in = null; e.prog = 0;
   }
   if (!energy(e)) { e.stat = 'power'; return; }
-  const R = SMELT[e.cur]; e.on = true; e.prog += DT / R.t;
-  // кирпич: 2 камня дают 1 кирпич
+  const R = SMELT[e.cur]; e.on = true; e.prog += DT / R.t * (BUILD[e.type].speed || 1);
   if (e.prog >= 1) { addOut(e, R.out, 1); made(R.out, 1, 1); e.cur = null; e.prog = 0; }
 }
 function tickAsm(e) {
@@ -442,13 +510,33 @@ function tickAsm(e) {
   if (!e.cur) {
     if (e.out && e.out.n >= Math.max(10, R.n * 5)) { e.stat = 'full'; return; }
     for (const i in R.in) if ((e.inp[i] || 0) < R.in[i]) { e.stat = 'input'; return; }
-    if (!e.net || !e.net.sat) { e.use = BUILD.assembler.kw * DT; e.stat = 'power'; return; }
+    if (!e.net || !e.net.sat) { e.use = BUILD[e.type].kw * DT; e.stat = 'power'; return; }
     for (const i in R.in) e.inp[i] -= R.in[i];
     e.cur = true; e.prog = 0;
   }
   const v = energy(e); if (!v) { e.stat = 'power'; return; }
-  e.on = true; e.prog += DT * BUILD.assembler.speed * v / R.t;
+  e.on = true; e.prog += DT * BUILD[e.type].speed * v / R.t;
   if (e.prog >= 1) { addOut(e, e.rec, R.n); made(e.rec, R.n, 1); e.cur = false; e.prog = 0; }
+}
+// ---------- исследования ----------
+const canStudy = t => !S.tech[t] && !!TECH[t].cost && TECH[t].need.every(q => S.tech[q] || S.rq.includes(q));
+function study(t) { const k = S.rq.indexOf(t); if (k >= 0) { S.rq.splice(k, 1); S.rq = S.rq.filter((q, i) => TECH[q].need.every(w => S.tech[w] || S.rq.slice(0, i).includes(w))); } else if (canStudy(t)) S.rq.push(t); }
+function learn(t) { S.tech[t] = true; delete S.rp[t]; S.rq = S.rq.filter(q => q !== t); events.tech(t); }
+function tickLab(e) {
+  e.on = false; e.stat = ''; const t = S.rq[0], R = TECH[t];
+  if (!e.cur) {
+    if (!t) { e.stat = 'study'; return; }
+    if (R.packs.some(p => !(e.inp[p] > 0))) { e.stat = 'input'; return; }
+    if (!e.net || !e.net.sat) { e.use = BUILD.lab.kw * DT; e.stat = 'power'; return; }
+    for (const p of R.packs) e.inp[p]--;
+    e.cur = t; e.prog = 0;
+  }
+  const v = energy(e); if (!v) { e.stat = 'power'; return; }
+  e.on = true; e.prog += DT * v / TECH[e.cur].t;
+  if (e.prog >= 1) {
+    const c = e.cur; e.cur = null; e.prog = 0;
+    if (!S.tech[c]) { S.rp[c] = (S.rp[c] || 0) + 1; if (S.rp[c] >= TECH[c].cost) learn(c); }
+  }
 }
 function setRecipe(e, r) {
   if (e.rec === r) return;
@@ -457,21 +545,22 @@ function setRecipe(e, r) {
 }
 function tickInserter(e) {
   const b = BUILD[e.type], back = (e.d + 2) % 4; e.stat = ''; e.on = false;
-  const dst = entAt(e.x + DX[e.d], e.y + DY[e.d]);
+  const n = b.reach || 1, tx = e.x + DX[e.d] * n, ty = e.y + DY[e.d] * n, sx = e.x + DX[back] * n, sy = e.y + DY[back] * n, dst = entAt(tx, ty);
   if (!e.hold && e.a <= 0) {
-    const s = entAt(e.x + DX[back], e.y + DY[back]);
+    const s = entAt(sx, sy);
     if (!s) { e.stat = 'input'; return; }
     if (b.burner && (!e.fuel || e.fuel.n < 2)) {
-      const f = takeOne(s, i => FUEL(i) && slotRoom(e.fuel, i, 5) > 0);
+      const f = takeOne(s, i => FUEL(i) && slotRoom(e.fuel, i, 5) > 0, sx, sy);
       if (f) put(e, f, 1);
     }
     if (b.burner ? e.burn < 4 && !e.fuel : !e.net || !e.net.sat) { e.stat = 'power'; if (!b.burner) e.use = b.kw * DT; return; }
     if (!dst) { e.stat = 'target'; return; }
-    e.hold = takeOne(s, i => dst.type === 'belt' || room(dst, i) > 0);
+    if (s.type === 'lab') { if (dst.type === 'lab') for (const i in s.inp) if (s.inp[i] > 1 && room(dst, i) > 0) { s.inp[i]--; e.hold = i; break; } }
+    else e.hold = takeOne(s, i => isLane(dst) || room(dst, i) > 0, sx, sy);
     if (!e.hold) { e.stat = 'input'; return; }
   }
   if (e.hold && e.a >= 1) {
-    if (dst && (dst.type === 'belt' ? beltPut(dst, laneFor(dst, e.d, true), .5, e.hold) : room(dst, e.hold) > 0 && (put(dst, e.hold, 1), true))) e.hold = null;
+    if (dst && (isLane(dst) ? beltPut(segTile(dst, tx, ty), laneFor(dst, e.d, true), .5, e.hold) : room(dst, e.hold) > 0 && (put(dst, e.hold, 1), true))) e.hold = null;
     else { e.stat = 'full'; return; }
   }
   const v = energy(e); if (!v) { e.stat = 'power'; return; }
@@ -482,10 +571,11 @@ function tickInserter(e) {
 function tick() {
   if (dirty) rebuild();
   S.t++;
+  for (const [s, v, alt] of laneOrder) tickSeg(s, v, alt);
   for (const e of S.ents) {
     if (BUILD[e.type].electric) e.use = 0;
-    switch (e.type) {
-      case 'belt': tickBelt(e); break;
+    switch (KD(e.type)) {
+      case 'lab': tickLab(e); break;
       case 'burner_drill': case 'drill': tickDrill(e); break;
       case 'furnace': tickFurnace(e); break;
       case 'assembler': tickAsm(e); break;
@@ -495,25 +585,26 @@ function tick() {
   tickPower();
   const q = S.queue[0];
   if (q && (q.left -= DT) <= 0) { S.queue.shift(); for (const i in q.get) give(i, q.get[i]); for (const i in q.mk) made(i, q.mk[i]); }
+  if (S.t % 15 === 0) for (const t in TECH) { const m = TECH[t].made; if (m && !S.tech[t] && TECH[t].need.every(q => S.tech[q]) && S.made[m[0]] >= m[1]) learn(t); }
   if (S.t % 15 === 0 && S.goal < GOALS.length && GOALS[S.goal][1]()) S.goal++;
 }
 
 // ---------- новая игра, сохранение, загрузка ----------
 function resetWorld() { grid = new Map(); chunks = new Map(); cells = new Map(); nets = new Map(); steamNets = null; dirty = true; start = startPatches(); }
 function newGame(seed) {
-  S = {seed: seed ?? Math.floor(Math.random() * 1e9), t: 0, ents: [], wires: [], inv: {burner_drill: 1, furnace: 1, iron_plate: 8, wood: 2}, made: {}, auto: {}, queue: [], mined: new Map(), goal: 0, mode: S?.mode || 1, wreck: true, cam: {x: 0, y: 0, z: 34}};
+  S = {seed: seed ?? Math.floor(Math.random() * 1e9), t: 0, ents: [], wires: [], inv: {burner_drill: 1, furnace: 1, iron_plate: 8, wood: 2}, made: {}, auto: {}, queue: [], mined: new Map(), goal: 0, tech: {}, rq: [], rp: {}, mode: S?.mode || 1, wreck: true, cam: {x: 0, y: 0, z: 34}};
   resetWorld(); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
 }
-const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st'];
+const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt'];
 function saveData() {
   if (steamNets) for (const n of steamNets) for (const e of n.members) e.st = Math.round(n.pool / n.members.length);
   const ents = S.ents.map(e => {
     const o = {}; for (const k of KEEP) if (e[k] !== undefined && e[k] !== null) o[k] = typeof e[k] === 'number' ? Math.round(e[k] * 1e3) / 1e3 : e[k];
-    if (e.l && (e.l[0].length || e.l[1].length)) o.l = e.l.map(l => l.map(q => [q.i, Math.round(q.p * 1e3) / 1e3]));
+    const ls = segsOf(e).flatMap(s => s.l); if (ls.some(l => l.length)) o.l = ls.map(l => l.map(q => [q.i, Math.round(q.p * 1e3) / 1e3]));
     return o;
   });
-  const {seed, t, inv, made, auto, queue, goal, cam, mode, me, wreck} = S;
-  return JSON.stringify({v: 1, at: Date.now(), seed, t, inv, made, auto, queue, goal, cam, mode, wreck, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], ents});
+  const {seed, t, inv, made, auto, queue, goal, cam, mode, me, wreck, tech, rq, rp} = S;
+  return JSON.stringify({v: 1, at: Date.now(), seed, t, inv, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], ents});
 }
 function loadData(str) {
   const o = JSON.parse(str); if (o.v !== 1) throw new Error('version');
@@ -522,10 +613,14 @@ function loadData(str) {
   for (const s of o.ents) {
     if (!BUILD[s.type]) continue;
     const e = Object.assign(newEnt(s.type, s.x, s.y, s.d), s);
-    if (s.type === 'belt') e.l = (s.l || [[], []]).map(l => l.map(([i, p]) => ({i, p})));
+    if (isLane(e)) { if (e.sub) delete e.l; const ls = (s.l || []).map(l => l.map(([i, p]) => ({i, p}))); segsOf(e).forEach((g, k) => { g.l = [ls[k * 2] || [], ls[k * 2 + 1] || []]; }); }
     attach(e); S.ents.push(e);
   }
   if (o.wreck === undefined) { S.wreck = true; for (const e of S.ents) if (e.x < WRECK.x + WRECK.w && e.x + e.w > WRECK.x && e.y < WRECK.y + WRECK.h && e.y + e.h > WRECK.y) S.wreck = false; }
+  if (!o.tech) {      // сохранения до исследований: уже сделанные автоматы остаются доступными
+    S.tech = {}; S.rq = []; S.rp = {}; S.goal = Math.min(S.goal, 9);
+    if (S.made.assembler || S.inv.assembler || has('assembler')) S.tech.automation = true;
+  }
   S.mode = o.mode || 1;      // в старых сохранениях персонажа не было
   S.me = o.me || {...freeSpot(S.cam.x, S.cam.y), fx: 0, fy: 1};
 }
