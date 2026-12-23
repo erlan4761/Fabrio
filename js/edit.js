@@ -60,7 +60,7 @@ function undoOne(r) {
   if (/floor/.test(r.k)) return undoFloor(r);
   if (r.k === 'link') return undoLink(r);
   if (r.k === 'remove') { const why = restore(r.s); if (!why && r.links && r.links.length) { S.wish.push(...r.links); dirty = true; } return why; }
-  if (r.k === 'ghost') { const g = S.ghosts.get(K(r.x, r.y)); if (g && g.type === r.type && !g.bot) S.ghosts.delete(K(r.x, r.y)); return null; }
+  if (r.k === 'ghost') { const g = S.ghosts.get(K(r.x, r.y)); if (g && g.type === r.type && !g.bot) dropGhost(g); return null; }
   if (r.k === 'car') { const t = S.trains.find(q => q.id === r.id); if (t && t.v) return 'Поезд уже едет'; if (t) { const k = r.type === 'loco' ? 0 : t.cars.map(c => c.type).lastIndexOf(r.type); if (k >= 0) dropCar(t, k); } return null; }
   const e = entAt(r.x, r.y); if (!e || e.type !== r.type || e.x !== r.x || e.y !== r.y) return null;      // этой постройки уже нет
   if (r.k === 'recipe') setRecipe(e, r.rec);

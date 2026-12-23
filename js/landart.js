@@ -91,7 +91,23 @@ function drawWaves(g, x0, y0, x1, y1, z, now) {
 // ---------- деревья ----------
 const LEAF = [['#3d5f26', '#5d8a35', '#86b54a', '#b5da72'], ['#3a5a3a', '#527c4a', '#74a35c', '#a3cc82'], ['#8a4216', '#bd6724', '#e2943c', '#ffc871'], ['#6b6420', '#93892f', '#bcb04a', '#e4d97e']];
 const TREEV = 3;
+// Камни: угловатая глыба, свет сверху слева; у большой угольные прожилки
+function drawRock(g, k, v) {
+  const R = i => hash(k * 31 + i, v * 17 + 5, 7 - S.seed), big = k === 5, lump = (cx, cy, r) => {
+    const n = 9, P = []; for (let i = 0; i < n; i++) { const a = i / n * TAU + R(i) * .35, q = r * (.86 + R(i + 9) * .26); P.push([cx + Math.cos(a) * q, cy + Math.sin(a) * q * .8]); }
+    const path = l => { g.beginPath(); l.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); };
+    path(P); g.lineWidth = .11; g.lineJoin = 'round'; g.strokeStyle = INK; g.stroke(); g.fillStyle = '#6d675e'; g.fill();
+    g.save(); path(P); g.clip(); const top = P.map(([x, y]) => [cx - r * .13 + (x - cx) * .74, cy - r * .22 + (y - cy) * .7]);
+    path(top); g.fillStyle = '#989084'; g.fill(); path(top.map(([x, y]) => [cx - r * .24 + (x - cx) * .55, cy - r * .3 + (y - cy) * .5])); g.fillStyle = '#b9b1a3'; g.fill();
+    g.lineWidth = .035; g.strokeStyle = 'rgba(30,26,22,.5)'; g.beginPath(); for (const i of [1, 3, 5, 7]) { g.moveTo(...top[i]); g.lineTo(...P[i]); } g.moveTo(cx - r * .3, cy - r * .5); g.lineTo(cx - r * .05, cy - r * .1); g.lineTo(cx + r * .2, cy + r * .05); g.stroke();
+    if (big) for (let i = 0; i < 6; i++) { g.fillStyle = '#2b2926'; g.beginPath(); g.ellipse(cx + (R(i + 30) - .5) * r * 1.4, cy + (R(i + 40) - .5) * r, .07, .045, R(i) * 3, 0, TAU); g.fill(); }
+    g.restore();
+  };
+  g.fillStyle = 'rgba(20,14,8,.32)'; g.beginPath(); g.ellipse(1.14, 1.56, big ? .86 : .6, big ? .34 : .25, 0, 0, TAU); g.fill();
+  if (big) { lump(1.42, 1.22, .42); lump(.86, 1.1, .62); lump(1.2, 1.5, .24); } else { lump(1, 1.28, .46); lump(1.42, 1.5, .18); }
+}
 const treeSprite = (k, v) => sprite(`t${k}:${v}`, 2, 2, g => {
+  if (isRock(k)) return drawRock(g, k, v);
   const c = LEAF[k === 3 && v ? (v === 1 ? 3 : 0) : k - 1], R = i => hash(k * 31 + i, v * 17 + 5, 7 - S.seed); g.fillStyle = 'rgba(20,14,8,.32)'; g.beginPath(); g.ellipse(1.2, 1.64, .72, .27, 0, 0, TAU); g.fill();
   // Ствол с корнями
   const trunk = (w, top) => { const p = () => { g.beginPath(); g.moveTo(1 - w * .8, top); g.lineTo(1 + w * .8, top); g.quadraticCurveTo(1 + w * .8, 1.52, 1 + w * 2, 1.68); g.quadraticCurveTo(1 + w * .5, 1.64, 1, 1.72); g.quadraticCurveTo(1 - w * .5, 1.64, 1 - w * 2, 1.67); g.quadraticCurveTo(1 - w * .8, 1.52, 1 - w * .8, top); g.closePath(); }; p(); g.lineWidth = .1; g.lineJoin = 'round'; g.strokeStyle = INK; g.stroke(); g.fillStyle = '#6b4322'; g.fill(); g.save(); p(); g.clip(); g.fillStyle = '#96673a'; g.fillRect(1 - w, top, w * .7, 1); g.restore(); };
