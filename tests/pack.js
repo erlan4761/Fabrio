@@ -1,0 +1,25 @@
+// Проверка предела инвентаря и планировщика улучшений: node tests/pack.js
+const fs=require('fs'),vm=require('vm');const d=__dirname+'/../js/';
+const test=`
+function ok(c,m){console.log(c?'ok  ':'FAIL',m);if(!c)process.exitCode=1}
+let O;const fresh=()=>{newGame(42);S.war=false;for(let r=200;;r+=13){let g=1;for(let y=-20;y<20&&g;y++)for(let x=-10;x<60;x++){const t=tile(r+x,y);if(t.water||t.ore||wellAt(r+x,y)){g=0;break}}if(g){O=r;break}}for(let y=-20;y<20;y++)for(let x=-10;x<60;x++)chop(O+x,y);S.inv={};S.me.x=O;S.me.y=0};
+const P=(t,x,y,d=0)=>{S.inv[t]=(S.inv[t]||0)+1;const w=place(t,O+x,y,d);if(w)ok(0,'place '+t+' '+x+','+y+' '+w);return entAt(O+x,y)},run=n=>{for(let i=0;i<n;i++)tick()},J=JSON.stringify;
+const fill=n=>{let k=0;for(const i in ITEMS){if(k>=n)break;if(ARMOR[i]||i==='wood'||i==='iron_plate'||BUILD[i])continue;S.inv[i]=1;k++}};
+fresh();{ok(bagSize()===80,'сначала 80 ячеек');S.inv={wood:150,iron_plate:30};ok(bagUsed()===3,'стопки: '+bagUsed());ok(bagRoom('wood')===50+77*100,'войдёт дерева '+bagRoom('wood'));S.inv.power_armor=1;ok(bagSize()===100,'силовая броня даёт 20');S.tech.toolbelt=true;ok(bagSize()===110,'пояс ещё 10')}
+fresh();{S.inv={wood:30};fill(79);ok(bagUsed()===80&&bagRoom('wood')===70&&bagRoom('iron_plate')===0,'полон: в начатую стопку ещё лезет');ok(bagFits({wood:70})&&!bagFits({wood:71})&&!bagFits({iron_plate:1}),'проверка набора');
+ const c=P('chest',1,0);S.inv.wood=30;c.inv={stone:5};ok(doRemove(c)===FULLBAG&&!c.dead,'сундук не сносится без места');delete S.inv.coal;for(const i of Object.keys(S.inv).slice(1,6))delete S.inv[i];ok(!doRemove(c)&&c.dead,'с местом сносится')}
+fresh();{S.inv={iron_plate:200,wood:30};craft('gear',1);S.inv.wood=30;S.inv={wood:30};fill(80);delete S.inv.gear;run(60);ok(S.queue.length===1&&S.queue[0].wait,'крафт ждёт места');delete S.inv.wood;run(2);ok(!S.queue.length&&S.inv.gear>=1,'и завершается')}
+fresh();{S.inv={wood:900,iron_plate:400};for(let k=0;k<20;k++)S.inv.modular_armor=1;const n0=bagUsed();S.war=true;hitMe(99999);ok(S.corpses.length===1&&!S.inv.wood,'погиб');S.inv={};fill(78);S.me.x=S.corpses[0].x;S.me.y=S.corpses[0].y;run(2);ok(S.corpses.length===1&&S.inv.modular_armor===1&&S.inv.wood>0,'с тела взято сколько влезло, сначала броня '+J([S.inv.wood,S.corpses[0]&&S.corpses[0].inv]));S.inv={};run(2);ok(!S.corpses.length,'потом остальное')}
+// старое сохранение с перебором открывается, лишнее цело
+fresh();{for(const i in ITEMS)S.inv[i]=500;const u=bagUsed();loadData(saveData());ok(bagUsed()===u&&u>80&&bagRoom('coal')===0&&S.inv.coal===500,'переполненный инвентарь сохранён, взять нельзя')}
+// улучшение рядом
+fresh();{for(const t in TECH)if(!endless(t))S.tech[t]=true;const b=[0,1,2].map(x=>P('belt',x,1,1)),u=P('under',3,1,1),v=P('under',6,1,1),i=P('inserter',1,2,2),f=P('furnace',3,3),a=P('assembler',6,3),c=P('chest',1,3);setRecipe(a,'gear');a.inp={iron_plate:7};c.inv={coal:9};put(f,'coal',5);tick();beltPut(b[0],0,.5,'coal');
+ Object.assign(S.inv,{express_belt:9,express_under:4,fast_inserter:3,steel_furnace:2,assembler3:2,steel_chest:3});const r=upgrade(S.ents);tick();const T=(x,y)=>entAt(O+x,y).type;ok(r.n===8&&!r.ghosts,'сразу: '+J(r));ok(T(0,1)==='express_belt'&&T(3,1)==='express_under'&&entAt(O+3,1).pair===entAt(O+6,1)&&T(1,2)==='fast_inserter'&&T(3,3)==='steel_furnace'&&T(6,3)==='assembler3'&&T(1,3)==='chest','новые уровни на местах');
+ ok(entAt(O+6,3).rec==='gear'&&entAt(O+6,3).inp.iron_plate===7&&entAt(O+3,3).fuel.n===5&&entAt(O+1,2).d===2,'содержимое и рецепт на месте');ok(S.inv.belt===3&&S.inv.assembler===1,'старое вернулось '+J([S.inv.belt,S.inv.assembler]));ok(upgrade(S.ents).n===0,'второй раз нечего');S.ups.belt='fast_belt';S.inv.fast_belt=9;S.ups.assembler='';ok(upgrade(S.ents).n===3&&T(0,1)==='fast_belt','выбранный уровень, без нужных туннелей только ленты');ok(S.ghosts.size===2,'туннели ждут: '+S.ghosts.size);
+ newStep();S.ghosts.clear();S.inv.express_belt=9;S.ups.belt='express_belt';upgrade([entAt(O,1)]);undo();ok(T(0,1)==='fast_belt','отмена улучшения');loadData(saveData());ok(S.ups.belt==='express_belt'&&S.ups.assembler==='','выбор в сохранении')}
+fresh();{ok(!upFor(P('belt',0,0))&&!upFor(P('assembler',0,2)),'без науки улучшать нечем')}
+// улучшение роботами
+fresh();{for(const t in TECH)if(!endless(t))S.tech[t]=true;P('power_inf',20,-6);P('substation',22,-6);const p=P('roboport',24,-4),c=P('provider',29,-4),s=P('storage',31,-4),a=P('assembler',34,-4);setRecipe(a,'gear');p.bag={build_bot:5};c.inv={assembler3:1};S.me.x=O-9;S.inv={};run(5);const r=upgrade([a]);ok(r.ghosts===1&&!r.n,'далеко: отмечено');run(900);const q=entAt(O+34,-4);ok(q.type==='assembler3'&&q.rec==='gear'&&!S.ghosts.size,'робот заменил, рецепт цел: '+q.type);ok(s.inv.assembler===1&&!S.inv.assembler,'старый автомат в хранилище '+J([s.inv,S.inv]))}
+`;
+const src=['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','pack','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'');
+vm.runInThisContext(src+test);

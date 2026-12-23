@@ -281,7 +281,7 @@ function tickWar() {
   if (S.t % 32 === 0) spreadPollution();
   for (const e of S.ents) if (e.type === 'turret') tickTurret(e); else if (e.type === 'laser') tickLaser(e);
   S.calm += DT; if (S.calm > 10 && S.hp < HP) S.hp = Math.min(HP, S.hp + 9 * DT);
-  for (let i = S.corpses.length - 1; i >= 0; i--) { const c = S.corpses[i]; if (Math.hypot(c.x - S.me.x, c.y - S.me.y) < 1.6) { S.corpses.splice(i, 1); for (const q in c.inv) give(q, c.inv[q]); events.found(); } }
+  for (let i = S.corpses.length - 1; i >= 0; i--) { const c = S.corpses[i]; if (Math.hypot(c.x - S.me.x, c.y - S.me.y) < 1.6) { let got = 0; for (const q of Object.keys(c.inv).sort((a, b) => !!ARMOR[b] - !!ARMOR[a])) { const n = Math.min(c.inv[q], bagRoom(q)); if (n > 0) { give(q, n); got = 1; if (!(c.inv[q] -= n)) delete c.inv[q]; } } if (!Object.keys(c.inv).length) S.corpses.splice(i, 1); if (got) events.found(); } }
   if (!S.war) return;
   if (S.t % 30 === 0) expand();
   if (S.t % 32 === 0) feedNests();

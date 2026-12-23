@@ -698,7 +698,7 @@ function tick() {
   tickWar(); tickArms(); tickStats();
   if (flight) tickFlight();
   const q = S.queue[0];
-  if (q && (q.left -= DT) <= 0) { S.queue.shift(); for (const i in q.get) give(i, q.get[i]); for (const i in q.mk) { made(i, q.mk[i]); const R = RECIPES[i]; for (const j in R.in) usedUp(j, R.in[j] * q.mk[i] / R.n); } events.sfx('craft'); }
+  if (q && (q.left = Math.max(0, q.left - DT)) <= 0 && !(q.wait = !bagFits(q.get))) { S.queue.shift(); for (const i in q.get) give(i, q.get[i]); for (const i in q.mk) { made(i, q.mk[i]); const R = RECIPES[i]; for (const j in R.in) usedUp(j, R.in[j] * q.mk[i] / R.n); } events.sfx('craft'); }
   if (S.t % 15 === 0) for (const t in TECH) { const m = TECH[t].made; if (m && !S.tech[t] && TECH[t].need.every(q => S.tech[q]) && S.made[m[0]] >= m[1]) learn(t); }
   if (S.t % 15 === 0 && S.goal < GOALS.length && GOALS[S.goal][1]()) S.goal++;
 }
@@ -707,7 +707,7 @@ function tick() {
 function resetWorld() { grid = new Map(); chunks = new Map(); cells = new Map(); nets = new Map(); steamNets = null; heatNets = []; flight = null; dirty = true; start = startPatches(); }
 function newGame(seed, creative) {
   S = {seed: seed ?? Math.floor(Math.random() * 1e9), t: 0, ents: [], wires: [], inv: {burner_drill: 1, furnace: 1, iron_plate: 8, wood: 2}, made: {}, auto: {}, queue: [], mined: new Map(), wells: new Map(), goal: 0, tech: {}, rq: [], rp: {}, mode: S?.mode || 1, wreck: true, lv: {}, cam: {x: 0, y: 0, z: 34}, creative: creative ? 1 : 0};
-  nestGrid = new Map(); statInit({}); floorInit({}); resetWorld(); warInit({}); armsInit({}); trainInit({}); robotInit({}); carInit({}); logicInit({}); S.ground = new Map(); if (creative) S.war = false; creativeInit(); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
+  nestGrid = new Map(); statInit({}); floorInit({}); resetWorld(); warInit({}); armsInit({}); trainInit({}); robotInit({}); carInit({}); logicInit({}); packInit({}); S.ground = new Map(); if (creative) S.war = false; creativeInit(); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
 }
 const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt', 'hp', 'ammo', 'rounds', 'rk', 'fl', 'mods', 'bonus', 'parts', 'charge', 'con', 'no', 'bag', 'req', 'mark', 'out2', 'cell', 'sat', 'auto', 'temp', 'near', 'po', 'pi', 'flt', 'lim', 'many', 'only', 'not', 'cc', 'sout', 'pw'];
 function packEnt(e) {
@@ -725,12 +725,12 @@ function saveData() {
   if (steamNets) for (const n of steamNets) for (const e of n.members) e.st = Math.round(n.pool / n.members.length);
   const ents = S.ents.map(packEnt);
   const {seed, t, made, auto, queue, goal, cam, mode, me, wreck, tech, rq, rp, wins, wonAt, sats} = S;
-  return JSON.stringify({...statSave(), lv: S.lv, ground: [...S.ground], ...warSave(), ...armsSave(), ...trainSave(), ...carSave(), ...floorSave(), ...robotSave(), ...logicSave(), v: 1, at: Date.now(), seed, t, inv: S.creative ? {} : S.inv, creative: S.creative ? 1 : undefined, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, wins, wonAt, sats, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], wells: [...S.wells], ents});
+  return JSON.stringify({...statSave(), lv: S.lv, ground: [...S.ground], ...warSave(), ...armsSave(), ...trainSave(), ...carSave(), ...floorSave(), ...robotSave(), ...logicSave(), ...packSave(), v: 1, at: Date.now(), seed, t, inv: S.creative ? {} : S.inv, creative: S.creative ? 1 : undefined, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, wins, wonAt, sats, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], wells: [...S.wells], ents});
 }
 function loadData(str) {
   const o = JSON.parse(str); if (o.v !== 1) throw new Error('version');
   S = {...o, wires: [], mined: new Map(o.mined), wells: new Map(o.wells || []), ents: []};
-  S.lv = o.lv || {}; statInit(o); floorInit(o); resetWorld(); warInit(o); armsInit(o); trainInit(o); robotInit(o); carInit(o); logicInit(o); S.ground = new Map(o.ground || []);
+  S.lv = o.lv || {}; statInit(o); floorInit(o); resetWorld(); warInit(o); armsInit(o); trainInit(o); robotInit(o); carInit(o); logicInit(o); packInit(o); S.ground = new Map(o.ground || []);
   for (const s of o.ents) {
     if (!BUILD[s.type]) continue;
     const e = unpackEnt(s);

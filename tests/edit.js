@@ -1,6 +1,7 @@
 // Проверка отмены и копирования рецепта: node tests/edit.js
 const fs=require('fs'),vm=require('vm');const d=__dirname+'/../js/';
 const test=`
+for(const k of ['null',...Object.keys(ARMOR)])BAGMORE[k]=1e6;      // в проверках вещей больше, чем помещается
 function ok(c,m){console.log(c?'ok  ':'FAIL',m);if(!c)process.exitCode=1}
 let O;const fresh=()=>{newGame(42);S.war=false;for(let r=200;;r+=13){let g=1;for(let y=-20;y<20&&g;y++)for(let x=-5;x<45;x++){const t=tile(r+x,y);if(t.water||t.ore||wellAt(r+x,y)){g=0;break}}if(g){O=r;break}}for(const i in ITEMS)S.inv[i]=3000;for(const t in TECH)S.tech[t]=true};
 const P=(t,x,y,d=0)=>{newStep();const w=doPlace(t,O+x,y,d);if(w)ok(0,'place '+t+' '+x+','+y+' '+w);return entAt(O+x,y)};
@@ -29,4 +30,4 @@ const e=P('engine',20,0,0),d=e.d;newStep();doRotate(e);ok(e.d!==d&&!undo().why&&
 newStep();doPlace('belt',O,10,1);doPlace('belt',O+30,10,1);const r=undo((x)=>x<O+20);ok(r.why==='far'&&E(30,10),'далёкое не отменяется');ok(undo().n===2,'а вблизи отменяется всё');
 for(let i=0;i<80;i++){newStep();doPlace('belt',O+i%40,12+Math.floor(i/40),1)}ok(undoSteps().length===50,'помним 50 шагов');const s=saveData();loadData(s);ok(undoSteps().length===0,'после загрузки история пустая')}
 `;
-globalThis.process=process;vm.runInThisContext(['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);
+globalThis.process=process;vm.runInThisContext(['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','pack','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);

@@ -22,6 +22,7 @@ function doPlace(type, x, y, d) {
 function doRemove(e) {
   if (e === flight) return 'Ракета уже взлетает';
   if (e.type === 'rail' && taken(e.x, e.y)) return 'По этим рельсам идёт поезд';
+  { const c = contents(e); c[e.type] = (c[e.type] || 0) + 1; if (!bagFits(c)) return FULLBAG; }
   if (e.nodes) { if (dirty) rebuild(); syncFluids(); }       // запомнить, сколько жидкости было внутри
   const s = JSON.parse(JSON.stringify(packEnt(e))); delete s.st;
   note({k: 'remove', type: e.type, x: e.x, y: e.y, s, links: linksOf(e)}); events.sfx('remove', ...midOf(e), e.w); removeEnt(e); return null;

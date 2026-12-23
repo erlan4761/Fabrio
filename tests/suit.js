@@ -1,6 +1,7 @@
 // Проверка силовой брони, личных дронов, паукотрона и рыбы: node tests/suit.js
 const fs=require('fs'),vm=require('vm');const d=__dirname+'/../js/';
 const test=`
+for(const k of ['null',...Object.keys(ARMOR)])BAGMORE[k]=1e6;      // в проверках вещей больше, чем помещается
 function ok(c,m){console.log(c?'ok  ':'FAIL',m);if(!c)process.exitCode=1}
 let O;const fresh=()=>{newGame(42);for(let r=200;;r+=13){let g=1;for(let y=-20;y<20&&g;y++)for(let x=-10;x<60;x++){const t=tile(r+x,y);if(t.water||t.ore||wellAt(r+x,y)){g=0;break}}if(g){O=r;break}}for(let y=-20;y<20;y++)for(let x=-10;x<60;x++)chop(O+x,y);S.ncells=new Set();for(let a=-60;a<60;a++)for(let b=-60;b<60;b++)S.ncells.add(K(a,b));S.nests=[];nestGrid.clear();S.foes=[];S.me.x=O+.5;S.me.y=.5;for(const i in ITEMS)S.inv[i]=500;S.wear=null};
 const P=(t,x,y,d=0)=>{const w=place(t,O+x,y,d);if(w)ok(0,'place '+t+' '+x+','+y+' '+w);return entAt(O+x,y)},run=n=>{for(let i=0;i<n;i++)tick()};
@@ -34,5 +35,5 @@ fresh();{let p=null;for(let y=-200;y<200&&!p;y++)for(let x=-200;x<200&&!p;x++)if
 // смерть: модули ждут вместе с бронёй
 fresh();{const s=wear('modular_armor','shield_eq');s.sh=0;hitMe(9999);ok(!mySuit()&&S.suits.modular_armor.l.length===1,'броня осталась на месте гибели');const c=S.corpses[0];S.me.x=c.x;S.me.y=c.y;run(2);ok(mySuit()&&mySuit().l.length===1,'вернулась с модулями')}
 `;
-const src=['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'');
+const src=['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','pack','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'');
 vm.runInThisContext(src+test);

@@ -22,4 +22,4 @@ fresh();{for(let i=0;i<4;i++)for(let j=0;j<2;j++)P('big_pole',i*7+3,j*8-3);const
 // сохранение и отмена
 fresh();{const a=P('accumulator',0,0);a.charge=1234;const s=saveData();loadData(s);const b=entAt(O,0);ok(b.charge===1234,'заряд сохраняется');newStep();doRemove(b);undo();ok(entAt(O,0).charge===1234,'и возвращается при отмене')}
 `;
-globalThis.process=process;vm.runInThisContext(['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);
+globalThis.process=process;vm.runInThisContext(['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','pack','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);

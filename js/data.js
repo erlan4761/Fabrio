@@ -399,6 +399,7 @@ Object.assign(RECIPES, {
   const_comb: {t: .5, n: 1, in: {cable: 5, circuit: 2}}, power_switch: {t: 2, n: 1, in: {iron_plate: 5, cable: 5, circuit: 2}}, speaker: {t: 2, n: 1, in: {iron_plate: 3, stick: 4, cable: 5, circuit: 4}}
 });
 TECH.circuits = {n: 'Логические сети', cost: 100, t: 15, packs: ['red', 'green'], need: ['green'], open: ['red_wire', 'green_wire', 'const_comb', 'arith', 'decider', 'power_switch', 'speaker'], icon: 'red_wire'};
+TECH.toolbelt = {n: 'Пояс для инструментов', cost: 100, t: 30, packs: ['red', 'green'], need: ['green'], open: [], icon: 'steel_chest', note: 'Ещё 10 ячеек инвентаря'};
 const LOCK = {}; for (const t in TECH) for (const i of TECH[t].open) LOCK[i] = t;
 const KD = t => BUILD[t].kind || t;      // вид постройки без учёта уровня
 const SMELT = {

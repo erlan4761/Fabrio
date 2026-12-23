@@ -1,6 +1,7 @@
 // Проверка учёта для графиков: node tests/stats.js
 const fs=require('fs'),vm=require('vm');const d=__dirname+'/../js/';
 const test=`
+for(const k of ['null',...Object.keys(ARMOR)])BAGMORE[k]=1e6;      // в проверках вещей больше, чем помещается
 function ok(c,m){console.log(c?'ok  ':'FAIL',m);if(!c)process.exitCode=1}
 let O;const fresh=()=>{newGame(42);S.war=false;for(let r=200;;r+=13){let g=1;for(let y=-20;y<20&&g;y++)for(let x=-10;x<30;x++){const t=tile(r+x,y);if(t.water||t.ore||wellAt(r+x,y)){g=0;break}}if(g){O=r;break}}for(let y=-20;y<20;y++)for(let x=-10;x<30;x++)chop(O+x,y);for(const i in ITEMS)S.inv[i]=3000;for(const t in TECH)S.tech[t]=true;S.tech={...S.tech};statInit({})};
 const P=(t,x,y,d=0)=>{const w=place(t,O+x,y,d);if(w)ok(0,'place '+t+' '+w);return entAt(O+x,y)},run=n=>{for(let i=0;i<n;i++)tick()};
@@ -12,5 +13,5 @@ fresh();{craft('gear',3);run(120);const m=S.hist[0].reduce((q,b)=>q+(b.m.gear||0
 fresh();{for(let k=0;k<37000;k++){if(k%30===0)for(const i of Object.keys(ITEMS).slice(0,90)){made(i,1.234567);usedUp(i,2.5)}S.t++;tickStats()}const n=JSON.stringify(statSave()).length;ok(n<220000,'место в сохранении: '+Math.round(n/1024)+' КБ');ok(S.hist[3].length===2,'десятиминутных отсчётов '+S.hist[3].length)}
 fresh();{const o=JSON.parse(saveData());delete o.hist;loadData(JSON.stringify(o));run(35);ok(S.hist[0].length===1,'старое сохранение')}
 `;
-const src=['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'');
+const src=['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','pack','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'');
 vm.runInThisContext(src+test);

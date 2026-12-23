@@ -78,6 +78,7 @@ function giveJobs(n) {                  // раз в полсекунды раз
     while (miss > 0 && left-- > 0) { const p = portFor(n, 'logi_bot', c.x, c.y, 1e9), s = p && grab(stock, i, Math.min(cm, miss), c.x, c.y); if (!s) break; miss -= s.n; flyOut(p, 'logi_bot', {t: 'bring', to: c}, {[i]: s.n}, [at(s.c), at(c)]); }
   }
   if (S.tech.logistic_bots && n.ports.some(p => within(p, S.me.x, S.me.y, LOGI))) for (const i in S.wants) {
+    if (bagRoom(i) <= 0) continue;
     let miss = S.wants[i] - (S.inv[i] || 0); for (const b of S.bots) if (b.job && b.job.t === 'me') miss -= b.hold[i] || 0;
     while (miss > 0 && left-- > 0) { const p = portFor(n, 'logi_bot', S.me.x, S.me.y, 1e9), s = p && grab(all, i, Math.min(cm, miss), S.me.x, S.me.y); if (!s) break; miss -= s.n; flyOut(p, 'logi_bot', {t: 'me'}, {[i]: s.n}, [at(s.c), [S.me.x, S.me.y]]); }
   }
@@ -94,10 +95,10 @@ function homeOf(b) { let r = null, bd = 1e9; for (const p of ports) { const d = 
 function arrive(b) {                 // долетел до последней точки задания
   const j = b.job; b.job = null;
   if (j && j.t === 'build') {
-    const g = j.g; delete g.bot; if (S.ghosts.get(ghostKey(g)) === g) { S.inv[g.type] = (S.inv[g.type] || 0) + 1; const why = place(g.type, g.x, g.y, g.d); if (why) { S.inv[g.type]--; if (cantPlace(g.type, g.x, g.y, g.d)) S.ghosts.delete(ghostKey(g)); } else { b.hold = {}; finish(g); events.sfx('place', b.x, b.y); } }
+    const g = j.g; delete g.bot; if (S.ghosts.get(ghostKey(g)) === g) { const was = entAt(g.x, g.y)?.type; S.inv[g.type] = (S.inv[g.type] || 0) + 1; const why = place(g.type, g.x, g.y, g.d); if (why) { S.inv[g.type]--; if (cantPlace(g.type, g.x, g.y, g.d)) S.ghosts.delete(ghostKey(g)); } else { b.hold = {}; if (was && S.inv[was] > 0 && !S.creative) { S.inv[was]--; b.hold[was] = 1; } finish(g); events.sfx('place', b.x, b.y); } }
   } else if (j && j.t === 'fix') { const e = j.e; delete e.bot; if (!e.dead) { e.hp = Math.min(maxHp(e), (e.hp ?? maxHp(e)) + 600); if (e.hp >= maxHp(e)) delete e.hp; b.hold = {}; } }
   else if (j && j.t === 'take') { const e = j.e; delete e.bot; if (!e.dead && e.mark && !(e.type === 'rail' && taken(e.x, e.y))) { b.hold = takeDown(e); events.sfx('remove', b.x, b.y); } }
-  else if (j && j.t === 'me') { for (const i in b.hold) give(i, b.hold[i]); b.hold = {}; }
+  else if (j && j.t === 'me') { for (const i in b.hold) { const n = Math.min(b.hold[i], bagRoom(i)); if (n > 0) { give(i, n); if (!(b.hold[i] -= n)) delete b.hold[i]; } } }
   else if (j) { const c = j.to; if (!c.dead) for (const i in b.hold) { const n = Math.min(b.hold[i], room(c, i)); if (n > 0) { c.inv[i] = (c.inv[i] || 0) + n; if (!(b.hold[i] -= n)) delete b.hold[i]; } } }
   if (loaded(b) && !b.own) {                   // лишнее отнести в хранилище, а если его нет, отдать игроку
     const n = homeOf(b)?.bn, i = Object.keys(b.hold)[0], c = !b.gave && n && n.chests.filter(q => q.type === 'storage' && room(q, i) > 0).sort((p, q) => Math.hypot(p.x - b.x, p.y - b.y) - Math.hypot(q.x - b.x, q.y - b.y))[0];

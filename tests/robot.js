@@ -1,6 +1,7 @@
 // Проверка чертежей и роботов: node tests/robot.js
 const fs=require('fs'),vm=require('vm');const d=__dirname+'/../js/';
 const test=`
+for(const k of ['null',...Object.keys(ARMOR)])BAGMORE[k]=1e6;      // в проверках вещей больше, чем помещается
 function ok(c,m){console.log(c?'ok  ':'FAIL',m);if(!c)process.exitCode=1}
 let O;const fresh=()=>{newGame(42);S.war=false;for(let r=200;;r+=2){let g=1;for(let y=-24;y<26&&g;y++)for(let x=-6;x<60;x++){const t=tile(r+x,y);if(t.water||t.ore||wellAt(r+x,y)){g=0;break}}if(g){O=r;break}}for(let y=-24;y<26;y++)for(let x=-6;x<60;x++)chop(O+x,y);for(const i in ITEMS)S.inv[i]=3000;for(const t in TECH)S.tech[t]=true;S.me.x=O+5;S.me.y=5};
 const P=(t,x,y,d=0)=>{const w=doPlace(t,O+x,y,d);if(w)ok(0,'place '+t+' '+x+','+y+' '+w);return entAt(O+x,y)};
@@ -30,4 +31,4 @@ delete q.inv.iron_plate;const t1=all();run(3);removeEnt(p);run(1);ok(!S.bots.len
 {base();P('roboport',50,0);P('requester',55,3);run(.1);ok(botNets.length===1&&botNets[0].ports.length===2&&botNets[0].chests.length===3,'две станции в одной сети')}
 {fresh();const o=JSON.parse(saveData());for(const k of ['prints','ghosts','bots','trains'])delete o[k];loadData(JSON.stringify(o));run(1);ok(S.ghosts.size===0&&!S.bots.length,'старое сохранение открывается')}
 `;
-globalThis.process=process;vm.runInThisContext(['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);
+globalThis.process=process;vm.runInThisContext(['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','pack','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);

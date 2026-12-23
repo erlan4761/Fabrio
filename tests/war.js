@@ -1,6 +1,7 @@
 // Проверка врагов и обороны: node tests/war.js
 const fs=require('fs'),vm=require('vm');const d=__dirname+'/../js/';
 const test=`
+for(const k of ['null',...Object.keys(ARMOR)])BAGMORE[k]=1e6;      // в проверках вещей больше, чем помещается
 function ok(c,m){console.log(c?'ok  ':'FAIL',m);if(!c)process.exitCode=1}
 const run=(s,f)=>{for(let i=0;i<s*30;i++){tick();f&&f()}};
 const flat=()=>{for(let r=100;;r+=13){let g=1;for(let y=-20;y<20&&g;y++)for(let x=-10;x<50;x++)if(tile(r+x,y).water){g=0;break}if(g)return r}};
@@ -43,4 +44,4 @@ setWar(false);S.pol.set(polKey(0,0),500);run(5);ok(!S.foes.length&&!S.wait.lengt
 // скорость: 120 жуков, 300 стен, 20 турелей
 fresh();{for(let i=0;i<300;i++)P('wall',i%50-5,10+Math.floor(i/50));for(let i=0;i<20;i++)P('turret',i*2,0);for(let i=0;i<120;i++)spawn(2,{k:'hive',x:O+20,y:-10},'a').path=[[O+11,1]];const t=Date.now();run(5);ok((Date.now()-t)/150<4,'ms per tick in a big fight '+(Date.now()-t)/150)}
 `;
-globalThis.process=process;vm.runInThisContext(['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);
+globalThis.process=process;vm.runInThisContext(['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','pack','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);

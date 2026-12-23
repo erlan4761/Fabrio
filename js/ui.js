@@ -85,18 +85,22 @@ function removeAt(x, y, tap) {
   if (hit) { if (!tap) return; const c = carPos(hit.t, hit.k); if (Math.hypot(c.x - S.me.x, c.y - S.me.y) > REACH) return refuse(FAR); if (hit.t.v) return refuse('Поезд едет, дождитесь остановки'); dropCar(hit.t, hit.k ? hit.t.cars.length - 1 : 0); play('remove'); return; }
   const [a, b] = toTile(x, y).map(Math.floor), e = entAt(a, b), gh = !e && ghostAt(a, b); if (tap && inWreck(a, b)) { if (distRect(WRECK.x, WRECK.y, WRECK.w, WRECK.h) > REACH) refuse(FAR); else scrapWreck(); return; }
   if (gh) { S.ghosts.delete(ghostKey(gh)); buzz(); return; }
-  if (!e && floorAt(a, b)) { if (distTile(a, b) > REACH) { if (tap) refuse(FAR); } else if (takeFloor(a, b)) { play('remove'); buzz(); } return; }
+  if (!e && floorAt(a, b)) { if (distTile(a, b) > REACH) { if (tap) refuse(FAR); } else if (!bagRoom(floorAt(a, b))) { if (tap) refuse(FULLBAG); } else if (takeFloor(a, b)) { play('remove'); buzz(); } return; }
   if (e && farEnt(e)) { if (!tap && e.mark) return; if (markFar(e)) buzz(); else refuse(FAR); return; } if (e) { const why = doRemove(e); if (why) { refuse(why); return; } if (ui.sel === e) closeSheet(); buzz(); }
 }
 // ---------- чертежи ----------
 function printAt(x, y) { const p = ui.print, [a, b] = toTile(x, y); let q = [Math.round(a - p.w / 2), Math.round(b - p.h / 2)]; if (p.rails) q = q.map(v => Math.round(v / 2) * 2); return q; }
 function boxTo(x, y) { const [a, b] = toTile(g1.x, g1.y).map(Math.floor), [c, d] = toTile(x, y).map(Math.floor); return [Math.min(a, c), Math.min(b, d), Math.max(a, c) + 1, Math.max(b, d) + 1]; }
 function boxDone(q) {
+  if (ui.frame === 'up') {
+    const r = upgrade(S.ents.filter(e => { const [x, y] = midE(e); return x > q[0] && x < q[2] && y > q[1] && y < q[3]; })), lack = Object.keys(r.lack); if (!r.n && !r.ghosts) return refuse('Улучшать здесь нечего'); buzz(); play('place');
+    toast([r.n && `Улучшено: ${r.n}`, r.ghosts && `Отмечено: ${r.ghosts}`, lack.length && 'В инвентаре нет: ' + lack.map(i => ITEMS[i].n.toLowerCase()).join(', ')].filter(Boolean).join('. ')); return;
+  }
   if (ui.frame === 'raze') {
-    let n = 0, m = 0, far = 0; const inside = (x, y) => x > q[0] && x < q[2] && y > q[1] && y < q[3];
+    let n = 0, m = 0, far = 0, full = 0; const inside = (x, y) => x > q[0] && x < q[2] && y > q[1] && y < q[3];
     for (const g of [...S.ghosts.values()]) { const [w, h] = dims(g.type, g.d); if (inside(g.x + w / 2, g.y + h / 2)) { S.ghosts.delete(ghostKey(g)); n++; } }
-    for (const e of S.ents.filter(e => inside(...midE(e)))) { if (!farEnt(e)) { if (!doRemove(e)) n++; } else if (e.mark || markFar(e)) m++; else far++; }
-    if (n) play('remove'); if (n || m || far) toast([n && `Снесено: ${n}`, m && `Снесут роботы: ${m}`, far && `Не дотянуться: ${far}`].filter(Boolean).join('. ')); return;
+    for (const e of S.ents.filter(e => inside(...midE(e)))) { if (!farEnt(e)) { const w = doRemove(e); if (!w) n++; else if (w === FULLBAG) full++; } else if (e.mark || markFar(e)) m++; else far++; }
+    if (n) play('remove'); if (n || m || far || full) toast([full && `Нет места в инвентаре для ${full}`, n && `Снесено: ${n}`, m && `Снесут роботы: ${m}`, far && `Не дотянуться: ${far}`].filter(Boolean).join('. ')); return;
   }
   const p = capture(...q); if (!p) return refuse('Здесь нет построек. Обведите кусок завода');
   usePrint(p); play('set'); toast('Скопировано. Теперь нажмите, где поставить');
@@ -121,10 +125,14 @@ const stepOf = i => Math.max(1, Math.round(ITEMS[i].stack / 10));
 function wantHTML(o) { return Object.keys(o).map(i => `<div class="rec"><div class="box">${img(i)}</div><div class="t"><strong>${ITEMS[i].n}</strong><span class="dim2">держать ${o[i]}</span></div><div class="btns"><button data-ri="${i}" data-rn="-1" aria-label="Меньше">−</button><button data-ri="${i}" data-rn="1" aria-label="Больше">+</button></div></div>`).join('') + '<div class="row"><button data-page="ask">Добавить предмет</button></div>'; }
 function askHTML(o) { const ok = Object.keys(ITEMS).filter(i => !FLUIDS[i] && !o[i] && unlocked(i)); return `<div class="deep"><div class="slots8">${ok.map(i => `<button data-ri="${i}" data-rn="1" class="sl" aria-label="${ITEMS[i].n}">${img(i)}</button>`).join('')}</div></div><div class="row"><button data-page="">Назад</button></div>`; }
 function wantClick(o, i, n) { const v = (o[i] || 0) + n * stepOf(i); if (v > 0) o[i] = v; else delete o[i]; if (ui.page) { ui.page = ''; $('body').scrollTop = 0; } }
+function upHTML() {
+  const rows = Object.keys(UPS).map(f => { const l = UPS[f][1].filter(unlocked), g = upGoal(f); return l.length < 2 ? '' : `<h3>${UPS[f][0]}</h3><div class="chips">${l.map(i => `<button data-up="${f}" data-ut="${i}" class="${g === i ? 'on' : ''}" aria-pressed="${g === i}" aria-label="${ITEMS[i].n}">${img(i)}<b>${S.inv[i] ? num(S.inv[i]) : ''}</b></button>`).join('')}<button data-up="${f}" data-ut="" class="${g ? '' : 'on'}" aria-pressed="${!g}" aria-label="Не трогать">✕</button></div>`; }).join('');
+  return `<p class="dim2">Выберите, чем заменить старое. Крестик оставляет как есть.</p>${rows || '<p>Пока открыт только первый уровень построек. Следующие даёт наука.</p>'}<div class="row">${rows ? '<button data-a="up" class="go">Обвести участок</button>' : ''}<button data-page="">Назад</button></div><p class="dim2">Рядом с вами постройки меняются сразу, с тем же содержимым и настройками. Дальние отмечаются, их заменят роботы.</p>`;
+}
 function plansHTML() {
-  if (ui.page === 'ask') return askHTML(S.wants);
+  if (ui.page === 'ask') return askHTML(S.wants); if (ui.page === 'up') return upHTML();
   const m = {}; for (const g of S.ghosts.values()) m[g.type] = (m[g.type] || 0) + 1;
-  return `<div class="mlist"><button data-a="grab" class="go">Скопировать участок</button><button data-a="raze">Снести участок</button></div>
+  return `<div class="mlist"><button data-a="grab" class="go">Скопировать участок</button><button data-page="up">Улучшить участок</button><button data-a="raze">Снести участок</button></div>
   ${S.ghosts.size ? `<h3>Ждут постройки: ${S.ghosts.size}</h3>${partsOf(m)}<p class="dim2">Красным отмечено то, чего не хватает в инвентаре.</p><div class="row"><button data-a="noghost">Убрать призраков</button></div>` : ''}
   <h3>Сохранённые чертежи</h3>${S.prints.map((p, k) => `<div class="rec"><button class="pic" data-pu="${k}" aria-label="Поставить чертёж ${k + 1}">${picOf(p)}</button><div class="t"><strong>Чертёж ${k + 1}, ${p.w} на ${p.h}</strong>${partsOf(needs(p))}</div><button data-pd="${k}" class="ic" aria-label="Удалить чертёж ${k + 1}">${CROSS}</button></div>`).join('') || '<p class="dim2">Скопируйте участок и нажмите «Сохранить», чтобы чертёж остался здесь.</p>'}
   ${S.tech.logistic_bots ? `<h3>Роботы приносят мне</h3><p class="dim2">Работает в оранжевой зоне дронстанции, вещи берутся из сундуков снабжения и хранилищ.</p>${wantHTML(S.wants)}` : ''}`;
@@ -216,6 +224,7 @@ function up(ev) {
   else if (g.mode === 'pan' && !g.moved && !dug) {
     const e = entAt(tx, ty), t = tile(tx, ty);
     const gh = !e && ghostAt(tx, ty); if (gh) { tapGhost(gh); bar(); return; }
+    if (distTile(tx, ty) < REACH && S.ground.has(K(tx, ty)) && !bagRoom(S.ground.get(K(tx, ty)))) return refuse(FULLBAG);
     if (distTile(tx, ty) < REACH && pickUp(tx, ty)) { play('got'); buzz(); bar(); return; }
     if (inWreck(tx, ty)) { openSheet('story'); return; }
     const wh = carAt(...toTile(px(ev), py(ev))); if (wh) { openCar(wh); bar(); return; }
@@ -236,7 +245,7 @@ for (const t of ['gesturestart', 'dblclick']) document.addEventListener(t, e => 
 document.addEventListener('touchmove', e => { if (!e.target.closest('.scroll')) e.preventDefault(); }, {passive: false});
 const keys = new Set(); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 addEventListener('keydown', e => { if (!playing) return; if (e.target.id === 'say') { if (e.key === 'Enter') { logicClick('y', ui.sel); drawSheet(true); } return; } if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); undoLast(); return; } keys.add(e.code); if (e.key === 'Alt') { e.preventDefault(); if (!e.repeat) flipInfo(true); } if (e.code === 'KeyR') turn(); if (e.code === 'Escape' || e.code === 'KeyQ') { setBuild(null); closeSheet(); } if (e.code === 'KeyE') openSheet('craft'); if (e.code === 'KeyM') openSheet('map'); if (e.code === 'KeyB') openSheet('plans'); if (e.code === 'KeyP') openSheet('stat'); if (e.code === 'Space') e.preventDefault(); });
-function scrapWreck() { breakWreck(); play('remove'); toast('Обломки разобраны, материалы в инвентаре'); }
+function scrapWreck() { if (!bagFits(SCRAP)) return refuse(FULLBAG); breakWreck(); play('remove'); toast('Обломки разобраны, материалы в инвентаре'); }
 function digging(dt) {
   if (S.drive) { ui.mine = null; if (g1 && g1.dig) { g1.dig = null; g1.moved = true; } return; }      // из машины не копают
   let x, y;
@@ -255,6 +264,7 @@ function digging(dt) {
   }
   if (!ui.mine) ui.mine = {x, y, q: 0};
   const t = tile(x, y); const scrap = inWreck(x, y); const fish = fishAt(x, y, t); if (!handOre(t) && !t.tree && !scrap && !fish) { ui.mine = null; if (g1) g1.dig = null; return; }
+  if (!scrap && !(bagRoom(fish ? 'fish' : t.tree ? 'wood' : ORES[t.ore]) > 0)) { complain(FULLBAG); ui.mine = null; if (g1) { g1.dig = null; g1.moved = true; } ui.act = false; return; }
   if ((ui.mine.s = (ui.mine.s || 0) - dt) <= 0) { ui.mine.s = .3; play(t.tree && !scrap ? 'chop' : 'pick', x, y); }
   if ((ui.mine.q += dt * (S.tech.axe ? 2 : 1) / (scrap ? 3 : t.tree ? .5 : .65)) >= 1) { ui.mine.q = 0; if (scrap) scrapWreck(); else if (fish) catchFish(x, y); else if (t.tree) { chop(x, y); made('wood', 4); } else { const i = mineTile(x, y); give(i, 1); made(i, 1); } play('got'); buzz(); }
 }
@@ -355,7 +365,7 @@ function bar() {
   setHTML($('slots'), own.map(i => `<button data-b="${i}" class="slot${ui.build === i || ui.wire === i ? ' on' : ''}" aria-label="${ITEMS[i].n}">${img(i)}<b>${num(S.inv[i] || 0)}</b></button>`).join('') + '<div class="slot empty"></div>'.repeat(Math.max(0, 12 - own.length)));
   $('tools').hidden = !ui.build && !ui.wire && !ui.remove && !ui.paste && !ui.print && !ui.frame; $('keep').hidden = !ui.print || S.prints.includes(ui.print); $('undo').disabled = !undoSteps().length; $('turn').hidden = !ui.print && (!ui.build || !BUILD[ui.build].dir);
   $('remove').classList.toggle('on', ui.remove);
-  $('hint').textContent = ui.wire ? wireHint() : ui.frame ? (ui.frame === 'raze' ? 'Снос участка' : 'Копирование') + ': обведите постройки пальцем' : ui.print ? 'Чертёж: нажмите, где поставить' : ui.remove ? 'Снос: нажмите или проведите по постройкам' : ui.paste ? `${nameOf(ui.paste)}: нажмите на машины или проведите по ним` : ui.build ? ITEMS[ui.build].n + (isCar(ui.build) ? ': нажмите на рельсы' : KD(ui.build) === 'pole' ? ': нажмите или ведите пальцем' : BUILD[ui.build].line || ui.build === 'rail' ? ': ведите пальцем' : ': нажмите, где поставить') : '';
+  $('hint').textContent = ui.wire ? wireHint() : ui.frame ? (ui.frame === 'raze' ? 'Снос участка' : ui.frame === 'up' ? 'Улучшение' : 'Копирование') + ': обведите постройки пальцем' : ui.print ? 'Чертёж: нажмите, где поставить' : ui.remove ? 'Снос: нажмите или проведите по постройкам' : ui.paste ? `${nameOf(ui.paste)}: нажмите на машины или проведите по ним` : ui.build ? ITEMS[ui.build].n + (isCar(ui.build) ? ': нажмите на рельсы' : KD(ui.build) === 'pole' ? ': нажмите или ведите пальцем' : BUILD[ui.build].line || ui.build === 'rail' ? ': ведите пальцем' : ': нажмите, где поставить') : '';
   $('joy').hidden = S.mode === 3; $('act').hidden = S.mode !== 2 || !!ui.build || !!ui.wire || ui.remove || !!ui.paste || !!ui.print || !!ui.frame;
   setHTML($('act'), !ui.near ? 'Действие' : ui.near.e ? 'Открыть' : inWreck(ui.near.x, ui.near.y) ? 'Разобрать' : tile(ui.near.x, ui.near.y).tree ? 'Рубить' : fishAt(ui.near.x, ui.near.y) ? 'Ловить' : 'Копать'); $('act').classList.toggle('off', !ui.near);
   $('turnarrow').style.transform = `rotate(${ui.dir * 90}deg)`;
@@ -402,7 +412,7 @@ const amount = n => ui.amt === 'all' ? n : ui.amt === 'half' ? Math.ceil(n / 2) 
 const amtHTML = () => `<div class="amt"><span>Сколько</span>${AMT.map(([k, t]) => `<button data-am="${k}" class="${ui.amt === k ? 'on' : ''}" aria-pressed="${ui.amt === k}">${t}</button>`).join('')}</div>`;
 function setAmt(k) { ui.amt = k; try { localStorage.setItem('fabrio-amount', k); } catch {} }
 function takeOut(e, g, i) {
-  const o = e[g]; if (!o) return; const one = /^(fuel|in|out|out2|cell|ammo)$/.test(g), have = one ? o.i === i ? o.n : 0 : o[i] || 0, n = amount(have); if (!n) return;
+  const o = e[g]; if (!o) return; const one = /^(fuel|in|out|out2|cell|ammo)$/.test(g), have = one ? o.i === i ? o.n : 0 : o[i] || 0, n = Math.min(amount(have), bagRoom(i)); if (!n) return have ? refuse(FULLBAG) : undefined;
   if (one) { if (!(o.n -= n)) e[g] = null; } else if (!(o[i] -= n)) delete o[i]; give(i, n);
 }
 // Стороны разделителя словами, как они видны на экране
@@ -504,7 +514,7 @@ function craftHTML() {
 // Инвентарь ячейками: предмет занимает столько ячеек, сколько в нём стопок
 const ABOUT = {
   red_wire: 'Возьмите в руку, нажмите одну постройку, потом другую. Повторное соединение снимает провод. Красный и зелёный несут сигналы отдельно, условия их складывают.', green_wire: 'То же, что красный, но вторая независимая линия: на одной постройке могут быть оба.',
-  modular_armor: 'Внутри сетка 5 на 5 для модулей.', power_armor: 'Внутри сетка 7 на 7 для модулей.', power_armor2: 'Внутри сетка 10 на 10 для модулей.', fish: 'Плавает в озёрах, ловится пальцем. Лечит 80 здоровья. Нужна паукотрону.',
+  modular_armor: 'Внутри сетка 5 на 5 для модулей. Ещё 10 ячеек инвентаря.', power_armor: 'Внутри сетка 7 на 7 для модулей. Ещё 20 ячеек инвентаря.', power_armor2: 'Внутри сетка 10 на 10 для модулей. Ещё 30 ячеек инвентаря.', fish: 'Плавает в озёрах, ловится пальцем. Лечит 80 здоровья. Нужна паукотрону.',
   solar_eq: 'Модуль брони. Днём даёт 30 кВт.', fusion_eq: 'Модуль брони. Всегда даёт 750 кВт, топливо не нужно.', battery_eq: 'Модуль брони. Запасает 20 МДж.', battery_eq2: 'Модуль брони. Запасает 100 МДж.', shield_eq: 'Модуль брони. Держит 50 урона, заряжается сам.', shield_eq2: 'Модуль брони. Держит 150 урона, заряжается сам.',
   exo_eq: 'Модуль брони. На 30% быстрее шаг, на ходу берёт 200 кВт.', port_eq: 'Модуль брони. До 10 строительных роботов из инвентаря строят призраки, чинят и сносят вокруг вас на 15 клеток.', port_eq2: 'Модуль брони. До 25 строительных роботов из инвентаря на 20 клеток вокруг.', laser_eq: 'Модуль брони. Сам бьёт жуков лазером на 15 клеток.',
   zap_eq: 'Модуль брони. По кнопке с молнией бьёт током и отбрасывает жуков вокруг. Нужны пульт и 4 МДж.', zap_remote: 'Включает разрядную защиту. Выбирается как капсула, рядом с кнопкой огня.', night_eq: 'Модуль брони. Ночью видно почти как днём.', belt_eq: 'Модуль брони. Конвейеры больше не везут вас.', spider_remote: 'Откройте карту, нажмите «Паукотрон» и укажите, куда ему идти.',
@@ -523,10 +533,11 @@ function pickRow() {
 const aboutItem = q => { const d = ITEMS[q], a = []; if (BUILD[q]) a.push(BUILD[q].d); if (d.fuel) a.push(`Топливо: ${d.fuel / 1000} МДж.`); if (ARMOR[q]) a.push(`Гасит ${ARMOR[q][0]} урона и ещё ${ARMOR[q][1] * 100}%. Лучшая броня надета сама.`); if (GUNS[q]) a.push(`Стреляет на ${GUNS[q].range} клеток.${GUNS[q].shot ? ' Бьёт веером, лучше всего вблизи.' : ''} Кнопка огня появится рядом с врагами.`); if (SHELLS[q]) a.push(`${SHELLS[q][0]} дробин по ${SHELLS[q][1]} урона. Подходит к дробовикам.`); if (AMMO[q]) a.push(`Урон ${AMMO[q]}. Подходит к оружию и турелям.`); if (MODS[q]) a.push('Вставляется в машины.'); if (ABOUT[q]) a.push(ABOUT[q]); const to = Object.keys(RECIPES).filter(r => RECIPES[r].in[q] && unlocked(r)).slice(0, 8); return `<p class="dim2">${a.join(' ')}</p>${to.length ? `<div class="opens"><span>Нужен для:</span>${to.map(r => img(r)).join('')}</div>` : ''}`; };
 function bagHTML() {
   const cells = []; for (const i of bagList()) { let n = S.inv[i]; const st = ITEMS[i].stack; for (let k = 0; n > 0 && k < 40; k++) { const q = k === 39 ? n : Math.min(n, st); cells.push([i, q]); n -= q; } }
-  const total = Math.max(80, Math.ceil(cells.length / 8) * 8), i = S.inv[ui.item] > 0 ? ui.item : null; ui.item = i;
+  const size = bagSize(), used = bagUsed(), total = Math.max(size, cells.length), i = S.inv[ui.item] > 0 ? ui.item : null; ui.item = i;
   const wear = [['Броня', worn()], ['Оружие', gun()], ['Патроны', gun() && ammoFor(gun())]];
   return `<div class="worn">${wear.map(([n, q]) => { const arm = n === 'Броня' && q && (GRIDS[q] || armors().length > 1), pick = arm || n === 'Оружие' && guns().length > 1; return `<div><${pick ? arm ? 'button data-a="suit" aria-label="Открыть броню"' : 'button data-a="gun" aria-label="Сменить оружие"' : 'div'} class="sl${q ? '' : ' empty'}">${q ? img(q) : ''}</${pick ? 'button' : 'div'}><span>${arm ? GRIDS[q] ? 'Модули' : 'Сменить' : pick ? 'Сменить' : n}</span></div>`; }).join('')}<div class="hp"><span>Здоровье ${Math.ceil(S.hp)} из ${HP}</span><div class="prog"><i style="width:${S.hp / HP * 100}%"></i></div></div></div>${pickRow()}
   <div class="tip about">${i ? `<strong>${ITEMS[i].n}: ${S.inv[i]}</strong>${aboutItem(i)}${i === 'fish' ? `<div class="row"><button data-a="eat" class="go" ${S.hp < HP ? '' : 'disabled'}>Съесть</button></div>` : ''}${GRIDS[i] && !BUILD[i] && i === worn() ? '<div class="row"><button data-a="suit" class="go">Модули</button></div>' : ''}${BUILD[i] || WIRE[i] ? `<div class="row"><button data-put="${i}" class="go">${WIRE[i] ? 'Соединять' : 'Строить'}</button></div>` : ''}` : `<p>${cells.length ? 'Нажмите на предмет, чтобы узнать о нём. Второе нажатие берёт постройку в руку.' : 'Пусто. Удерживайте палец на руде или дереве, чтобы собрать ресурсы.'}</p>`}</div>
+  <p class="${used > size ? 'no' : 'dim2'}">Занято ${used} из ${size} ячеек${used > size ? '. Уберите лишнее в сундуки, иначе новое не взять' : ''}</p>
   <div class="deep"><div class="slots8">${cells.map(([q, n]) => `<button class="sl${q === i ? ' sel' : ''}" data-i="${q}" aria-label="${ITEMS[q].n}">${img(q)}<b>${num(n)}</b></button>`).join('')}${'<div class="sl empty"></div>'.repeat(total - cells.length)}</div></div>`;
 }
 // Каталог творческого режима: все предметы по вкладкам, каждого сколько угодно
@@ -602,10 +613,11 @@ function carClick(q) {
   else if (q.cr === 'ride') { if (S.drive === c.id) { getOut(); closeSheet(); } else hopOn(c); }
   else if (q.cr === 'gun') c.gun = {mg: 'fire', fire: 'cannon'}[c.gun] || 'mg';
   else if (q.cr === 'fix') { if (S.inv.repair > 0) { S.inv.repair--; c.hp = Math.min(CARS[c.k].hp, c.hp + 600); } }
+  else if (q.cr === 'pack' && !bagFits({...c.inv, [c.k]: 1})) refuse(FULLBAG);
   else if (q.cr === 'pack') { packCar(c); play('remove'); closeSheet(); }
   else if (q.t) takeOut(c, 'fuel', q.t);
   else if (q.cf) { const n = Math.min(amount(S.inv[q.cf] || 0), slotRoom(c.fuel, q.cf, ITEMS[q.cf].stack)); if (n > 0) { S.inv[q.cf] -= n; c.fuel = {i: q.cf, n: (c.fuel ? c.fuel.n : 0) + n}; } else if (c.fuel && c.fuel.i !== q.cf) refuse('Сначала заберите прежнее топливо'); }
-  else if (q.ct) { const n = amount(c.inv[q.ct] || 0); if (n > 0) { give(q.ct, n); if (!(c.inv[q.ct] -= n)) delete c.inv[q.ct]; } }
+  else if (q.ct) { const n = Math.min(amount(c.inv[q.ct] || 0), bagRoom(q.ct)); if (!n && c.inv[q.ct]) refuse(FULLBAG); if (n > 0) { give(q.ct, n); if (!(c.inv[q.ct] -= n)) delete c.inv[q.ct]; } }
   else if (q.cp) { const n = Math.min(amount(S.inv[q.cp] || 0), trunkRoom(c, q.cp)); if (n > 0) { S.inv[q.cp] -= n; c.inv[q.cp] = (c.inv[q.cp] || 0) + n; } }
 }
 function trainClick(q) {
@@ -618,11 +630,11 @@ function trainClick(q) {
   else if (q.tf) { for (const c of t.cars) if (c.type === 'loco') { const n = Math.min(amount(S.inv[q.tf] || 0), room(c, q.tf, true)); if (n > 0) { S.inv[q.tf] -= n; put(c, q.tf, n); break; } } }
   else if (q.am) setAmt(q.am);
   else if (q.ts) { let n = amount(S.inv[q.ts] || 0); for (const c of t.cars) if (n > 0 && c.type === 'arty_wagon') { const m = Math.min(n, room(c, q.ts, true)); if (m > 0) { n -= m; S.inv[q.ts] -= m; put(c, q.ts, m); } } }
-  else if (q.tt) { let n = amount(t.cars.reduce((a, c) => a + (c.inv && c.inv[q.tt] || 0), 0)); for (const c of t.cars) if (n > 0 && c.inv && c.inv[q.tt]) { const m = Math.min(n, c.inv[q.tt]); n -= m; give(q.tt, m); if (!(c.inv[q.tt] -= m)) delete c.inv[q.tt]; } }
+  else if (q.tt) { let n = Math.min(bagRoom(q.tt), amount(t.cars.reduce((a, c) => a + (c.inv && c.inv[q.tt] || 0), 0))); if (!n) refuse(FULLBAG); for (const c of t.cars) if (n > 0 && c.inv && c.inv[q.tt]) { const m = Math.min(n, c.inv[q.tt]); n -= m; give(q.tt, m); if (!(c.inv[q.tt] -= m)) delete c.inv[q.tt]; } }
   else if (q.tz) { const c = t.cars[+q.tz]; if (c && !t.v) { c.vol = 0; c.liq = null; } }
   else if (q.tr === 'auto') { t.auto = !t.auto; t.once = false; t.try = 0; }
   else if (q.tr === 'ride') { if (S.ride === t.id) getOff(); else { if (S.drive) getOut(); getOn(t); closeSheet(); toast('Вы в поезде. Чтобы выйти на остановке, двиньте джойстик'); } }
-  else if (q.tr === 'drop') { const k = Math.max(...t.cars.map((c, i) => c.type === 'loco' ? 0 : i)); dropCar(t, k); play('remove'); }
+  else if (q.tr === 'drop') { const k = Math.max(...t.cars.map((c, i) => c.type === 'loco' ? 0 : i)); if (!bagFits({...(t.cars[k].inv || {}), [t.cars[k].type]: 1})) return refuse(FULLBAG); dropCar(t, k); play('remove'); }
 }
 function drawSheet(force) {
   if (!ui.sheet || (held && !force)) return;
@@ -633,7 +645,7 @@ function drawSheet(force) {
   } else if (ui.sheet === 'sci') {
     t = 'Исследования'; h = sciHTML();
   } else if (ui.sheet === 'plans') {
-    t = ui.page ? 'Что приносить' : 'Чертежи'; h = plansHTML();
+    t = ui.page === 'up' ? 'Улучшение' : ui.page ? 'Что приносить' : 'Чертежи'; h = plansHTML();
   } else if (ui.sheet === 'map') {
     t = 'Карта'; h = `<canvas id="map"></canvas><div class="row"><button data-z=".7">Дальше</button><button data-z="1.45">Ближе</button>${S.inv.arty_remote > 0 && (has('arty') || S.trains.some(t => t.cars.some(c => c.type === 'arty_wagon'))) ? `<button data-a="aim" class="${ui.aim === true ? 'on' : ''}">Прицел</button>${S.aims.length ? `<button data-a="unaim">Отменить цели: ${S.aims.length}</button>` : ''}` : ''}${S.inv.spider_remote > 0 ? spiders().map((c, k, l) => `<button data-spi="${c.id}" class="${ui.aim === c.id ? 'on' : ''}">Паукотрон${l.length > 1 ? ' ' + (k + 1) : ''}</button>`).join('') : ''}</div><p class="legend"><span><i style="background:#fff"></i>вы</span><span><i style="background:#f0562e"></i>обломки</span><span><i style="background:#ff2f5e"></i>гнёзда и жуки</span><span><i style="background:#d82814aa"></i>дым завода</span><span><i style="background:#6eff3c"></i>уран</span><span><i style="background:#1a0f1f;box-shadow:0 0 0 2px #c79be0"></i>нефть</span></p><p class="dim2">${S.war ? `Дым притягивает жуков. Развитие жуков: ${Math.round(S.evo * 100)}%, убито ${S.kills}, гнёзд уничтожено ${S.hives}.` : 'Враги выключены в меню.'}</p>`;
   } else if (ui.sheet === 'car') {
@@ -733,9 +745,10 @@ $('body').addEventListener('click', ev => {
   else if (q.ri) wantClick(ui.sheet === 'plans' ? S.wants : e.req, q.ri, +q.rn);
   else if (q.pu) return usePrint(S.prints[+q.pu]);
   else if (q.pd) { S.prints.splice(+q.pd, 1); toast('Чертёж удалён'); }
-  else if (q.a === 'grab' || q.a === 'raze') { setBuild(null); closeSheet(); ui.frame = q.a === 'raze' ? 'raze' : 'copy'; bar(); return; }
+  else if (q.a === 'grab' || q.a === 'raze' || q.a === 'up') { setBuild(null); closeSheet(); ui.frame = q.a === 'grab' ? 'copy' : q.a; bar(); return; }
+  else if (q.up) S.ups[q.up] = q.ut;
   else if (q.a === 'noghost') { S.ghosts.clear(); toast('Призраки убраны'); }
-  else if (q.a === 'take') { for (const k of ['out', 'out2']) if (e[k]) { give(e[k].i, e[k].n); e[k] = null; } }
+  else if (q.a === 'take') { for (const k of ['out', 'out2']) if (e[k]) { const n = Math.min(e[k].n, bagRoom(e[k].i)); if (!n) { refuse(FULLBAG); break; } give(e[k].i, n); if (!(e[k].n -= n)) e[k] = null; } }
   else if (q.a === 'pick') { ui.picking = true; $('body').scrollTop = 0; }
   else if (q.a === 'rot') rotateSel(e);
   else if (q.a === 'flush') flushNet(e.nodes.p.net);
@@ -773,7 +786,7 @@ function hud(now) {
   else $('goalt').textContent = done ? 'Завод работает' : `Цель ${S.goal + 1} из ${GOALS.length}`; if (!S.creative) $('goal').textContent = done ? 'Все цели выполнены. Завод можно развивать дальше' : GOALS[S.goal][0];
   const rc = S.ride ? null : driven() || nearCar(4); $('ride').hidden = !rc || (!S.drive && !!ui.build); if (rc) $('ride').textContent = (S.drive ? {car: 'Выйти из машины', tank_car: 'Выйти из танка', spidertron: 'Выйти из паукотрона'} : {car: 'Сесть в машину', tank_car: 'Сесть в танк', spidertron: 'Сесть в паукотрона'})[rc.k];
   const q = S.queue[0];
-  $('queue').hidden = !q; if (q) { setHTML($('queue'), `${img(q.item)}<span>${S.queue.length > 1 ? 'ещё ' + (S.queue.length - 1) : ''}</span><i></i>`); $('queue').lastChild.style.width = Math.round((1 - q.left / q.time) * 100) + '%'; }
+  $('queue').hidden = !q; if (q) { setHTML($('queue'), `${img(q.item)}<span>${q.wait ? 'нет места' : S.queue.length > 1 ? 'ещё ' + (S.queue.length - 1) : ''}</span><i></i>`); $('queue').lastChild.style.width = Math.round((1 - q.left / q.time) * 100) + '%'; }
   const r = S.rq[0]; $('study').hidden = !r; $('sci').classList.toggle('hint', !r && !S.creative && has('lab') && ui.sheet !== 'sci');      // лаборатория простаивает: кнопка подсвечена
   if (r) { setHTML($('study'), `${img(techIcon(r))}<span>${TECH[r].n}</span><i></i>`); $('study').lastChild.style.width = studyPct(r) + '%'; }
   const rn = S.ghosts.size ? reachable() : 0; $('raise').hidden = !rn; if (rn) $('raise').textContent = `Построить: ${rn}`;

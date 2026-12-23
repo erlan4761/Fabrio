@@ -23,6 +23,7 @@
 - `js/suitart.js`: их вид
 - `js/logic.js`: логические сети: провода, сигналы, комбинаторы, условия, выключатель питания
 - `js/logicart.js`, `js/logicui.js`: их вид и окна
+- `js/pack.js`: предел инвентаря и планировщик улучшений
 - `js/stats.js`: учёт производства, расхода и тока
 - `js/graph.js`: окно графиков
 - `js/creative.js`: творческий режим: бесконечные предметы, сундук, труба и источник тока
@@ -31,7 +32,7 @@
 - `js/looks.js`: вид построек, поездов и машин: набор деталей (короб, цилиндр, труба, шарнир) и рисунок каждой постройки
 - `js/ui.js`: управление, панели, сохранение, главный цикл
 
-Проверка симуляции: `node tests/sim.js`, логических сетей: `node tests/logic.js`, врагов и обороны: `node tests/war.js`, нефти: `node tests/oil.js`, ракеты: `node tests/rocket.js`, отмены: `node tests/edit.js`, солнца: `node tests/solar.js`, поездов: `node tests/train.js`, светофоров, цистерн и бочек: `node tests/fluidtrain.js`, буров: `node tests/drill.js`, чертежей и роботов: `node tests/robot.js`, окон построек в браузере: `node tests/windows.js`, урана, маяков и спутника: `node tests/atom.js`, машины и танка: `node tests/car.js`, дорожек и новой логистики: `node tests/floor.js`, творческого режима: `node tests/creative.js`, тяжёлого оружия: `node tests/arms.js`, силовой брони и паукотрона: `node tests/suit.js`, графиков: `node tests/stats.js`
+Проверка симуляции: `node tests/sim.js`, логических сетей: `node tests/logic.js`, инвентаря и улучшений: `node tests/pack.js`, врагов и обороны: `node tests/war.js`, нефти: `node tests/oil.js`, ракеты: `node tests/rocket.js`, отмены: `node tests/edit.js`, солнца: `node tests/solar.js`, поездов: `node tests/train.js`, светофоров, цистерн и бочек: `node tests/fluidtrain.js`, буров: `node tests/drill.js`, чертежей и роботов: `node tests/robot.js`, окон построек в браузере: `node tests/windows.js`, урана, маяков и спутника: `node tests/atom.js`, машины и танка: `node tests/car.js`, дорожек и новой логистики: `node tests/floor.js`, творческого режима: `node tests/creative.js`, тяжёлого оружия: `node tests/arms.js`, силовой брони и паукотрона: `node tests/suit.js`, графиков: `node tests/stats.js`
 
 ## Ступени
 
@@ -61,5 +62,6 @@
 24. Силовая броня с модулями: реактор, щиты, экзоскелет, лазеры, личные роботы. Паукотрон с пультом, рыба в озёрах
 25. Графики производства, расхода и тока за минуту, 10 минут, час и 10 часов
 26. Логические сети: красный и зелёный провод, комбинаторы, условия для машин, выключатель питания, динамик
+27. Предел инвентаря, пояс для инструментов, планировщик улучшений
 
 Перед отправкой запустите `./release.sh`: он меняет номер версии у скриптов, чтобы браузер не взял старые файлы.
