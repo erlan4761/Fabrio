@@ -95,6 +95,7 @@ function lump(g, x, y, r, c, a) {
 }
 const stain = c => sprite('ore' + c, 1, 1, g => { const q = g.createRadialGradient(.5, .5, .1, .5, .5, 1); q.addColorStop(0, c + '38'); q.addColorStop(1, c + '00'); g.fillStyle = q; g.fillRect(-.5, -.5, 2, 2); });
 function drawOre(g, c) {
+  if (NAT.on) return drawOre3(g, c);
   const L = []; for (let j = -1; j <= CH; j++) for (let i = -1; i <= CH; i++) {
     const x = c.cx * CH + i, y = c.cy * CH + j, t = tile(x, y); if (!t.ore) continue; const col = ORE_COL[ORES[t.ore]]; g.drawImage(stain(col[1]), i - .5, j - .45, 2, 2); if (i < 0 || j < 0 || i >= CH || j >= CH) continue;
     // Куски разбросаны без сетки; у края карты-куска держатся внутри, чтобы их не срезало
