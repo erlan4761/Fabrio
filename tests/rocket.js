@@ -26,4 +26,4 @@ loadData(mid);ok(entAt(O+5,-5).parts===100&&!flight,'reload in flight keeps rock
 {const s=saveData(),o=JSON.parse(s);delete o.wins;loadData(JSON.stringify(o));trun(1);ok(!S.wins,'old save')}
 ok(GOALS.length===46,'goals '+GOALS.length);
 `;
-globalThis.process=process;vm.runInThisContext(['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);
+globalThis.process=process;vm.runInThisContext(['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);

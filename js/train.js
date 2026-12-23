@@ -3,7 +3,7 @@
 // Участок пути занимает 2 на 2 клетки и помнит, с какими соседями соединён (con, по биту на сторону).
 // Поезд едет по списку участков tr от хвоста к голове; s — сколько клеток от начала списка до носа поезда.
 const CELLW = 2, CARLEN = 3.2, CAROFF = 1.6, VMAX = 20, BRAKE = 7;
-const WAITS = [['idle', '5 секунд без погрузки'], ['full', 'Пока не заполнится'], ['empty', 'Пока не опустеет'], ['time', '30 секунд']];
+const WAITS = [['idle', '5 секунд без погрузки'], ['full', 'Пока не заполнится'], ['empty', 'Пока не опустеет'], ['time', '30 секунд'], ['sig', 'По сигналу станции']];
 const isCar = t => t === 'loco' || t === 'wagon' || t === 'tanker' || t === 'arty_wagon', opp = d => (d + 2) % 4;
 let docked = new Map(), dockT = true;      // клетка -> вагон стоящего поезда
 const railAt = (x, y) => { const e = entAt(x, y); return e && e.type === 'rail' ? e : null; };
@@ -111,7 +111,7 @@ function signalRebuild() {
   // Участок за светофором: всё до следующих светофоров
   for (const e of signals) { e.blk = []; if (!e.r) continue; const seen = new Set([e.r]), q = []; const add = (r, d) => { const n = r.lk >> d & 1 ? railNext(r, d) : null; if (n && !seen.has(n)) { seen.add(n); q.push([n, opp(d)]); } }; for (const d of ways(e.r.lk)) if (d !== opp(e.d) && (d === e.d || !(e.r.lk >> e.d & 1))) add(e.r, d); for (let i = 0; i < q.length && i < 400; i++) { const [r, from] = q[i]; e.blk.push(K(r.x, r.y)); if (!r.sg) for (const d of ways(r.lk)) if (d !== from) add(r, d); } }
 }
-function lightSignals() { if (!signals.length) return; const busy = new Set(); for (const t of S.trains) t.tr.forEach((c, i) => { if (i < (t.res ?? 1e9)) busy.add(K(c.x, c.y)); }); for (const e of signals) e.lit = !e.r ? 0 : e.blk && e.blk.some(k => busy.has(k)) ? 2 : 1; }
+function lightSignals() { if (!signals.length) return; const busy = new Set(); for (const t of S.trains) t.tr.forEach((c, i) => { if (i < (t.res ?? 1e9)) busy.add(K(c.x, c.y)); }); for (const e of signals) e.lit = !e.r ? 0 : e.blk && e.blk.some(k => busy.has(k)) || e.shut ? 2 : 1; }
 const signOf = c => { const r = railAt(c.x, c.y), g = r && r.sg; return g ? g[c.b] || g[opp(c.a)] || null : null; };
 // Навстречу одинокому светофору ехать нельзя
 const wrongWay = (r, a, b) => !!r.sg && !!(r.sg[a] || r.sg[opp(b)]) && !(r.sg[b] || r.sg[opp(a)]);
@@ -119,6 +119,7 @@ const wrongWay = (r, a, b) => !!r.sg && !!(r.sg[a] || r.sg[opp(b)]) && !(r.sg[b]
 function claim(t) {
   let j = t.res, more = signOf(t.tr[j - 1]) === 'chain_signal';
   for (;;) {
+    const sg = signOf(t.tr[j - 1]); if (sg && sg.shut) return false;      // красный по условию сети
     do { const c = t.tr[j]; if (taken(c.x, c.y, t)) return false; j++; } while (j < t.tr.length && !signOf(t.tr[j - 1]));
     if (j >= t.tr.length || !more) break; more = signOf(t.tr[j - 1]) === 'chain_signal';
   }
@@ -153,7 +154,7 @@ function depart(t, st) {
 const cargo = t => t.cars.reduce((a, c) => { a += c.vol || 0; for (const i in c.inv || {}) a += c.inv[i]; return a; }, 0);
 const packed = t => t.cars.every(c => c.type === 'tanker' ? c.vol > TANKER - 1 : c.type === 'arty_wagon' ? c.inv.arty_shell >= 100 : c.type !== 'wagon' || Object.keys(c.inv).reduce((a, i) => a + Math.ceil(c.inv[i] / ITEMS[i].stack), 0) >= BUILD.wagon.slots);
 function ready(t, how) {         // пора ли ехать дальше
-  const n = cargo(t); if (n !== t.had) { t.had = n; t.idle = 0; } else t.idle = (t.idle || 0) + DT;
+  if (how === 'sig') { const e = stationNo(t.here); return !e || e.go === true; } const n = cargo(t); if (n !== t.had) { t.had = n; t.idle = 0; } else t.idle = (t.idle || 0) + DT;
   t.wait += DT; return how === 'full' ? packed(t) : how === 'empty' ? !n : how === 'time' ? t.wait >= 30 : t.idle >= 5;
 }
 const pulls = t => t.cars.filter(c => c.type === 'loco' && (c.burn > 0 || (c.fuel && c.fuel.n)));
@@ -165,6 +166,7 @@ function tickTrain(t) {
       const p = t.plan[t.at %= t.plan.length];
       if (!pulls(t).length) t.say = 'Нет топлива';
       else if (t.here !== undefined && t.here === p.no) { if (ready(t, p.w)) { t.at = (t.at + 1) % t.plan.length; t.here = undefined; t.try = 0; } else t.say = 'Стоит на станции ' + p.no; }
+      else if (stationNo(p.no)?.shut) { t.at = (t.at + 1) % t.plan.length; t.say = 'Станция ' + p.no + ' выключена сетью'; }
       else if (!((t.try = (t.try || 0) - DT) > 0)) { t.try = 1; depart(t, stationNo(p.no)); }
     } else t.say = '';
   } else {

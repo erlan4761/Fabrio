@@ -32,4 +32,4 @@ getOn(t);carryMe();ok(Math.hypot(S.me.x-carPos(t,0).x,S.me.y-carPos(t,0).y)<.01,
 // старое сохранение без поездов
 fresh();{const o=JSON.parse(saveData());delete o.trains;delete o.ride;loadData(JSON.stringify(o));run(1);ok(S.trains.length===0,'старое сохранение открывается')}
 `;
-globalThis.process=process;vm.runInThisContext(['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);
+globalThis.process=process;vm.runInThisContext(['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);

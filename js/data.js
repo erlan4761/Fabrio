@@ -387,6 +387,18 @@ for (const f of BARRELS) {
   inf('explo_inf', 'Сила взрывов', 'grenade', 'explo6', 1000, 'Каждый уровень даёт ещё 40% силы взрывов'); inf('flame_inf', 'Жар огнемётов', 'flame_ammo', 'flame6', 1000, 'Каждый уровень даёт ещё 20% урона огнём'); inf('beam_inf', 'Урон лазеров', 'laser', 'beam6', 1000, 'Каждый уровень даёт ещё 70% урона лазеров');
   inf('follow_inf', 'Свита дронов', 'destroyer', 'follow4', 1000, 'Каждый уровень даёт ещё 10 дронов', {step: 1000}); inf('arty_range_inf', 'Дальность артиллерии', 'arty', 'artillery', 2000, 'Каждый уровень даёт ещё 30% дальности'); inf('arty_rate_inf', 'Темп артиллерии', 'arty_shell', 'artillery', 2000, 'Каждый уровень даёт ещё 100% темпа');
 }
+// Логические сети. Рецепты и цена как в Factorio 1.1
+Object.assign(ITEMS, {red_wire: {n: 'Красный провод', stack: 200}, green_wire: {n: 'Зелёный провод', stack: 200}, arith: {n: 'Арифметический комбинатор', stack: 50}, decider: {n: 'Решающий комбинатор', stack: 50}, const_comb: {n: 'Постоянный комбинатор', stack: 50}, power_switch: {n: 'Выключатель питания', stack: 50}, speaker: {n: 'Программируемый динамик', stack: 50}});
+Object.assign(BUILD, {
+  arith: {w: 1, h: 2, dir: 1, kw: 1, electric: 1, d: 'Складывает, умножает и делит сигналы. Сзади вход, спереди по стрелке выход.'}, decider: {w: 1, h: 2, dir: 1, kw: 1, electric: 1, d: 'Сравнивает сигналы и, если условие верно, выдаёт свой. Сзади вход, спереди по стрелке выход.'},
+  const_comb: {w: 1, h: 1, dir: 1, d: 'Всё время выдаёт в провод сигналы, которые вы задали. Ток не нужен.'}, power_switch: {w: 2, h: 2, dir: 1, d: 'Ставится между двумя столбами и разрывает линию тока: кнопкой или по условию сети.'},
+  speaker: {w: 1, h: 1, kw: 2, electric: 1, d: 'Звучит по условию сети и может вывести на экран ваше сообщение.'}
+});
+Object.assign(RECIPES, {
+  red_wire: {t: .5, n: 1, in: {circuit: 1, cable: 1}}, green_wire: {t: .5, n: 1, in: {circuit: 1, cable: 1}}, arith: {t: .5, n: 1, in: {cable: 5, circuit: 5}}, decider: {t: .5, n: 1, in: {cable: 5, circuit: 5}},
+  const_comb: {t: .5, n: 1, in: {cable: 5, circuit: 2}}, power_switch: {t: 2, n: 1, in: {iron_plate: 5, cable: 5, circuit: 2}}, speaker: {t: 2, n: 1, in: {iron_plate: 3, stick: 4, cable: 5, circuit: 4}}
+});
+TECH.circuits = {n: 'Логические сети', cost: 100, t: 15, packs: ['red', 'green'], need: ['green'], open: ['red_wire', 'green_wire', 'const_comb', 'arith', 'decider', 'power_switch', 'speaker'], icon: 'red_wire'};
 const LOCK = {}; for (const t in TECH) for (const i of TECH[t].open) LOCK[i] = t;
 const KD = t => BUILD[t].kind || t;      // вид постройки без учёта уровня
 const SMELT = {

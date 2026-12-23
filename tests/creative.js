@@ -20,4 +20,4 @@ const lv=levelOf('mining_inf');study('mining_inf');ok(levelOf('mining_inf')===lv
 const str=saveData();ok(JSON.parse(str).creative===1&&!Object.keys(JSON.parse(str).inv).length,'сохранение без списка предметов');const n=S.ents.length;loadData(str);ok(S.creative&&S.inv.silo===LOTS&&S.ents.length===n&&REACH>1000&&S.ents.some(e=>e.type==='inf_chest'&&e.flt==='iron_plate'),'загрузка творческого');run(60);
 loadData(plain);ok(!S.creative&&REACH===10&&S.inv.belt===5&&!S.inv.silo&&!S.tech.automation,'обычный мир вернулся как был');
 `;
-vm.runInNewContext(['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8').replace("'use strict';",'')).join('\n')+test,{console,process,Math,performance});
+vm.runInNewContext(['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8').replace("'use strict';",'')).join('\n')+test,{console,process,Math,performance});

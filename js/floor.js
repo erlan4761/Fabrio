@@ -26,4 +26,4 @@ function undoFloor(r) {
   if (S.floor.get(k) !== r.type) return null; S.floor.delete(k); give(r.type, 1); if (r.was && S.inv[r.was] > 0) { S.inv[r.was]--; S.floor.set(k, r.was); } return null;
 }
 // Ворота сами открываются перед персонажем и машиной
-function tickGate(e) { if (S.t % 3) return; const c = driven(); e.open = Math.hypot(e.x + .5 - S.me.x, e.y + .5 - S.me.y) < (c ? 4 + Math.abs(c.v) * .4 : 3); }
+function tickGate(e) { if (S.t % 3) return; const c = driven(); e.guest = Math.hypot(e.x + .5 - S.me.x, e.y + .5 - S.me.y) < (c ? 4 + Math.abs(c.v) * .4 : 3); e.open = e.guest || e.yes === true; }

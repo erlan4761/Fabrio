@@ -39,6 +39,7 @@ function nugget(g, x, y, r, c, a) {
 
 // ---------- предметы ----------
 function itemIcon(i) {
+  if (isVirt(i)) return sigIcon(i);
   if (!ITEMS[i] && !FLUIDS[i]) return itemIcon(RECIPES[i].out);
   return sprite('i:' + i, 0, 0, g => {       // холст в одну клетку, центр в нуле
     if (BUILD[i] && !isFloor(i)) {
@@ -727,7 +728,8 @@ function drawWorld(g, W, H, dpr, now, ui) {
   }
   for (const e of rest) if (KD(e.type) === 'pole') g.drawImage(entSprite(e.type, 0), e.x - .5, e.y - .5, e.w + 1, e.h + 1);
   g.lineWidth = .05; g.strokeStyle = '#c4622a';
-  for (const [a, b] of S.wires) { if (a.dead || b.dead) continue; const ax = a.x + a.w / 2, ay = a.y - .28, bx = b.x + b.w / 2, by = b.y - .28; g.beginPath(); g.moveTo(ax, ay); g.quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 + .3 + Math.hypot(ax - bx, ay - by) * .04, bx, by); g.stroke(); }
+  for (const [a, b] of S.wires) { if (a.dead || b.dead) continue; const [ax, ay] = wireTop(a, b), [bx, by] = wireTop(b, a); g.beginPath(); g.moveTo(ax, ay); g.quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 + .3 + Math.hypot(ax - bx, ay - by) * .04, bx, by); g.stroke(); }
+  if (S.links.length) drawLinks(g, x0, y0, x1, y1);
   if (S.cars.length) drawSpiders(g, x0, y0, x1, y1, now); drawBots(g, x0, y0, x1, y1, now); drawSuit(g, now); drawPets(g, now); drawShots(g, now);
   drawFx(g, now, vis);
   if (ui.span && ui.ghost) { const e = ui.span.e, q = ui.ghost, w = BUILD[ui.build || e.type].w, ax = e.x + e.w / 2, ay = e.y - .28, bx = q.x + w / 2, by = q.y - .28; g.lineWidth = .07; g.strokeStyle = ui.span.far ? '#ff5a40' : '#ffd34d'; g.beginPath(); g.moveTo(ax, ay); g.quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 + .3 + Math.hypot(ax - bx, ay - by) * .04, bx, by); g.stroke(); }
@@ -744,7 +746,7 @@ function drawMarks(g, e) {
 // Режим подписей, как Alt в Factorio: что лежит внутри построек, что они делают и чем топятся
 const heap = o => Object.keys(o || {}).filter(i => o[i] > 0).sort((a, b) => o[b] - o[a]).slice(0, 4).map(i => [i, o[i]]);
 function insideOf(e) {
-  const k = KD(e.type);
+  const k = KD(e.type); if (isComb(k)) return (k === 'const_comb' ? (e.cc?.l || []).slice(0, 4).map(l => l[0]) : [e.cc?.o].filter(Boolean)).map(i => [i, 0]);
   if (k === 'chest') return e.req && !Object.keys(e.inv).length ? heap(e.req).map(([i]) => [i, 0]) : heap(e.inv);
   if (e.bag) return heap(e.bag); if (e.type === 'lab') return heap(e.inp);
   if (/drill/.test(e.type)) { if (e.out) return [[e.out.i, 0]]; if (e.oreSeen === undefined || S.t % 60 === 0) { const o = drillOre(e)[0]; e.oreSeen = o ? ORES[o[2]] : null; } return e.oreSeen ? [[e.oreSeen, 0]] : []; }
@@ -775,6 +777,7 @@ function drawInfo(g, vis, x0, y0, x1, y1) {
 }
 function drawOverlay(g, vis, now, ui) {
   const type = ui.build, v = S.cam, sx = W / 2 / v.z + 14, sy = H / 2 / v.z + 14;
+  if (ui.wire) drawPlugs(g, vis, now, ui);
   if (ui.info) drawInfo(g, vis, v.x - sx, v.y - sy, v.x + sx, v.y + sy);
   if (S.ghosts.size) drawPlan(g, [...S.ghosts.values()].filter(e => Math.abs(e.x - v.x) < sx && Math.abs(e.y - v.y) < sy), 0, 0);
   if (type === 'roboport' || (ui.sel && ui.sel.type === 'roboport')) drawZones(g, [...ports, ...(ui.ghost ? [ui.ghost] : [])]);

@@ -24,7 +24,7 @@ function doRemove(e) {
   if (e.type === 'rail' && taken(e.x, e.y)) return 'По этим рельсам идёт поезд';
   if (e.nodes) { if (dirty) rebuild(); syncFluids(); }       // запомнить, сколько жидкости было внутри
   const s = JSON.parse(JSON.stringify(packEnt(e))); delete s.st;
-  note({k: 'remove', type: e.type, x: e.x, y: e.y, s}); events.sfx('remove', ...midOf(e), e.w); removeEnt(e); return null;
+  note({k: 'remove', type: e.type, x: e.x, y: e.y, s, links: linksOf(e)}); events.sfx('remove', ...midOf(e), e.w); removeEnt(e); return null;
 }
 function doRotate(e) {
   if (dirty) rebuild();
@@ -57,7 +57,8 @@ function restore(s) {
 }
 function undoOne(r) {
   if (/floor/.test(r.k)) return undoFloor(r);
-  if (r.k === 'remove') return restore(r.s);
+  if (r.k === 'link') return undoLink(r);
+  if (r.k === 'remove') { const why = restore(r.s); if (!why && r.links && r.links.length) { S.wish.push(...r.links); dirty = true; } return why; }
   if (r.k === 'ghost') { const g = S.ghosts.get(K(r.x, r.y)); if (g && g.type === r.type && !g.bot) S.ghosts.delete(K(r.x, r.y)); return null; }
   if (r.k === 'car') { const t = S.trains.find(q => q.id === r.id); if (t && t.v) return 'Поезд уже едет'; if (t) { const k = r.type === 'loco' ? 0 : t.cars.map(c => c.type).lastIndexOf(r.type); if (k >= 0) dropCar(t, k); } return null; }
   const e = entAt(r.x, r.y); if (!e || e.type !== r.type || e.x !== r.x || e.y !== r.y) return null;      // этой постройки уже нет

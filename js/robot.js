@@ -4,17 +4,17 @@ const LOGI = 25, CONS = 55, BOTS = ['build_bot', 'logi_bot'], LOGCHEST = /^(prov
 let ports = [], botNets = [];
 
 // ---------- чертежи ----------
-const SETS = ['type', 'd', 'rec', 'io', 'con', 'req', 'po', 'pi', 'flt', 'lim', 'only', 'not'];
+const SETS = ['type', 'd', 'rec', 'io', 'con', 'req', 'po', 'pi', 'flt', 'lim', 'only', 'not', 'cc', 'pw'];
 const pick = (o, x, y) => { const r = {x, y}; for (const k of SETS) if (o[k] !== undefined && o[k] !== null) r[k] = o[k]; return JSON.parse(JSON.stringify(r)); };
 function normal(l) {      // сдвинуть к нулю; с рельсами только на чётное число клеток
   const rails = l.some(e => e.type === 'rail' || e.type === 'station'); let a = Math.min(...l.map(e => e.x)), b = Math.min(...l.map(e => e.y)); if (rails) { a = Math.floor(a / 2) * 2; b = Math.floor(b / 2) * 2; }
   let w = 0, h = 0; for (const e of l) { e.x -= a; e.y -= b; const [p, q] = dims(e.type, e.d); w = Math.max(w, e.x + p); h = Math.max(h, e.y + q); } return {l, w, h, rails};
 }
 function capture(x0, y0, x1, y1) {
-  const l = S.ents.filter(e => e.x + e.w / 2 > x0 && e.x + e.w / 2 < x1 && e.y + e.h / 2 > y0 && e.y + e.h / 2 < y1).slice(0, 400).map(e => pick(e, e.x, e.y)); return l.length ? normal(l) : null;
+  const l = S.ents.filter(e => e.x + e.w / 2 > x0 && e.x + e.w / 2 < x1 && e.y + e.h / 2 > y0 && e.y + e.h / 2 < y1).slice(0, 400).map(e => pick(e, e.x, e.y)); if (!l.length) return null; const links = printLinks(l), p = normal(l); if (links.length) p.links = links; return p;
 }
 function spin(p) {
-  return normal(p.l.map(e => { const [, h] = dims(e.type, e.d), r = {...e, x: -(e.y + h), y: e.x}; if (BUILD[e.type].dir) r.d = (e.d + 1) % 4; if (e.con !== undefined) r.con = (e.con << 1 | e.con >> 3) & 15; return r; }));
+  const r = normal(p.l.map(e => { const [, h] = dims(e.type, e.d), r = {...e, x: -(e.y + h), y: e.x}; if (BUILD[e.type].dir) r.d = (e.d + 1) % 4; if (e.con !== undefined) r.con = (e.con << 1 | e.con >> 3) & 15; return r; })); if (p.links) r.links = p.links; return r;
 }
 const needs = p => { const r = {}; for (const e of p.l) r[e.type] = (r[e.type] || 0) + 1; return r; };
 
@@ -28,11 +28,12 @@ function layPrint(p, x, y) {
     const g = {...e, x: x + e.x, y: y + e.y}, on = entAt(g.x, g.y); if (on && on.type === g.type && on.x === g.x && on.y === g.y) continue;
     if (cantPlace(g.type, g.x, g.y, g.d)) { no++; continue; } addGhost(g); note({k: 'ghost', type: g.type, x: g.x, y: g.y, d: g.d}); n++;
   }
+  layLinks(p, x, y);
   return {n, no};
 }
 function finish(g) {            // настройки построенного по призраку
   const e = entAt(g.x, g.y); if (!e) return; S.ghosts.delete(ghostKey(g));
-  if (e.type !== g.type) return; e.d = g.d; if (g.io) e.io = g.io; if (g.con !== undefined) e.con |= g.con; if (g.req) e.req = {...g.req}; for (const k of ['po', 'pi', 'flt', 'lim', 'only', 'not']) if (g[k] !== undefined) e[k] = g[k]; if (g.rec && canMake(e.type, g.rec)) setRecipe(e, g.rec); dirty = true;
+  if (e.type !== g.type) return; e.d = g.d; if (g.io) e.io = g.io; if (g.con !== undefined) e.con |= g.con; if (g.req) e.req = {...g.req}; for (const k of ['po', 'pi', 'flt', 'lim', 'only', 'not', 'cc', 'pw']) if (g[k] !== undefined) e[k] = g[k]; if (g.rec && canMake(e.type, g.rec)) setRecipe(e, g.rec); dirty = true;
 }
 // Построить руками всё, до чего дотягивается персонаж и на что хватает вещей
 function buildNear() {

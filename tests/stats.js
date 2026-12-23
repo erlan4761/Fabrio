@@ -12,5 +12,5 @@ fresh();{craft('gear',3);run(120);const m=S.hist[0].reduce((q,b)=>q+(b.m.gear||0
 fresh();{for(let k=0;k<37000;k++){if(k%30===0)for(const i of Object.keys(ITEMS).slice(0,90)){made(i,1.234567);usedUp(i,2.5)}S.t++;tickStats()}const n=JSON.stringify(statSave()).length;ok(n<220000,'место в сохранении: '+Math.round(n/1024)+' КБ');ok(S.hist[3].length===2,'десятиминутных отсчётов '+S.hist[3].length)}
 fresh();{const o=JSON.parse(saveData());delete o.hist;loadData(JSON.stringify(o));run(35);ok(S.hist[0].length===1,'старое сохранение')}
 `;
-const src=['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'');
+const src=['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'');
 vm.runInThisContext(src+test);

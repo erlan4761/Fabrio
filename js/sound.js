@@ -86,7 +86,7 @@ function play(name, x, y, k = 1) {
   let pan = 0; if (x !== undefined) { const dx = x - S.cam.x; k *= heard(x, y, 26) * (.3 + .7 * zoomEar()); pan = Math.max(-.7, Math.min(.7, dx / 20)); if (k < .03) return; }
   snd.last[name] = now; const out = ac.createGain(); out.gain.value = k;
   if (pan && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; out.connect(p); p.connect(snd.out); } else out.connect(snd.out);
-  const tune = .94 + Math.random() * .12;
+  const tune = name === 'note' ? 1 : .94 + Math.random() * .12;
   for (const [kind, {t = 0, f, d, v, q = 1, w = 'sine'}] of L) {
     const s = now + t, g = ac.createGain(); let src;
     g.gain.setValueAtTime(.0001, s); g.gain.exponentialRampToValueAtTime(v * (kind === 'tone' ? 1.8 : 3.2 * Math.sqrt(q)), s + .004); g.gain.exponentialRampToValueAtTime(.003, s + d);

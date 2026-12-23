@@ -17,6 +17,12 @@ const {chromium} = require('playwright');
         if (rec) setRecipe(e, rec); for (const st of [null, 'input', 'power', 'full', '']) { tick(); if (st !== null) e.stat = st; openEnt(e); n++; if ($('sheet').hidden || !$('body').textContent.trim() || $('title').textContent !== ITEMS[t].n) out.push(`${name}: ${t} ${rec || ''} ${st}: окно пустое`); }
         for (const pg of e.type === 'splitter' || /^inf|_inf$/.test(t) ? ['filter'] : /inserter/.test(t) ? ['only'] : []) { ui.page = pg; drawSheet(true); n++; ui.page = ''; }
       } catch (x) { out.push(`${name}: ${t} ${rec || ''}: ${x.message}`); }
+      if (logicOf(e)) try {      // окна логической сети: соединить со столбом и открыть все страницы
+        const L = logicOf(e), q = newEnt('pole', O + 7, 3, 0); attach(q); S.ents.push(q); S.wires = []; doLink('r', e, 0, q, 0); if (L.two) doLink('g', e, 1, q, 0); tick();
+        for (const cc of [null, {}, {on: {a: 'coal', op: '<', b: 5}, go: {a: 'v:A', op: '>', b: 'v:B'}, read: 1, hue: 1, flt: 1, size: 1, tone: 'note', note: 'v:A', say: '<b>', l: [['v:A', 3], ['water', -7]], a: 'v:each', op: '<', b: 5, o: 'v:each'}]) { if (cc) e.cc = JSON.parse(JSON.stringify(cc)); else delete e.cc; dirty = true; tick(); tick(); openEnt(e); n++;
+          for (const pg of ['', 'lgs', 'lgo', 'lgt', 'lgn']) { ui.lg = {p: '', f: 'a', v: '5'}; ui.page = pg; drawSheet(true); n++; if (!$('body').textContent.trim() || /undefined|NaN/.test($('body').textContent)) out.push(`${t}: сеть, страница ${pg}`); } ui.page = ''; }
+        removeEnt(q);
+      } catch (x) { out.push(`${name}: ${t}: сеть: ${x.message}`); }
       closeSheet(); if (!e.dead) removeEnt(e); if (near) for (const q of S.ents.filter(q => q.type === 'rail')) removeEnt(q);
     } }
     for (const s of ['menu', 'bag', 'sci', 'plans', 'map', 'stat']) for (const v of s === 'bag' ? ['log', 'prod', 'inter', 'war', 'more'] : s === 'menu' ? ['', 'set', 'help', 'dev', 'new'] : ['']) try { openSheet(s); if (s === 'bag') ui.tab = v; else ui.page = v; drawSheet(true); n++; for (const i of s === 'bag' ? Object.keys(ITEMS) : []) { ui.item = i; drawSheet(true); } if ($('sheet').hidden) out.push(s + ' ' + v + ' закрылось'); } catch (x) { out.push(`творческий, окно ${s} ${v}: ${x.message}`); } closeSheet(); ui.page = ''; ui.tab = 'log';

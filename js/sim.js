@@ -456,7 +456,11 @@ function rebuild() {
   for (const e of S.ents) if (e.type === 'refinery') for (const f of ['i0', 'i1']) { const n = e.nodes[f].net; if (n.members.length) n.cap += 3000; }      // запас пара для нефти из угля
   for (const n of steamNets) if (n.water) n.pool = 0;
   buildFluids();
-  // провода: соединяем ближайшие столбы без лишних петель
+  powerRebuild(); logicRebuild();
+}
+// Провода тока: соединяем ближайшие столбы без лишних петель
+function powerRebuild() {
+  const find = n => { while (n.p !== n) n = n.p = n.p.p; return n; };
   const poles = S.ents.filter(e => KD(e.type) === 'pole'), edges = []; S.wires = [];
   poles.forEach(p => { p.p = p; });
   for (let i = 0; i < poles.length; i++) for (let j = 0; j < i; j++) {
@@ -464,7 +468,11 @@ function rebuild() {
     if (l <= Math.min(BUILD[poles[i].type].reach, BUILD[poles[j].type].reach)) edges.push([l, poles[i], poles[j]]);
   }
   edges.sort((a, b) => a[0] - b[0]);
-  for (const [, a, b] of edges) { const x = find(a), y = find(b); if (x !== y) { x.p = y; S.wires.push([a, b]); } }
+  // Столбы по разные стороны выключателя соединяет только он сам
+  const sws = S.ents.filter(e => e.type === 'power_switch'), cut = []; for (const e of sws) { const [a, b] = e.ends = switchPoles(e, poles); if (a && b) cut.push([a, b]); }
+  const apart = (x, y) => cut.some(([a, b]) => { const p = find(a), q = find(b); return p === x && q === y || p === y && q === x; });
+  for (const [, a, b] of edges) { const x = find(a), y = find(b); if (x !== y && !apart(x, y)) { x.p = y; S.wires.push([a, b]); } }
+  for (const e of sws) { const [a, b] = e.ends; if (a) S.wires.push([a, e]); if (b) S.wires.push([e, b]); if (a && b && e.pw) { const x = find(a), y = find(b); if (x !== y) x.p = y; } }
   for (const e of S.ents) e.net = null;
   nets = new Map();
   for (const p of poles) {
@@ -482,7 +490,7 @@ const DAY = 420, dayTime = () => S.t / TPS % DAY;
 const sunlight = (q = dayTime()) => q < 210 ? 1 : q < 294 ? 1 - (q - 210) / 84 : q < 336 ? 0 : (q - 336) / 84;
 const dayPart = (q = dayTime()) => q < 210 ? 'день' : q < 294 ? 'вечер' : q < 336 ? 'ночь' : 'утро';
 function tickLamp(e) {
-  e.on = false; e.stat = ''; if (sunlight() > .45) return;
+  e.on = false; e.stat = ''; if (e.yes === false || (e.yes === undefined && sunlight() > .45)) return;      // по условию сети горит и днём
   const v = energy(e); if (!v) { e.stat = 'power'; return; } e.on = true; e.lit = v;
 }
 // Сначала солнце, потом пар, аккумуляторы последними. Лишнее солнце и пар их заряжают
@@ -623,8 +631,8 @@ function setRecipe(e, r) {
   e.wash = true; dirty = true; e.rec = r; e.inp = {}; e.out = null; e.out2 = null; e.cur = false; e.prog = 0;
 }
 // Сколько предметов манипулятор берёт за раз
-const handful = e => { const b = BUILD[e.type]; let n = b.bulk ? 2 : 1; for (let i = 1; i < 8; i++) if (S.tech['hand' + i]) n += b.bulk ? i < 5 ? 1 : 2 : i === 2 || i === 7 ? 1 : 0; return n; };
-const sieve = (e, i) => !e.only || !e.only.length || e.only.includes(i) !== !!e.not;      // фильтр: только эти предметы или всё, кроме них
+const handful = e => { const b = BUILD[e.type]; let n = b.bulk ? 2 : 1; for (let i = 1; i < 8; i++) if (S.tech['hand' + i]) n += b.bulk ? i < 5 ? 1 : 2 : i === 2 || i === 7 ? 1 : 0; return e.most ? Math.min(n, e.most) : n; };
+const sieve = (e, i) => e.sigs ? e.sigs.includes(i) : !e.only || !e.only.length || e.only.includes(i) !== !!e.not;      // фильтр: только эти предметы или всё, кроме них
 function tickInserter(e) {
   const b = BUILD[e.type], back = (e.d + 2) % 4; e.stat = ''; e.on = false;
   const n = b.reach || 1, tx = e.x + DX[e.d] * n, ty = e.y + DY[e.d] * n, sx = e.x + DX[back] * n, sy = e.y + DY[back] * n, dst = graspAt(tx, ty);
@@ -663,9 +671,10 @@ function tickInserter(e) {
 function tick() {
   if (dirty) rebuild();
   S.t++;
-  for (const [s, v, alt, own] of laneOrder) tickSeg(s, v, alt, own);
+  for (const [s, v, alt, own] of laneOrder) if (!own.shut) tickSeg(s, v, alt, own);
   for (const e of S.ents) {
     if (BUILD[e.type].electric) e.use = 0;
+    if (e.shut && !e.hold && !(e.a > 0)) { e.on = false; e.stat = 'shut'; continue; }      // выключено условием; манипулятор сначала донесёт
     switch (KD(e.type)) {
       case 'lab': tickLab(e); break;
       case 'burner_drill': case 'drill': tickDrill(e); break;
@@ -680,10 +689,11 @@ function tick() {
       case 'pipe_inf': tickTap(e); break;
       case 'mover': tickMover(e); break;
       case 'gate': tickGate(e); break;
+      case 'arith': case 'decider': case 'speaker': e.on = energy(e) > .01; e.stat = e.on ? '' : 'power'; break;
       case 'burner_inserter': case 'inserter': tickInserter(e); break;
     }
   }
-  tickPower();
+  tickLogic(); tickPower();
   tickTrains(); tickBots();
   tickWar(); tickArms(); tickStats();
   if (flight) tickFlight();
@@ -697,9 +707,9 @@ function tick() {
 function resetWorld() { grid = new Map(); chunks = new Map(); cells = new Map(); nets = new Map(); steamNets = null; heatNets = []; flight = null; dirty = true; start = startPatches(); }
 function newGame(seed, creative) {
   S = {seed: seed ?? Math.floor(Math.random() * 1e9), t: 0, ents: [], wires: [], inv: {burner_drill: 1, furnace: 1, iron_plate: 8, wood: 2}, made: {}, auto: {}, queue: [], mined: new Map(), wells: new Map(), goal: 0, tech: {}, rq: [], rp: {}, mode: S?.mode || 1, wreck: true, lv: {}, cam: {x: 0, y: 0, z: 34}, creative: creative ? 1 : 0};
-  nestGrid = new Map(); statInit({}); floorInit({}); resetWorld(); warInit({}); armsInit({}); trainInit({}); robotInit({}); carInit({}); S.ground = new Map(); if (creative) S.war = false; creativeInit(); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
+  nestGrid = new Map(); statInit({}); floorInit({}); resetWorld(); warInit({}); armsInit({}); trainInit({}); robotInit({}); carInit({}); logicInit({}); S.ground = new Map(); if (creative) S.war = false; creativeInit(); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
 }
-const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt', 'hp', 'ammo', 'rounds', 'rk', 'fl', 'mods', 'bonus', 'parts', 'charge', 'con', 'no', 'bag', 'req', 'mark', 'out2', 'cell', 'sat', 'auto', 'temp', 'near', 'po', 'pi', 'flt', 'lim', 'many', 'only', 'not'];
+const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt', 'hp', 'ammo', 'rounds', 'rk', 'fl', 'mods', 'bonus', 'parts', 'charge', 'con', 'no', 'bag', 'req', 'mark', 'out2', 'cell', 'sat', 'auto', 'temp', 'near', 'po', 'pi', 'flt', 'lim', 'many', 'only', 'not', 'cc', 'sout', 'pw'];
 function packEnt(e) {
   const o = {}; for (const k of KEEP) if (e[k] !== undefined && e[k] !== null) o[k] = typeof e[k] === 'number' ? Math.round(e[k] * 1e3) / 1e3 : e[k];
   const ls = segsOf(e).flatMap(s => s.l); if (ls.some(l => l.length)) o.l = ls.map(l => l.map(q => [q.i, Math.round(q.p * 1e3) / 1e3]));
@@ -715,12 +725,12 @@ function saveData() {
   if (steamNets) for (const n of steamNets) for (const e of n.members) e.st = Math.round(n.pool / n.members.length);
   const ents = S.ents.map(packEnt);
   const {seed, t, made, auto, queue, goal, cam, mode, me, wreck, tech, rq, rp, wins, wonAt, sats} = S;
-  return JSON.stringify({...statSave(), lv: S.lv, ground: [...S.ground], ...warSave(), ...armsSave(), ...trainSave(), ...carSave(), ...floorSave(), ...robotSave(), v: 1, at: Date.now(), seed, t, inv: S.creative ? {} : S.inv, creative: S.creative ? 1 : undefined, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, wins, wonAt, sats, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], wells: [...S.wells], ents});
+  return JSON.stringify({...statSave(), lv: S.lv, ground: [...S.ground], ...warSave(), ...armsSave(), ...trainSave(), ...carSave(), ...floorSave(), ...robotSave(), ...logicSave(), v: 1, at: Date.now(), seed, t, inv: S.creative ? {} : S.inv, creative: S.creative ? 1 : undefined, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, wins, wonAt, sats, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], wells: [...S.wells], ents});
 }
 function loadData(str) {
   const o = JSON.parse(str); if (o.v !== 1) throw new Error('version');
   S = {...o, wires: [], mined: new Map(o.mined), wells: new Map(o.wells || []), ents: []};
-  S.lv = o.lv || {}; statInit(o); floorInit(o); resetWorld(); warInit(o); armsInit(o); trainInit(o); robotInit(o); carInit(o); S.ground = new Map(o.ground || []);
+  S.lv = o.lv || {}; statInit(o); floorInit(o); resetWorld(); warInit(o); armsInit(o); trainInit(o); robotInit(o); carInit(o); logicInit(o); S.ground = new Map(o.ground || []);
   for (const s of o.ents) {
     if (!BUILD[s.type]) continue;
     const e = unpackEnt(s);
