@@ -605,6 +605,7 @@ function drawMap(cv, z, ox, oy) {      // ox, oy: сдвиг карты паль
   for (const f of S.foes) if (S.seen.has(polKey(f.x, f.y))) circ(g, X(f.x), Y(f.y), 1.8, '#ff2f5e');
   for (const c of S.corpses) { g.strokeStyle = '#fff'; g.lineWidth = 2; const x = X(c.x), y = Y(c.y); g.beginPath(); g.moveTo(x - 4, y - 4); g.lineTo(x + 4, y + 4); g.moveTo(x + 4, y - 4); g.lineTo(x - 4, y + 4); g.stroke(); }
   for (const e of S.ghosts.values()) if (on(e.x, e.y, 9)) { const [w, h] = dims(e.type, e.d); g.fillStyle = '#5aa8ff'; g.fillRect(X(e.x), Y(e.y), Math.max(1.4, w * z), Math.max(1.4, h * z)); }
+  mapBase(g, X, Y, z);
   if (S.wreck) { circ(g, X(0), Y(0), 4, '#f0562e'); }
   for (const t of S.trains) { const k = headLoco(t), p = carPos(t, k); if (on(p.x, p.y, 8)) { g.save(); g.translate(X(p.x), Y(p.y)); g.rotate(p.a + (t.cars[k].back ? -1 : 1) * Math.PI / 2); arrow(g, 0, 0, 9, '#1c1410'); arrow(g, 0, .3, 6, '#4fd0b8'); g.restore(); } }
   for (const c of S.cars) { if (c.go) { g.strokeStyle = '#ff8a2b'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(c.x), Y(c.y)); g.lineTo(X(c.go[0]), Y(c.go[1])); g.stroke(); } circ(g, X(c.x), Y(c.y), 5, '#1c1410'); circ(g, X(c.x), Y(c.y), 3.6, '#ff8a2b'); }
@@ -731,6 +732,7 @@ function drawOverlay(g, vis, now, ui) {
   const type = ui.build, v = S.cam, sx = W / 2 / v.z + 14, sy = H / 2 / v.z + 14;
   if (ui.wire) drawPlugs(g, vis, now, ui);
   if (ui.info) drawInfo(g, vis, v.x - sx, v.y - sy, v.x + sx, v.y + sy);
+  drawBase(g, v.x - sx, v.y - sy, v.x + sx, v.y + sy);
   if (S.ghosts.size) drawPlan(g, [...S.ghosts.values()].filter(e => Math.abs(e.x - v.x) < sx && Math.abs(e.y - v.y) < sy), 0, 0);
   if (type === 'roboport' || (ui.sel && ui.sel.type === 'roboport')) drawZones(g, [...ports, ...(ui.ghost ? [ui.ghost] : [])]);
   if (type === 'beacon' || (ui.sel && ui.sel.type === 'beacon')) { g.fillStyle = 'rgba(111,192,255,.1)'; g.strokeStyle = 'rgba(111,192,255,.8)'; g.lineWidth = .08; const l = [ui.ghost && type === 'beacon' ? ui.ghost : null, ui.sel].filter(Boolean); for (const q of l) { g.fillRect(q.x - 3, q.y - 3, 9, 9); g.strokeRect(q.x - 3, q.y - 3, 9, 9); for (const e of vis) if (beaconHits(q.x, q.y, e)) { rr(g, e.x + .05, e.y + .05, e.w - .1, e.h - .1, .15); g.stroke(); } } }

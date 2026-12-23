@@ -46,5 +46,5 @@ fresh();{const o=JSON.parse(saveData());delete o.links;loadData(J(o));run(2);ok(
 // скорость
 fresh();{power();for(let y=-18;y<-2;y+=2)for(let x=0;x<50;x+=2){const c=P('chest',x,y);c.inv={coal:5,stone:4,iron_ore:3};if(x)L('r',entAt(O+x-2,y),c)}run(1);const t=Date.now();run(300);console.log('200 сундуков в сети, мс на такт',(Date.now()-t)/300)}
 `;
-const src=['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','pack','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'');
+const src=['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','pack','creative','bookdata','book'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'');
 vm.runInThisContext(src+test);
