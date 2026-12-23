@@ -48,10 +48,13 @@ def pipe_tile(mask):
 
 
 def pipe_under(d=0):
-    """Труба уходит в бетонный приямок с решёткой."""
-    old = set(bpy.data.objects); port(0, .5, 0, .2, .15, metal((.2, .19, .175)), .55); box((0, -.12, .12), (.72, .62, .24), stone(0), .05); box((0, -.14, .25), (.52, .42, .04), VOID(), 0)
-    for x in (-.2, -.1, 0, .1, .2): box((x, -.14, .275), (.035, .46, .03), STEEL(), .006)
-    for x in (-.3, .3): box((x, -.12, .27), (.06, .6, .05), hazard(), .008)
+    """Труба приходит с севера и четвертью круга уходит в землю."""
+    old = set(bpy.data.objects); c = metal((.2, .19, .175), rust=.75); z, r, R = .2, .17, .42; D = 30
+    path_ = [V((0, .5, z))] + [V((0, .22 - math.sin(a) * R, z - R + math.cos(a) * R + .07 * math.sin(a * 2))) for a in [k / D * math.pi / 2 for k in range(D + 1)]] + [V((0, .22 - R, -.4))]
+    tube(path_, r, c, .001); cyl((0, .4, z), (0, .5, z), r * 1.35, IRON(), n=28); bolts((0, .4, z), r * 1.12, 6, (0, -1, 0), .016)
+    for k in (9, 20): p, q = path_[k], path_[k + 2]; cyl(p, q, r * 1.13, RUST(), n=28)
+    ring((0, .22 - R, 0), (0, .22 - R, .07), .33, .13, stone(1), 40, .02); bolts((0, .22 - R, .07), .27, 8, s=.02)
+    for k in range(16): a = random.random() * math.tau; ball((math.cos(a) * .36, .22 - R + math.sin(a) * .34, .015), random.uniform(.025, .05), stone(k), .6)
     for o in set(bpy.data.objects) - old: o.rotation_euler.z = -d * math.pi / 2
 
 
@@ -62,16 +65,23 @@ def lane(*a):
     for o in set(bpy.data.objects) - old: o.location.z += .13
 
 
-def under(tier=0, out=False):
-    """Въезд ленты под землю, вправо. Выезд — та же будка, лента выходит."""
-    c = metal([YEL, RED, BLU][tier]); s = -1 if out else 1
-    lane(1, 1, .3, tier)
-    P = [(-.18, 0), (.5, 0), (.5, .42), (.36, .56), (-.02, .56), (-.18, .4)]
-    m = Matrix(((s, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
-    for y in (-.5, .4): poly(P, .1, c, y, .02, m)
-    box((s * .2, 0, .53), (.5, .92, .07), c, .02); box((s * .02, 0, .5), (.12, .9, .09), IRON(), .02); box((s * .42, 0, .3), (.06, .8, .44), VOID(), 0); box((s * -.1, 0, .49), (.05, .82, .11), hazard(), .008)
-    for y in (-.25, 0, .25): box((s * .22, y, .575), (.34, .05, .03), IRON(), .008)
-    rivets((s * -.1, -.505, .08), (s * .42, -.505, .08), 5, (0, -1, 0)); lamp((s * .32, -.5, .36), (.2, 1, .2) if out else (1, .5, .05), .035)
+def hood(tier=0, out=False, d=1):
+    """Спуск ленты под землю: крышка в четверть круга, как труба, уходящая вниз. d — ход ленты, у выезда крышка сзади."""
+    c = metal([YEL, RED, BLU][tier]); old = set(bpy.data.objects); x0, R, N = -.12, .6, 18
+    A = [k / N * math.pi / 2 for k in range(N + 1)]; P = lambda r, a: (x0 + math.sin(a) * r, math.cos(a) * r); turn = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))      # профиль лежит в плоскости xz
+    shell = lambda r0, r1, a, b, y0, y1, mat, bev=.012: poly([P(r1, a + (b - a) * k / N) for k in range(N + 1)] + [P(r0, b + (a - b) * k / N) for k in range(N + 1)], y1 - y0, mat, y0, bev, turn)
+    shell(R - .05, R, 0, math.pi / 2, -.47, .47, c)                                                    # сама крышка
+    for y in (-.5, .43): shell(.0, R + .02, 0, math.pi / 2, y, y + .07, c)                              # щёки
+    for a in (.0, .5, 1.0): shell(R - .02, R + .045, a, a + .11, -.5, .5, IRON() if a else hazard())    # обручи и кромка
+    for y in (-.505, .505): [cyl((x0 + math.sin(a) * .5, y, math.cos(a) * .5), (x0 + math.sin(a) * .5, y + math.copysign(.02, y), math.cos(a) * .5), .022, STEEL(), n=6, bev=.002) for a in (.15, .5, .85, 1.2)]
+    box((x0 + .27, 0, .02), (.5, .86, .012), VOID(), 0); box((x0 + .3, 0, .2), (.02, .86, .4), VOID(), 0)
+    for k in range(3): box((x0 - .02 + k * .1, 0, .045 - k * .012), (.075, .74, .02), plain((.03 - k * .009, .028 - k * .009, .026 - k * .008), .8), .004, (0, .25, 0))      # лента ныряет в темноту
+    lamp((x0 + .14, -.505, .2), (.2, 1, .2) if out else (1, .5, .05), .032)
+    for k in range(14): ball((x0 + R + random.uniform(-.03, .07), random.uniform(-.46, .46), .012), random.uniform(.02, .045), stone(k), .6)
+    for o in set(bpy.data.objects) - old: o.rotation_euler.z = math.pi / 2 - (d + (2 if out else 0)) * math.pi / 2
+
+
+def under(tier=0, out=False, d=1): lane(d, d, .3, tier); hood(tier, out, d)
 
 
 def splitter(tier=0):
@@ -265,9 +275,18 @@ def splitters_demo():
     for t in range(3): [put(lane, t * 2.1 + x, y, 1, 1, .3, t) for x in (-1,) for y in (-.5, .5)]; put(splitter, t * 2.1, 0, t)
 
 
+def descents():
+    """Отдельная картинка спусков: python wave2.py --under файл.png"""
+    for t in range(3): y = 2.2 - t * 1.5; [put(lane, x, y, 1, 1, .3, t) for x in (-6.5, -.5)]; put(under, -5.5, y, t); put(under, -1.5, y, t, True)
+    put(under, 1.6, 2.0, 0, False, 0); put(lane, 1.6, 1.0, 0, 0, .3, 0); put(under, 3.1, 1.0, 0, False, 2); put(lane, 3.1, 2.0, 2, 2, .3, 0); put(under, 1.6, -.9, 1, True, 2); put(lane, 1.6, -1.9, 2, 2, .3, 1); put(under, 3.1, -1.9, 1, True, 0); put(lane, 3.1, -.9, 0, 0, .3, 1)
+    for x, y, m, d in ((5, 2.2, 10, 3), (5, .6, 10, 1)): s = 1 if d == 3 else -1; put(pipe_tile, 5 + .5 * (1 - s) / 1, y, m); put(pipe_under, 5 + .5 * (1 - s) + s, y, d)
+    put(pipe_tile, 5, -1.9, 5); put(pipe_under, 5, -.9, 2); put(pipe_tile, 6.3, -.9, 5); put(pipe_under, 6.3, -1.9, 0)
+
+
 PLAN2 = [(refinery, -6.9, 4.1), (chem, -2.2, 4.8), (tank, 1.9, 4.8), (pumpjack, 5.9, 4.8), (pump, 8.2, 5.1), (mover, 9.4, 5.1), (pipes_demo, -8.9, -.4), (belts_demo, -2.7, 1.6), (splitters_demo, 5.1, -1.5), (medium_pole, 4.4, 1.3), (big_pole, 6.2, 1.2), (substation, 8.6, 1.4), (trains, 0, -5.4)]
 
-if __name__ == '__main__':
+if __name__ == '__main__' and sys.argv[1] == '--under': reset(3); descents(); shoot(sys.argv[2], 15, 7, px=120, pad=0, up=0, samples=20)
+elif __name__ == '__main__':
     reset(3)
     for f, x, y, *a in PLAN2: put(f, x, y, *a)
     shoot(sys.argv[1], 20, 15, px=90, pad=0, up=0, samples=12, crop=tuple(map(float, sys.argv[2:6])) if len(sys.argv) > 5 else None)
