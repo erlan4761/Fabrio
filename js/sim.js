@@ -3,7 +3,7 @@
 const CH = 32;
 let S;              // состояние игры
 let grid, chunks, cells, dirty, nets, steamNets, laneOrder = [];
-const events = {chunk() {}, toast() {}, gain() {}, tech() {}, sfx() {}, coupled() {}, spared() {}};
+const events = {chunk() {}, toast() {}, gain() {}, tech() {}, sfx() {}, bug() {}, coupled() {}, spared() {}};
 
 const K = (x, y) => (x + 1e6) * 4194304 + (y + 1e6);
 const mod = (a, n) => ((a % n) + n) % n;
@@ -23,36 +23,39 @@ function noise(x, y, s) {
 // Стартовая поляна: все руды и озеро рядом, раскладка зеркалится от зерна
 function startPatches() {
   const m = hash(1, 1, 5) < .5 ? -1 : 1, q = hash(2, 2, 5) < .5 ? -1 : 1;
-  return [[1, -9, -7, 6.5], [2, 9, -8, 6], [3, -7, 8, 5.5], [4, 9, 7, 4.5]].map(([t, x, y, r]) => ({t, x: x * m, y: y * q, r, rich: 700}))
+  return [[1, -9, -7, 6.5], [2, 9, -8, 6], [3, -7, 8, 5.5], [4, 9, 7, 4.5]].map(([t, x, y, r]) => ({t, x: x * m, y: y * q, r, rich: 700 * gen('or')}))
     .concat({t: 0, x: 1 * m, y: 21 * q, r: 7});
 }
 let start;
-const CELL = 48;
+// Настройки мира: S.map хранит только отличия от обычных, поэтому старые сохранения остаются какими были
+const gen = k => S.map?.[k] ?? 1, oreSpan = () => Math.sqrt(gen('os'));      // размер месторождения считается по площади
+let CELL = 48;
 function patch(cx, cy) {
   const k = K(cx, cy); let p = cells.get(k);
   if (p === undefined) {
     const x = (cx + .2 + .6 * hash(cx, cy, 11)) * CELL, y = (cy + .2 + .6 * hash(cx, cy, 12)) * CELL, dist = Math.hypot(x, y);
     const h = hash(cx, cy, 14);
-    p = hash(cx, cy, 13) < .62 && dist > 42
-      ? {t: h < .35 ? 1 : h < .63 ? 2 : h < .84 ? 3 : 4, x, y, r: 5 + 5 * hash(cx, cy, 15) + Math.min(5, dist / 120), rich: 600 + dist * 6} : null;
+    p = hash(cx, cy, 13) < .62 && dist > 42 * Math.max(1, oreSpan())
+      ? {t: h < .35 ? 1 : h < .63 ? 2 : h < .84 ? 3 : 4, x, y, r: (5 + 5 * hash(cx, cy, 15) + Math.min(5, dist / 120)) * oreSpan(), rich: (600 + dist * 6) * gen('or')} : null;
     cells.set(k, p);
   }
   return p;
 }
+const SHORE = {0: 9, .5: .76, 1: .7, 2: .6};
 // > 0 — вода. Непрерывное поле, по нему же рисуется берег
 function waterField(x, y) {
   const d = Math.hypot(x, y), L = start[4];
   const wob = (noise(x / 5, y / 5, 21) - .5) * 4;
   const lake = (L.r + wob - Math.hypot(x - L.x, (y - L.y) * 1.25)) / 8;
   const f = noise(x / 38, y / 38, 22) * .7 + noise(x / 13, y / 13, 23) * .3;
-  return Math.max(lake, (f - .7) * 6 - Math.max(0, (55 - d) / 8));
+  return Math.max(lake, (f - SHORE[gen('wat')]) * 6 - Math.max(0, (55 - d) / 8));
 }
 function chunkAt(cx, cy) {
   const k = K(cx, cy); let c = chunks.get(k);
   if (c) return c;
   c = {cx, cy, water: new Uint8Array(CH * CH), ore: new Uint8Array(CH * CH), amt: new Int32Array(CH * CH), tree: new Uint8Array(CH * CH)};
   const near = [...start.slice(0, 4)], a = Math.floor(cx * CH / CELL), b = Math.floor(cy * CH / CELL);
-  for (let i = -1; i < 3; i++) for (let j = -1; j < 3; j++) { const p = patch(a + i, b + j); if (p) near.push(p); }
+  const far = CELL < 48 ? 2 : 1; for (let i = -far; i < 2 + far; i++) for (let j = -far; j < 2 + far; j++) { const p = patch(a + i, b + j); if (p) near.push(p); }
   near.push(...uraniumAround(cx * CH, cy * CH));
   for (let j = 0; j < CH; j++) for (let i = 0; i < CH; i++) {
     const x = cx * CH + i, y = cy * CH + j, n = j * CH + i;
@@ -64,7 +67,8 @@ function chunkAt(cx, cy) {
     }
     if (!c.ore[n]) {
       const f = noise(x / 14, y / 14, 41), d = Math.hypot(x, y);
-      if (d > 4 && hash(x, y, 42) < (f > .62 && d > 14 ? .34 : .012)) c.tree[n] = 1 + Math.floor(hash(x, y, 43) * 3);
+      if (d > 4 && hash(x, y, 42) < (f > .62 + .08 * (1 - gen('tree')) && d > 14 ? .34 : .012 * gen('tree'))) c.tree[n] = 1 + Math.floor(hash(x, y, 43) * 3);
+      else if (S.rocks && d > 9 && hash(x, y, 47) < (noise(x / 24, y / 24, 48) > .6 ? .009 : .0008)) c.tree[n] = hash(x, y, 49) < .3 ? 5 : 4;
     }
     const m = S.mined.get(K(x, y));
     if (m !== undefined) { if (c.tree[n]) c.tree[n] = 0; else { c.amt[n] = m; if (!m) c.ore[n] = 0; } }
@@ -83,10 +87,14 @@ function mineTile(x, y) {     // снять единицу руды
   if (left <= 0) { t.c.ore[t.n] = 0; events.chunk(t.c); }
   return ORES[t.ore];
 }
-function chop(x, y) {
-  const t = tile(x, y); if (!t.tree) return 0;
-  t.c.tree[t.n] = 0; t.c.nt = undefined; S.mined.set(K(x, y), 0); give('wood', 4); return 4;
+// Деревья и камни лежат в одном слое карты: 1-3 дерево, 4 камень, 5 большой камень с углём
+const isRock = k => k > 3, wildOf = k => isRock(k) ? 'rock' : 'tree';
+function cut(x, y) {      // убрать дерево или камень с карты и вернуть, что с него досталось
+  const t = tile(x, y), k = t.tree; if (!k) return null; const some = (a, b, s) => a + Math.floor(hash(x, y, s) * (b - a + 1));
+  t.c.tree[t.n] = 0; t.c.nt = undefined; t.c.map = null; S.mined.set(K(x, y), 0); if (S.fell) S.fell.delete(K(x, y));
+  return k === 5 ? {stone: some(24, 50, 51), coal: some(24, 50, 52)} : k === 4 ? {stone: some(19, 25, 51)} : {wood: 4};
 }
+function chop(x, y) { const l = cut(x, y); for (const i in l) give(i, l[i]); return l; }
 
 // ---------- инвентарь игрока и ручной крафт ----------
 function give(i, n) { if (n) { S.inv[i] = (S.inv[i] || 0) + n; if (!S.creative) events.gain(i, n); } }
@@ -604,7 +612,7 @@ function tickAsm(e) {
 }
 // ---------- исследования ----------
 // Цена бесконечных исследований растёт с уровнем
-const levelOf = t => S.lv[t] || 0, costOf = t => TECH[t].step ? TECH[t].cost + TECH[t].step * levelOf(t) : TECH[t].twice ? TECH[t].cost * 2 ** levelOf(t) : TECH[t].cost, endless = t => !!(TECH[t].step || TECH[t].twice);
+const levelOf = t => S.lv[t] || 0, costOf = t => gen('price') * (TECH[t].step ? TECH[t].cost + TECH[t].step * levelOf(t) : TECH[t].twice ? TECH[t].cost * 2 ** levelOf(t) : TECH[t].cost), endless = t => !!(TECH[t].step || TECH[t].twice);
 const canStudy = t => !S.tech[t] && !!TECH[t].cost && TECH[t].need.every(q => S.tech[q] || S.rq.includes(q));
 function study(t) { if (S.creative) { if (endless(t)) learn(t); return; } const k = S.rq.indexOf(t); if (k >= 0) { S.rq.splice(k, 1); S.rq = S.rq.filter((q, i) => TECH[q].need.every(w => S.tech[w] || S.rq.slice(0, i).includes(w))); } else if (canStudy(t)) S.rq.push(t); }
 function learn(t) { if (endless(t)) S.lv[t] = levelOf(t) + 1; else S.tech[t] = true; delete S.rp[t]; S.rq = S.rq.filter(q => q !== t); events.tech(t); }
@@ -704,10 +712,10 @@ function tick() {
 }
 
 // ---------- новая игра, сохранение, загрузка ----------
-function resetWorld() { grid = new Map(); chunks = new Map(); cells = new Map(); nets = new Map(); steamNets = null; heatNets = []; flight = null; dirty = true; start = startPatches(); }
-function newGame(seed, creative) {
-  S = {seed: seed ?? Math.floor(Math.random() * 1e9), t: 0, ents: [], wires: [], inv: {burner_drill: 1, furnace: 1, iron_plate: 8, wood: 2}, made: {}, auto: {}, queue: [], mined: new Map(), wells: new Map(), goal: 0, tech: {}, rq: [], rp: {}, mode: S?.mode || 1, wreck: true, lv: {}, cam: {x: 0, y: 0, z: 34}, creative: creative ? 1 : 0};
-  nestGrid = new Map(); statInit({}); floorInit({}); resetWorld(); warInit({}); armsInit({}); trainInit({}); robotInit({}); carInit({}); logicInit({}); packInit({}); S.ground = new Map(); if (creative) S.war = false; creativeInit(); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
+function resetWorld() { grid = new Map(); chunks = new Map(); cells = new Map(); nets = new Map(); steamNets = null; heatNets = []; flight = null; dirty = true; CELL = 48 / Math.sqrt(gen('of')); start = startPatches(); }
+function newGame(seed, creative, map) {
+  S = {seed: seed ?? Math.floor(Math.random() * 1e9), t: 0, ents: [], wires: [], inv: {burner_drill: 1, furnace: 1, iron_plate: 8, wood: 2}, made: {}, auto: {}, queue: [], mined: new Map(), wells: new Map(), goal: 0, tech: {}, rq: [], rp: {}, rocks: 1, mode: S?.mode || 1, wreck: true, lv: {}, cam: {x: 0, y: 0, z: 34}, creative: creative ? 1 : 0, map: map && Object.keys(map).length ? {...map} : undefined};
+  nestGrid = new Map(); statInit({}); floorInit({}); resetWorld(); warInit({}); armsInit({}); trainInit({}); robotInit({}); carInit({}); logicInit({}); packInit({}); S.ground = new Map(); if (creative || !gen('hive')) S.war = false; creativeInit(); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
 }
 const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt', 'hp', 'ammo', 'rounds', 'rk', 'fl', 'mods', 'bonus', 'parts', 'charge', 'con', 'no', 'bag', 'req', 'mark', 'out2', 'cell', 'sat', 'auto', 'temp', 'near', 'po', 'pi', 'flt', 'lim', 'many', 'only', 'not', 'cc', 'sout', 'pw', 'any'];
 function packEnt(e) {
@@ -725,7 +733,7 @@ function saveData() {
   if (steamNets) for (const n of steamNets) for (const e of n.members) e.st = Math.round(n.pool / n.members.length);
   const ents = S.ents.map(packEnt);
   const {seed, t, made, auto, queue, goal, cam, mode, me, wreck, tech, rq, rp, wins, wonAt, sats} = S;
-  return JSON.stringify({...statSave(), lv: S.lv, ground: [...S.ground], ...warSave(), ...armsSave(), ...trainSave(), ...carSave(), ...floorSave(), ...robotSave(), ...logicSave(), ...packSave(), v: 1, at: Date.now(), seed, t, inv: S.creative ? {} : S.inv, creative: S.creative ? 1 : undefined, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, wins, wonAt, sats, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], wells: [...S.wells], ents});
+  return JSON.stringify({...statSave(), lv: S.lv, ground: [...S.ground], ...warSave(), ...armsSave(), ...trainSave(), ...carSave(), ...floorSave(), ...robotSave(), ...logicSave(), ...packSave(), v: 1, at: Date.now(), seed, t, inv: S.creative ? {} : S.inv, creative: S.creative ? 1 : undefined, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, wins, wonAt, sats, rocks: S.rocks, map: S.map, guide: S.guide, novice: S.novice, tut: S.tut, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], wells: [...S.wells], ents});
 }
 function loadData(str) {
   const o = JSON.parse(str); if (o.v !== 1) throw new Error('version');

@@ -27,6 +27,8 @@ function warInit(o) {      // поля, которых нет в старых с
   if (o.hp === undefined) { S.inv.pistol = 1; S.inv.mag = (S.inv.mag || 0) + 10; }
   nestGrid = new Map(); for (const n of S.nests) nestTiles(n, true);
 }
+// Кто начал с обучения, того жуки не трогают до первой турели
+const sheltered = () => !!S.novice && S.goal < 19;
 const warSave = () => ({war: S.war, hp: Math.round(S.hp), evo: S.evo, kills: S.kills, hives: S.hives, mag: S.mag, shell: S.shell, gun: S.gun, exp: Math.round(S.exp), raid: Math.round(S.raid), wait: S.wait, corpses: S.corpses,
   pol: [...S.pol].map(([k, v]) => [k, Math.round(v * 10) / 10]), seen: [...S.seen], ncells: [...S.ncells],
   nests: S.nests.map(({k, x, y, hp, ab}) => ({k, x, y, hp: Math.round(hp), ab: Math.round(ab || 0)})),
@@ -39,13 +41,13 @@ const evolve = d => { S.evo += d * (1 - S.evo) ** 2; };
 function tickPollution() {        // раз в секунду
   let sum = 0;
   for (const e of S.ents) { const p = POLLUTE[e.type]; if (!p) continue; const w = e.type === 'boiler' ? (e.work || 0) / TPS : e.on ? 1 : 0; e.work = 0; if (w) { const v = p / 60 * w; addPol(polKey(e.x, e.y), v); sum += v; } }
-  evolve(4e-6 + sum * 9e-7);
+  evolve(4e-6 * gen('evo') + sum * 9e-7);
 }
 function spreadPollution() {      // раз в 64 такта Factorio, то есть 32 наших
   const add = [];
   for (const [k, v] of S.pol) {
     const [cx, cy] = unK(k), c = chunkAt(cx, cy);
-    if (c.nt === undefined) { c.nt = 0; c.nw = 0; for (let n = 0; n < CH * CH; n++) { if (c.tree[n]) c.nt++; c.nw += c.water[n]; } }
+    if (c.nt === undefined) { c.nt = 0; c.nw = 0; for (let n = 0; n < CH * CH; n++) { if (c.tree[n] && !isRock(c.tree[n])) c.nt++; c.nw += c.water[n]; } }
     const wet = c.nw / CH / CH; let r = v - (1.1 * (1 - wet) + 1.54 * wet) / 56 - c.nt * .001 * 1.07;
     if (r >= 15) { const q = r * .005; r -= q * 4; for (let d = 0; d < 4; d++) add.push([K(cx + DX[d], cy + DY[d]), q]); }
     if (r > .02) S.pol.set(k, r); else S.pol.delete(k);
@@ -59,22 +61,24 @@ const mid = o => o.k in NEST ? [o.x + NEST[o.k].size / 2, o.y + NEST[o.k].size /
 function addNest(k, x, y) {
   const s = NEST[k].size;
   for (let j = -1; j <= s; j++) for (let i = -1; i <= s; i++) if (tile(x + i, y + j).water || nestGrid.has(K(x + i, y + j)) || entAt(x + i, y + j) || wellAt(x + i, y + j)) return false;
-  for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) { const t = tile(x + i, y + j); if (t.tree) { t.c.tree[t.n] = 0; S.mined.set(K(x + i, y + j), 0); } }
+  for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) { cut(x + i, y + j); }
   const n = {k, x, y, hp: NEST[k].hp, ab: 0}; S.nests.push(n); nestTiles(n, true); return true;
 }
-function settle(a, b) {          // заселить клетку карты, если до неё дошёл игрок или дым
-  const k = K(a, b); if (S.ncells.has(k)) return; S.ncells.add(k);
+function campAt(a, b) {          // где в клетке карты стоит стоянка жуков; null, если её нет
   const x = Math.floor((a + .2 + .6 * hash(a, b, 101)) * NCELL), y = Math.floor((b + .2 + .6 * hash(a, b, 102)) * NCELL), d = Math.hypot(x, y);
-  if (d < SAFE || hash(a, b, 103) > Math.min(.75, .35 + d / 1500)) return;
+  return d < SAFE * gen('safe') || hash(a, b, 103) > Math.min(.75, .35 + d / 1500) * gen('hive') ? null : {x, y, d};
+}
+function settle(a, b) {          // заселить клетку карты, если до неё дошёл игрок или дым
+  const k = K(a, b); if (S.ncells.has(k)) return; S.ncells.add(k); const c = campAt(a, b); if (!c) return; const {x, y, d} = c;
   if (S.ents.some(e => Math.hypot(e.x - x, e.y - y) < 45)) return;
-  const n = 1 + Math.floor(hash(a, b, 104) * 2.5 + d / 400), w = Math.floor(hash(a, b, 105) * 3);
+  const n = Math.max(1, Math.round((1 + Math.floor(hash(a, b, 104) * 2.5 + d / 400)) * gen('hive'))), w = Math.floor(hash(a, b, 105) * 3);
   for (let i = 0; i < n + w; i++) for (let q = 0; q < 6; q++) { const t = hash(a * 31 + i, b * 17 + q, 106) * 6.283, r = i ? 4 + hash(a + i, b + q, 107) * 6 : q * 2; if (addNest(i < n ? 'hive' : wormKind(hash(a + i, b, 108), d), Math.round(x + Math.cos(t) * r), Math.round(y + Math.sin(t) * r))) break; }
 }
 // Чем дальше развились жуки и чем дальше гнездо от старта, тем крупнее черви
 function wormKind(r, d) { const e = S.evo + Math.max(0, d - 400) / 2500; return e > .9 && r < .4 ? 'worm4' : e > .5 && r < .6 ? 'worm3' : e > .3 && r < .8 ? 'worm2' : 'worm'; }
 // Жуки сами основывают новые гнёзда: отряд из 5–20 идёт на 3–5 участков от старого и превращается в гнёзда и червей
 function expand() {
-  if (--S.exp > 0) return; S.exp = (10 + 50 * (1 - S.evo) ** 2) * 60 * (.8 + Math.random() * .4);
+  if (!gen('grow') || --S.exp > 0) return; S.exp = (10 + 50 * (1 - S.evo) ** 2) * 60 * (.8 + Math.random() * .4);
   const hives = S.nests.filter(n => n.k === 'hive'); if (!hives.length || S.foes.length > 80) return;
   for (let q = 0; q < 40; q++) {
     const h = hives[Math.floor(Math.random() * hives.length)], a = Math.random() * 6.283, r = CH * (3 + Math.random() * 2), x = Math.round(h.x + Math.cos(a) * r), y = Math.round(h.y + Math.sin(a) * r);
@@ -115,7 +119,7 @@ function feedNests() {           // гнёзда едят дым и копят �
     const eat = Math.min(v, v > 20 ? 20 + v * .01 : 2); S.pol.set(k, v - eat); n.ab += eat;
     if (S.wait.length > 30) { n.ab = Math.min(n.ab, 80); continue; }
     if (n.next === undefined) n.next = pickFoe();
-    while (n.ab >= FOES[n.next].cost) { n.ab -= FOES[n.next].cost; S.wait.push([n.next, n.x, n.y]); n.next = pickFoe(); }
+    while (n.ab >= FOES[n.next].cost * gen('att')) { n.ab -= FOES[n.next].cost * gen('att'); S.wait.push([n.next, n.x, n.y]); n.next = pickFoe(); }
   }
   if (S.wait.length && !(S.raid > 0)) S.raid = 60 + Math.random() * 540;
 }
@@ -153,7 +157,7 @@ function hitFoe(o, d, raw) {
   if (o.dead) return; const nest = o.k in NEST; o.hp -= raw ? d : soak(d, nest ? NEST[o.k].arm : FOES[o.k].arm); o.mad = 300;
   if (nest) for (const f of S.foes) if (f.m === 'i' && Math.hypot(f.x - o.x, f.y - o.y) < 25) f.mad = 300;
   if (o.hp > 0) return;
-  o.dead = true; const [x, y] = mid(o); events.boom(x, y, nest ? 1.8 : FOES[o.k].r, 'goo');
+  o.dead = true; const [x, y] = mid(o); events.boom(x, y, nest ? 1.8 : FOES[o.k].r, 'goo'); events.bug('die', o);
   if (nest) { S.nests.splice(S.nests.indexOf(o), 1); nestTiles(o, false); if (o.k === 'hive') { evolve(.002); S.hives++; } } else S.kills++;
 }
 function hitEnt(e, d) {
@@ -246,7 +250,7 @@ function tickFoe(f) {
     const d = me ? Math.hypot(t.x - f.x, t.y - f.y) - .25 - meSize() : distEnt(f, t);
     if (d < (F.range || F.r + .45)) {
       f.go = false; const x = me ? t.x : t.x + t.w / 2, y = me ? t.y : t.y + t.h / 2; f.a = Math.atan2(y - f.y, x - f.x); f.jam = 0;
-      if (f.cd <= 0) { f.cd = F.range ? 1.6 : .6; f.bite = 6; if (F.range) events.shot(f.x, f.y, x, y, 'acid'); if (me) hitMe(F.dmg, !!F.range); else hitEnt(t, F.dmg); }
+      if (f.cd <= 0) { f.cd = F.range ? 1.6 : .6; f.bite = 6; events.bug(F.range ? 'spit' : 'bite', f); if (F.range) events.shot(f.x, f.y, x, y, 'acid'); if (me) hitMe(F.dmg, !!F.range); else hitEnt(t, F.dmg); }
       return;
     }
     gx = me ? t.x : Math.max(t.x, Math.min(f.x, t.x + t.w)); gy = me ? t.y : Math.max(t.y, Math.min(f.y, t.y + t.h));
@@ -270,7 +274,7 @@ function tickNests() {
     if (n.k !== 'hive') {
       n.cd = (n.cd || 0) - .2; if (n.cd > 0) continue; let t = d < NEST[n.k].range ? S.me : null;
       if (!t) for (const e of S.ents) if (e.type !== 'rail' && e.type !== 'landmine' && distEnt({x, y}, e) < NEST[n.k].range) { t = e; break; }
-      if (t) { const p = t === S.me ? t.x : t.x + t.w / 2, q = t === S.me ? t.y : t.y + t.h / 2; n.a = Math.atan2(q - y, p - x); n.cd = 2; events.shot(x, y - .8, p, q, 'acid'); if (t === S.me) hitMe(NEST[n.k].dmg, true); else hitEnt(t, NEST[n.k].dmg); }
+      if (t) { const p = t === S.me ? t.x : t.x + t.w / 2, q = t === S.me ? t.y : t.y + t.h / 2; n.a = Math.atan2(q - y, p - x); n.cd = 2; events.bug('spit', n); events.shot(x, y - .8, p, q, 'acid'); if (t === S.me) hitMe(NEST[n.k].dmg, true); else hitEnt(t, NEST[n.k].dmg); }
     } else if (d < 50) {
       n.cd = (n.cd ?? 1) - .2; if (n.cd > 0) continue; n.cd = 6 - 3.5 * S.evo;
       if (S.foes.length < 120 && S.foes.filter(f => f.m === 'i' && f.hx === x && f.hy === y).length < 5) spawn(pickFoe(), n, 'i');
@@ -285,8 +289,8 @@ function tickWar() {
   for (let i = S.corpses.length - 1; i >= 0; i--) { const c = S.corpses[i]; if (Math.hypot(c.x - S.me.x, c.y - S.me.y) < 1.6) { let got = 0; for (const q of Object.keys(c.inv).sort((a, b) => !!ARMOR[b] - !!ARMOR[a])) { const n = Math.min(c.inv[q], bagRoom(q)); if (n > 0) { give(q, n); got = 1; if (!(c.inv[q] -= n)) delete c.inv[q]; } } if (!Object.keys(c.inv).length) S.corpses.splice(i, 1); if (got) events.found(); } }
   if (!S.war) return;
   if (S.t % 30 === 0) expand();
-  if (S.t % 32 === 0) feedNests();
-  if (S.raid > 0 && (S.raid -= DT) <= 0) launch();
+  if (S.t % 32 === 0 && !sheltered()) feedNests();
+  if (S.raid > 0 && !sheltered() && (S.raid -= DT) <= 0) launch();
   if (S.t % 6 === 0) tickNests();
   for (const f of S.foes) tickFoe(f);
   for (let i = 0; i < S.foes.length; i++) for (let j = 0; j < i; j++) {      // не слипаться

@@ -21,7 +21,7 @@ const needs = p => { const r = {}; for (const e of p.l) r[e.type] = (r[e.type] |
 // ---------- призраки ----------
 const ghostKey = g => K(g.x, g.y);
 const ghostAt = (x, y) => { for (const g of S.ghosts.values()) { const [w, h] = dims(g.type, g.d); if (x >= g.x && y >= g.y && x < g.x + w && y < g.y + h) return g; } return null; };
-function addGhost(g) { const k = ghostKey(g); S.ghosts.set(k, g); }
+function addGhost(g) { const k = ghostKey(g); S.ghosts.set(k, g); fellFor(g); }
 function layPrint(p, x, y) {
   let n = 0, no = 0; if (p.rails && (x & 1 || y & 1)) { x -= x & 1; y -= y & 1; }
   for (const e of p.l) {
@@ -31,6 +31,23 @@ function layPrint(p, x, y) {
   layLinks(p, x, y);
   return {n, no};
 }
+// ---------- вырубка ----------
+// S.fell: какие деревья и камни отмечены роботам; g — отмечено не игроком, а чертежом
+function fellTree(x, y, g) { const f = S.fell.get(K(x, y)); if (f) { if (!g) delete f.g; } else S.fell.set(K(x, y), {x, y, ...(g ? {g: 1} : {})}); }
+function fellFor(g) {      // отметить всё, что мешает призраку; true, пока там что-то растёт
+  if (g.free) return false; const [w, h] = dims(g.type, g.d); let any = false;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (tile(g.x + i, g.y + j).tree) { any = true; fellTree(g.x + i, g.y + j, true); }
+  if (!any) g.free = 1; return any;
+}
+function dropGhost(g) {      // убрать призрака вместе с отметками, которые он поставил
+  S.ghosts.delete(ghostKey(g)); const [w, h] = dims(g.type, g.d); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = K(g.x + i, g.y + j), f = S.fell.get(k); if (f && f.g) S.fell.delete(k); }
+}
+const fellJobs = function* () { for (const [k, f] of S.fell) { if (f.bot) continue; if (tile(f.x, f.y).tree) yield f; else S.fell.delete(k); } };
+// План сноса: m — 'wild' только деревья и камни, 'white' только из списка l, 'black' всё, кроме списка. Без плана сносится всё
+const razes = (p, i) => !p || (p.m === 'wild' ? i === 'tree' || i === 'rock' : p.l.includes(i) === (p.m === 'white'));
+const RAZEMAX = 20, marks = () => S.fell.size + S.ents.reduce((a, e) => a + (e.mark ? 1 : 0), 0);
+function unmarkAll() { S.fell.clear(); for (const e of S.ents) delete e.mark; for (const g of S.ghosts.values()) fellFor(g); }
+
 function finish(g) {            // настройки построенного по призраку
   const e = entAt(g.x, g.y); if (!e) return; S.ghosts.delete(ghostKey(g));
   if (e.type !== g.type) return; e.d = g.d; if (g.io) e.io = g.io; if (g.con !== undefined) e.con |= g.con; if (g.req) e.req = {...g.req}; for (const k of ['po', 'pi', 'flt', 'lim', 'only', 'not', 'cc', 'pw']) if (g[k] !== undefined) e[k] = g[k]; if (g.rec && canMake(e.type, g.rec)) setRecipe(e, g.rec); dirty = true;
@@ -62,7 +79,7 @@ function giveJobs(n) {                  // раз в полсекунды раз
   const stock = stockOf(n), all = n.chests.some(c => c.type === 'buffer') ? stockOf(n, true) : stock, at = c => [c.x + .5, c.y + .5]; let left = 8;
   if (n.ports.some(p => p.bag.build_bot > 0)) {
     for (const g of S.ghosts.values()) {
-      if (left <= 0) break; if (g.bot) continue; const [w, h] = dims(g.type, g.d), x = g.x + w / 2, y = g.y + h / 2, p = portFor(n, 'build_bot', x, y, CONS); if (!p) continue;
+      if (left <= 0) break; if (g.bot || fellFor(g)) continue; const [w, h] = dims(g.type, g.d), x = g.x + w / 2, y = g.y + h / 2, p = portFor(n, 'build_bot', x, y, CONS); if (!p) continue;
       const s = grab(all, g.type, 1, x, y); if (!s) continue; g.bot = 1; flyOut(p, 'build_bot', {t: 'build', g}, {[g.type]: 1}, [at(s.c), [x, y]]); left--;
     }
     for (const e of S.ents) {
@@ -71,6 +88,7 @@ function giveJobs(n) {                  // раз в полсекунды раз
       if (p.bag.repair > 0) { if (!--p.bag.repair) delete p.bag.repair; e.bot = 1; flyOut(p, 'build_bot', {t: 'fix', e}, {repair: 1}, [[x, y]]); left--; continue; }
       const s = grab(all, 'repair', 1, x, y); if (s) { e.bot = 1; flyOut(p, 'build_bot', {t: 'fix', e}, {repair: 1}, [at(s.c), [x, y]]); left--; }
     }
+    if (left > 0) for (const f of fellJobs()) { const x = f.x + .5, y = f.y + .5, p = portFor(n, 'build_bot', x, y, CONS); if (!p) continue; f.bot = 1; flyOut(p, 'build_bot', {t: 'cut', f}, null, [[x, y]]); if (--left <= 0) break; }
   }
   left = 12; const cm = cargoMax();
   if (n.ports.some(p => p.bag.logi_bot > 0)) for (const c of n.chests) if (c.req) for (const i in c.req) {
@@ -98,6 +116,7 @@ function arrive(b) {                 // долетел до последней �
     const g = j.g; delete g.bot; if (S.ghosts.get(ghostKey(g)) === g) { const was = entAt(g.x, g.y)?.type; S.inv[g.type] = (S.inv[g.type] || 0) + 1; const why = place(g.type, g.x, g.y, g.d); if (why) { S.inv[g.type]--; if (cantPlace(g.type, g.x, g.y, g.d)) S.ghosts.delete(ghostKey(g)); } else { b.hold = {}; if (was && S.inv[was] > 0 && !S.creative) { S.inv[was]--; b.hold[was] = 1; } finish(g); events.sfx('place', b.x, b.y); } }
   } else if (j && j.t === 'fix') { const e = j.e; delete e.bot; if (!e.dead) { e.hp = Math.min(maxHp(e), (e.hp ?? maxHp(e)) + 600); if (e.hp >= maxHp(e)) delete e.hp; b.hold = {}; } }
   else if (j && j.t === 'take') { const e = j.e; delete e.bot; if (!e.dead && e.mark && !(e.type === 'rail' && taken(e.x, e.y))) { b.hold = takeDown(e); events.sfx('remove', b.x, b.y); } }
+  else if (j && j.t === 'cut') { const f = j.f; delete f.bot; if (S.fell.get(K(f.x, f.y)) === f) { const rock = isRock(tile(f.x, f.y).tree); b.hold = cut(f.x, f.y) || {}; events.sfx(rock ? 'pick' : 'chop', b.x, b.y); } }
   else if (j && j.t === 'me') { for (const i in b.hold) { const n = Math.min(b.hold[i], bagRoom(i)); if (n > 0) { give(i, n); if (!(b.hold[i] -= n)) delete b.hold[i]; } } }
   else if (j) { const c = j.to; if (!c.dead) for (const i in b.hold) { const n = Math.min(b.hold[i], room(c, i)); if (n > 0) { c.inv[i] = (c.inv[i] || 0) + n; if (!(b.hold[i] -= n)) delete b.hold[i]; } } }
   if (loaded(b) && !b.own) {                   // лишнее отнести в хранилище, а если его нет, отдать игроку
@@ -120,11 +139,12 @@ function tickPort(e) { const v = energy(e) * 1, pay = Math.min(e.debt || 0, 2000
 function tickBots() {
   for (const p of ports) tickPort(p);
   if (S.t % 15 === 0) { for (const n of botNets) giveJobs(n); for (const g of S.ghosts.values()) { const e = entAt(g.x, g.y); if (e && !g.bot && e.type === g.type && e.x === g.x && e.y === g.y) finish(g); } }
-  if (!S.bots.length) return; if (!ports.length) { for (const b of S.bots) { if (b.own) continue; const j = b.job; if (j && j.g) delete j.g.bot; if (j && j.e) delete j.e.bot; for (const i in b.hold) give(i, b.hold[i]); give(b.k, 1); } S.bots = S.bots.filter(b => b.own); }
+  if (!S.bots.length) return; if (!ports.length) { for (const b of S.bots) { if (b.own) continue; const j = b.job; if (j && j.g) delete j.g.bot; if (j && j.e) delete j.e.bot; if (j && j.f) delete j.f.bot; for (const i in b.hold) give(i, b.hold[i]); give(b.k, 1); } S.bots = S.bots.filter(b => b.own); }
   let gone = false; for (const b of S.bots) { tickBot(b); gone = gone || b.gone; } if (gone) S.bots = S.bots.filter(b => !b.gone);
 }
 // Отметить на снос то, до чего не дотянуться руками
-function markFar(e) { const n = covered(...midE(e)); if (!selfCovers(...midE(e))) if (!n || !n.ports.some(p => p.bag.build_bot) && !S.bots.some(b => b.k === 'build_bot')) return false; e.mark = !e.mark; if (!e.mark) delete e.mark; return true; }
+const botsAt = (x, y) => { if (selfCovers(x, y)) return true; const n = covered(x, y); return !!n && (n.ports.some(p => p.bag.build_bot) || S.bots.some(b => b.k === 'build_bot')); };
+function markFar(e) { if (!botsAt(...midE(e))) return false; e.mark = !e.mark; if (!e.mark) delete e.mark; return true; }
 const botCount = (n, k) => n.ports.reduce((a, p) => a + (p.bag[k] || 0), 0);
-const robotSave = () => ({prints: S.prints, wants: S.wants, ghosts: [...S.ghosts.values()].map(({bot, ...g}) => g), bots: S.bots.map(b => ({k: b.k, x: +b.x.toFixed(2), y: +b.y.toFixed(2), hold: b.hold, px: b.px, py: b.py, own: b.own}))});
-function robotInit(o) { S.prints = o.prints || []; S.wants = o.wants || {}; S.ghosts = new Map((o.ghosts || []).filter(g => BUILD[g.type]).map(g => [ghostKey(g), g])); S.bots = (o.bots || []).map(b => ({...b, job: null, way: [], far: 0})); ports = []; botNets = []; }
+const robotSave = () => ({prints: S.prints, razers: S.razers, fell: [...S.fell.values()].map(f => f.g ? [f.x, f.y, 1] : [f.x, f.y]), wants: S.wants, ghosts: [...S.ghosts.values()].map(({bot, free, ...g}) => g), bots: S.bots.map(b => ({k: b.k, x: +b.x.toFixed(2), y: +b.y.toFixed(2), hold: b.hold, px: b.px, py: b.py, own: b.own}))});
+function robotInit(o) { S.prints = o.prints || []; S.razers = o.razers || []; S.fell = new Map((o.fell || []).map(([x, y, g]) => [K(x, y), {x, y, ...(g ? {g: 1} : {})}])); S.wants = o.wants || {}; S.ghosts = new Map((o.ghosts || []).filter(g => BUILD[g.type]).map(g => [ghostKey(g), g])); S.bots = (o.bots || []).map(b => ({...b, job: null, way: [], far: 0})); ports = []; botNets = []; }

@@ -20,12 +20,12 @@ function wellsAround(cx, cy, n, s, rich) {
 function oilField(a, b) {
   const k = `o${a},${b}`; let f = cells.get(k); if (f) return f;
   const x = (a + .2 + .6 * hash(a, b, 204)) * OILCELL, y = (b + .2 + .6 * hash(a, b, 205)) * OILCELL, d = Math.hypot(x, y);
-  f = d < 140 || hash(a, b, 206) > .55 ? [] : wellsAround(x, y, 2 + Math.floor(hash(a, b, 207) * 4 + d / 700), 1, 110 + d * .25);
+  f = d < 140 || hash(a, b, 206) > .55 ? [] : wellsAround(x, y, 2 + Math.floor(hash(a, b, 207) * 4 + d / 700), 1, (110 + d * .25) * gen('or'));
   cells.set(k, f); return f;
 }
 function firstField() {          // первое поле всегда недалеко от обломков
   let f = cells.get('o'); if (f) return f; f = [];
-  for (let i = 0; i < 24 && f.length < 4; i++) { const a = hash(3, 3, 208) * 6.283 + i * 2.4, g = wellsAround(Math.cos(a) * (72 + i), Math.sin(a) * (72 + i), 5, 2, 130); if (g.length > f.length) f = g; }
+  for (let i = 0; i < 24 && f.length < 4; i++) { const a = hash(3, 3, 208) * 6.283 + i * 2.4, g = wellsAround(Math.cos(a) * (72 + i), Math.sin(a) * (72 + i), 5, 2, 130 * gen('or')); if (g.length > f.length) f = g; }
   cells.set('o', f); return f;
 }
 function wellsIn(cx, cy) {

@@ -73,13 +73,14 @@ function suitBots(h, s) {      // строят из инвентаря хозя�
   const r = botsReach(s); if (!r || s.q < 200) return; let left = Math.min(6, botsMax(s) - botsOut(h.id)); const near = (x, y) => Math.abs(h.x - x) <= r && Math.abs(h.y - y) <= r;
   const send = (job, hold, x, y) => { hostTake(h, 'build_bot'); S.bots.push({k: 'build_bot', x: h.x, y: h.y - .4, job, hold, way: [[x, y]], own: h.id, far: 0}); left--; };
   for (const g of S.ghosts.values()) {
-    if (left <= 0 || !(h.inv.build_bot > 0)) return; if (g.bot || !(h.inv[g.type] > 0)) continue; const [w, q] = dims(g.type, g.d), x = g.x + w / 2, y = g.y + q / 2; if (!near(x, y)) continue;
+    if (left <= 0 || !(h.inv.build_bot > 0)) return; if (g.bot || !(h.inv[g.type] > 0) || fellFor(g)) continue; const [w, q] = dims(g.type, g.d), x = g.x + w / 2, y = g.y + q / 2; if (!near(x, y)) continue;
     hostTake(h, g.type); g.bot = 1; send({t: 'build', g}, {[g.type]: 1}, x, y);
   }
   for (const e of S.ents) {
     if (left <= 0 || !(h.inv.build_bot > 0)) return; if (e.bot || !(e.mark || (e.hp !== undefined && e.hp < maxHp(e) && h.inv.repair > 0))) continue; const [x, y] = midE(e); if (!near(x, y)) continue; e.bot = 1;
     if (e.mark) send({t: 'take', e}, {}, x, y); else { hostTake(h, 'repair'); send({t: 'fix', e}, {repair: 1}, x, y); }
   }
+  for (const f of fellJobs()) { if (left <= 0 || !(h.inv.build_bot > 0)) return; if (near(f.x + .5, f.y + .5)) { f.bot = 1; send({t: 'cut', f}, {}, f.x + .5, f.y + .5); } }
 }
 // Возврат личного дрона: true, если он уже у хозяина. Хозяин движется, поэтому точка обновляется каждый такт
 function homeward(b) { const h = hostOf(b.own) || meHost(); b.way[0] = [h.x, h.y - .4]; return h; }
