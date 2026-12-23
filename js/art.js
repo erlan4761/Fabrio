@@ -575,12 +575,14 @@ const wellSprite = () => sprite('well', 1, 1, g => {
 });
 function drawMap(cv, z, ox, oy) {      // ox, oy: сдвиг карты пальцем, в клетках
   const mx = S.me.x + ox, my = S.me.y + oy;
-  const w = cv.clientWidth, h = cv.clientHeight; if (!w) return; if (cv.width !== w * 2) { cv.width = w * 2; cv.height = h * 2; }
+  const w = cv.clientWidth, h = cv.clientHeight; if (!w) return; if (cv.width !== w * 2 || cv.height !== h * 2) { cv.width = w * 2; cv.height = h * 2; }
   const g = cv.getContext('2d'); g.setTransform(2, 0, 0, 2, 0, 0); g.imageSmoothingEnabled = false; g.fillStyle = '#1d2521'; g.fillRect(0, 0, w, h); let budget = 10; const wells = [];
   const X = x => w / 2 + (x - mx) * z, Y = y => h / 2 + (y - my) * z, on = (x, y, m) => X(x) > -m && X(x) < w + m && Y(y) > -m && Y(y) < h + m;
-  for (const k of S.seen) { const [cx, cy] = unK(k); if (!on(cx * CH, cy * CH, CH * z + 2)) continue; const c = chunkAt(cx, cy); if (!c.map && budget-- <= 0) continue; g.drawImage(mapChunk(c), X(cx * CH), Y(cy * CH), CH * z + .6, CH * z + .6); for (const q of c.wells) wells.push(q); }
+  const part = [];      // открытые участки, попавшие в окно: вся карта может быть огромной
+  for (let cy = Math.floor((my - h / 2 / z) / CH); cy * CH <= my + h / 2 / z; cy++) for (let cx = Math.floor((mx - w / 2 / z) / CH); cx * CH <= mx + w / 2 / z; cx++) if (S.seen.has(K(cx, cy))) part.push([cx, cy]);
+  for (const [cx, cy] of part) { const c = chunkAt(cx, cy); if (!c.map && budget-- <= 0) continue; g.drawImage(mapChunk(c), X(cx * CH), Y(cy * CH), CH * z + .6, CH * z + .6); for (const q of c.wells) wells.push(q); }
   for (const q of wells) { circ(g, X(q.x + .5), Y(q.y + .5), Math.max(2.6, 1.3 * z), '#c79be0'); circ(g, X(q.x + .5), Y(q.y + .5), Math.max(1.8, z), '#1a0f1f'); }
-  for (const [k, v] of S.pol) if (v > .5 && S.seen.has(k)) { const [cx, cy] = unK(k); g.fillStyle = `rgba(216,40,20,${Math.min(.55, .06 + v / 200)})`; g.fillRect(X(cx * CH), Y(cy * CH), CH * z, CH * z); }
+  for (const [cx, cy] of part) { const v = S.pol.get(K(cx, cy)); if (!(v > .5)) continue; g.fillStyle = `rgba(216,40,20,${Math.min(.55, .06 + v / 200)})`; g.fillRect(X(cx * CH), Y(cy * CH), CH * z, CH * z); }
   for (const e of S.ents) if (on(e.x, e.y, 9)) { g.fillStyle = /^(turret|laser|flame_turret|arty)$/.test(e.type) ? '#7dff6a' : isLane(e) ? '#ffd34d' : '#f4f1e6'; g.fillRect(X(e.x), Y(e.y), Math.max(1.4, e.w * z), Math.max(1.4, e.h * z)); }
   for (const n of S.nests) if (S.seen.has(polKey(n.x, n.y))) circ(g, X(n.x + 1), Y(n.y + 1), Math.max(3, 1.8 * z), n.k === 'hive' ? '#ff2f5e' : '#ff8fb0');
   for (const f of S.foes) if (S.seen.has(polKey(f.x, f.y))) circ(g, X(f.x), Y(f.y), 1.8, '#ff2f5e');
@@ -591,7 +593,14 @@ function drawMap(cv, z, ox, oy) {      // ox, oy: сдвиг карты паль
   for (const c of S.cars) { if (c.go) { g.strokeStyle = '#ff8a2b'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(c.x), Y(c.y)); g.lineTo(X(c.go[0]), Y(c.go[1])); g.stroke(); } circ(g, X(c.x), Y(c.y), 5, '#1c1410'); circ(g, X(c.x), Y(c.y), 3.6, '#ff8a2b'); }
   for (const [x, y] of S.aims) { g.strokeStyle = '#ffd34d'; g.lineWidth = 2; g.beginPath(); g.arc(X(x), Y(y), 6, 0, TAU); g.moveTo(X(x) - 9, Y(y)); g.lineTo(X(x) + 9, Y(y)); g.moveTo(X(x), Y(y) - 9); g.lineTo(X(x), Y(y) + 9); g.stroke(); }
   for (const s of S.shots) circ(g, X(s.x), Y(s.y), 3, '#ffd34d');
-  circ(g, X(S.me.x), Y(S.me.y), 5.5, '#1c1410'); circ(g, X(S.me.x), Y(S.me.y), 4, '#fff');
+  g.save(); g.translate(X(S.me.x), Y(S.me.y)); g.rotate(Math.atan2(S.me.fy, S.me.fx)); g.beginPath(); for (const [x, y] of [[8, 0], [-6, -6], [-3, 0], [-6, 6]]) g.lineTo(x, y); g.closePath(); g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = '#1c1410'; g.stroke(); g.fillStyle = '#fff'; g.fill(); g.restore();      // стрелка смотрит туда же, куда персонаж
+}
+// Мини-карта в углу: центр там же, где камера, рамка показывает видимую часть мира, красное кольцо - место атаки
+const MINIZ = .9;
+function drawMini(cv, vw, vh, alarm, now) {      // vw, vh: сколько клеток видно на экране
+  drawMap(cv, MINIZ, S.cam.x - S.me.x, S.cam.y - S.me.y); const g = cv.getContext('2d'), w = cv.clientWidth, h = cv.clientHeight; if (!w) return;
+  g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,.55)'; g.strokeRect(w / 2 - vw * MINIZ / 2, h / 2 - vh * MINIZ / 2, vw * MINIZ, vh * MINIZ);
+  if (alarm) { const lim = (v, m) => Math.max(8, Math.min(m - 8, v)), x = lim(w / 2 + (alarm.x - S.cam.x) * MINIZ, w), y = lim(h / 2 + (alarm.y - S.cam.y) * MINIZ, h); g.beginPath(); g.arc(x, y, 4 + now % 900 / 300, 0, TAU); g.lineWidth = 2.5; g.strokeStyle = '#ff3b2a'; g.stroke(); }
 }
 
 // ---------- ночь: тёмный слой вчетверо меньше экрана, в котором свет прорезает дыры ----------

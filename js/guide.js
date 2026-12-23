@@ -17,7 +17,7 @@ const safeBox = () => { const s = H <= 480; return [16, Math.min(H * .42, Math.m
 const toScreen = (x, y) => [(x - S.cam.x) * S.cam.z + W / 2, (y - S.cam.y) * S.cam.z + H / 2];
 const boxOf = e => { const r = e.getBoundingClientRect(); return turned90 ? [r.top, innerWidth - r.right, r.height, r.width] : [r.left, r.top, r.width, r.height]; };
 // Кнопка или табличка поверх карты, которая закрывает точку
-const lidAt = (a, b, m) => { for (const id of ['joy', 'act', 'hint', 'keep', 'turn', 'stop', 'fire', 'swap', 'ride', 'info', 'sci']) { const e = $(id); if (!e || !e.getClientRects().length) continue; const [x, y, w, h] = boxOf(e); if (w && a > x - m && a < x + w + m && b > y - m && b < y + h + m) return [x, y, w, h]; } return null; };
+const lidAt = (a, b, m) => { for (const id of ['joy', 'act', 'hint', 'keep', 'turn', 'stop', 'fire', 'swap', 'ride', 'info', 'sci', 'mini']) { const e = $(id); if (!e || !e.getClientRects().length) continue; const [x, y, w, h] = boxOf(e); if (w && a > x - m && a < x + w + m && b > y - m && b < y + h + m) return [x, y, w, h]; } return null; };
 const onView = (x, y, m = 0) => { const [a, b] = toScreen(x, y), q = safeBox(); return a > q[0] + m && a < q[2] - m && b > q[1] + m && b < q[3] - m && !lidAt(a, b, 10); };
 const hid = {r: '', at: 0};
 // Подойти к месту; null, если дотянуться уже можно: карту к нему подвинет uncover
