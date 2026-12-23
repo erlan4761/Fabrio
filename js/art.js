@@ -42,13 +42,13 @@ function itemIcon(i) {
   if (!ITEMS[i] && !FLUIDS[i]) return itemIcon(RECIPES[i].out);
   return sprite('i:' + i, 0, 0, g => {       // холст в одну клетку, центр в нуле
     if (BUILD[i] && !isFloor(i)) {
-      const d = i === 'engine' || i === 'turbine' || i === 'pump' ? 1 : 0, [w, h] = dims(i, d), k = .92 / Math.max(w, h);
-      g.scale(k, k); g.translate(-w / 2, -h / 2); const s = KD(i) === 'belt' ? beltSprite(1, 1, 0, tierOf(i)) : entSprite(i, d, /^(heat_)?pipe$/.test(i) ? 10 : KD(i) === 'under' ? 'in' : 0);
+      const d = i === 'engine' || i === 'turbine' || i === 'pump' ? 1 : 0, [w, h] = dims(i, d), arm = /inserter/.test(i), k = arm ? .6 : .92 / Math.max(w, h);
+      g.scale(k, k); g.translate(arm ? -.8 : -w / 2, arm ? -.36 : -h / 2); /* у манипулятора в значок входит и рука */ const s = KD(i) === 'belt' ? beltSprite(1, 1, 0, tierOf(i)) : entSprite(i, d, /^(heat_)?pipe$/.test(i) ? 10 : KD(i) === 'under' ? 'in' : 0);
       g.drawImage(s, -.5, -.5, w + 1, h + 1);
       if (KD(i) === 'assembler' || KD(i) === 'burner_drill' || i === 'drill') { gearPath(g, w / 2, h / 2, h * .27, 8, .2); g.fillStyle = '#c9d3cc'; g.fill(); circ(g, w / 2, h / 2, h * .12, '#2f3e39'); }
       if (i === 'laser') { g.save(); g.translate(1, .9); g.rotate(-.7); laserHead(g, true); g.restore(); }
       if (i === 'turret') { g.save(); g.translate(1, .95); g.rotate(-.7); for (const y of [-.17, .09]) rr(g, .3, y, .8, .13, .04, '#22291f'); rr(g, -.5, -.42, .95, .84, .22, '#2c3428'); rr(g, -.45, -.38, .85, .7, .2, '#a9b79d'); rr(g, -.38, -.14, .3, .24, .06, '#f0562e'); g.restore(); }
-      if (/inserter/.test(i)) drawArm(g, {type: i, x: 0, y: 0, d: 1, a: .8, hold: null, short: true});
+      if (arm) drawArm(g, {type: i, x: 0, y: 0, d: 1, a: 1, hold: null, short: true});
       return;
     }
     if (FLUIDS[i]) { const drop = (k, f) => { g.beginPath(); g.moveTo(0, -.42 * k); g.bezierCurveTo(.12 * k, -.16 * k, .3 * k, -.02, .3 * k, .14); g.arc(0, .14, .3 * k, 0, Math.PI); g.bezierCurveTo(-.3 * k, -.02, -.12 * k, -.16 * k, 0, -.42 * k); g.fillStyle = f; g.fill(); }; drop(1.16, '#f4f1e6'); drop(1, FLUIDS[i].c); circ(g, -.11, .12, .07, '#fff9'); return; }
@@ -377,19 +377,25 @@ function entSprite(type, d, extra = 0) {
 }
 const ARM = {inserter: ['#f2c33c', '#b9851a', '#5b3f08', '#ffd65a'], burner_inserter: ['#a89a8a', '#6c5f52', '#352d25', '#c2b3a1'], long_inserter: ['#ee6a4d', '#a3301a', '#4d1206', '#ff8f75'], fast_inserter: ['#6fb1ee', '#2f6db0', '#0f2f55', '#9dcdf9'], bulk_inserter: ['#8ee07a', '#3f9a35', '#123f12', '#c0f5ae']};
 function drawArm(g, e) {
-  const L = BUILD[e.type].reach && !e.short ? 1 : 0;
-  const back = e.d * Math.PI / 2 + Math.PI / 2, t = e.a * e.a * (3 - 2 * e.a), a = back + t * Math.PI, r = .55 + (.22 + L) * Math.abs(Math.cos(t * Math.PI));
-  const cx = e.x + .5, cy = e.y + .46, hx = cx + Math.cos(a) * r, hy = cy + Math.sin(a) * r, c = ARM[e.type];
-  // Рука из двух звеньев: локоть приподнят над землёй и складывается, когда рука проходит над основанием
-  const ux = Math.cos(a), uy = Math.sin(a), fold = Math.sin(t * Math.PI), up = .2 + .2 * fold + L * .12, ex = cx + (hx - cx) * .46, ey = cy + (hy - cy) * .46 - up, big = e.type === 'bulk_inserter', wide = big ? 1.25 : 1;
-  g.save(); g.globalAlpha *= .26; limb(g, cx + .1, cy + .16, hx + .14, hy + .2, .1 * wide, .08, '#140e08'); g.restore();
-  circ(g, cx, cy, .25, c[2]); circ(g, cx, cy - .02, .205, '#59625e'); circ(g, cx, cy - .03, .15, '#8b9590');
-  limb(g, cx, cy - .06, ex, ey, .15 * wide, .115 * wide, c[2]); limb(g, cx, cy - .06, ex, ey, .11 * wide, .075 * wide, c[1]); limb(g, cx - .015, cy - .085, ex - .015, ey - .025, .05, .035, c[3]);
-  g.strokeStyle = '#2b2723'; g.lineWidth = .05; g.beginPath(); g.moveTo(cx - uy * .1, cy - .1 + ux * .1); g.lineTo((ex + hx) / 2 - uy * .04, (ey + hy) / 2 - .02); g.stroke(); g.strokeStyle = '#d3dcdf'; g.lineWidth = .025; g.stroke();
-  limb(g, ex, ey, hx, hy - .04, .11 * wide, .08 * wide, c[2]); limb(g, ex, ey, hx, hy - .04, .075 * wide, .048 * wide, c[0]);
-  circ(g, ex, ey, .105 * wide, c[2]); circ(g, ex, ey, .07 * wide, '#c9d3cc'); circ(g, ex, ey, .03, '#2b2723'); circ(g, cx, cy - .06, .1, c[2]); circ(g, cx, cy - .06, .065, '#c9d3cc');
-  if (e.hold) { const n = Math.min(3, Math.ceil((e.many || 1) / 3)); for (let k = 0; k < n; k++) g.drawImage(itemIcon(e.hold), hx - .22 + ux * .1 + k * .05, hy - .22 + uy * .1 - k * .07, .44, .44); }
-  g.save(); g.translate(hx, hy - .04); g.rotate(a); const gap = e.hold ? .15 : .1; for (const q of [-1, 1]) { g.strokeStyle = '#1f1c18'; g.lineWidth = .085; g.lineJoin = 'round'; g.beginPath(); g.moveTo(-.02, 0); g.lineTo(.05, q * (gap + .05) * wide); g.lineTo(.21, q * gap * .75 * wide); g.stroke(); g.strokeStyle = '#aeb8b3'; g.lineWidth = .04; g.stroke(); } circ(g, 0, 0, .075, '#1f1c18'); circ(g, 0, 0, .042, c[0]); g.restore(); g.lineJoin = 'miter';
+  const L = BUILD[e.type].reach && !e.short ? 1 : 0, big = e.type === 'bulk_inserter', w = big ? 1.22 : 1;
+  const back = e.d * Math.PI / 2 + Math.PI / 2, t = e.a * e.a * (3 - 2 * e.a), a = back + t * Math.PI, r = .5 + (.2 + L) * Math.abs(Math.cos(t * Math.PI));
+  const cx = e.x + .5, cy = e.y + .44, ux = Math.cos(a), uy = Math.sin(a), hx = cx + ux * r, hy = cy + uy * r, c = ARM[e.type];
+  // Два звена одной длины: локоть всегда заметно согнут, вверх или вбок, чтобы рука не сливалась в прямую палку
+  const len = .47 + L * .5, off = Math.sqrt(Math.max(.02, len * len - r * r / 4)), s = e.d ? -1 : 1, ex = cx + ux * r / 2 - (e.d & 1 ? 0 : uy * s * off), ey = cy + uy * r / 2 + (e.d & 1 ? -off : ux * s * off) - .06;
+  g.save(); g.globalAlpha *= .28; limb(g, cx + .12, cy + .2, ex + .2, ey + .34, .14 * w, .12 * w, '#140e08'); limb(g, ex + .2, ey + .34, hx + .12, hy + .2, .1 * w, .16 * w, '#140e08'); g.restore();
+  // Поворотная башня
+  circ(g, cx, cy + .05, .35, '#1c1a17'); circ(g, cx, cy + .03, .31, c[2]); circ(g, cx, cy - .01, .3, c[1]); circ(g, cx - .03, cy - .05, .23, c[0]);
+  // Плечо: толстая цветная балка с прорезью
+  limb(g, cx, cy - .04, ex, ey, .2 * w, .165 * w, '#1c1a17'); limb(g, cx, cy - .04, ex, ey, .155 * w, .12 * w, c[1]); limb(g, cx - .02, cy - .075, ex - .02, ey - .035, .1 * w, .075 * w, c[0]);
+  const mx = (cx * .55 + ex * .45), my = (cy * .55 + ey * .45) - .05, nx = (ex - cx) * .13, ny = (ey - cy) * .13; limb(g, mx - nx, my - ny, mx + nx, my + ny, .05, .045, c[2]);
+  // Захват: запястье и две толстые клешни, предмет зажат между ними
+  g.save(); g.translate(hx, hy - .04); g.rotate(a); const gap = (e.hold ? .19 : .13) * w;
+  for (const q of [-1, 1]) for (const [d, col] of [[.045, '#1c1a17'], [0, q < 0 ? '#87938e' : '#66716c']]) { g.beginPath(); g.moveTo(-.08 - d, q * (.02 - d)); g.lineTo(-.02 - d, q * (gap + .1 + d)); g.lineTo(.2 + d * .6, q * (gap + .1 + d)); g.lineTo(.36 + d * 1.6, q * (gap - .06)); g.lineTo(.3, q * (gap - .1 - d)); g.lineTo(.17 - d * .4, q * (gap - d)); g.lineTo(.08, q * (gap - .02 - d)); g.closePath(); g.fillStyle = col; g.fill(); }
+  g.restore();
+  if (e.hold) { const n = Math.min(3, Math.ceil((e.many || 1) / 3)); for (let k = 0; k < n; k++) g.drawImage(itemIcon(e.hold), hx - .25 + ux * .2 + k * .05, hy - .29 + uy * .2 - k * .08, .5, .5); }
+  // Предплечье: светлая сталь, на концах шарниры
+  limb(g, ex, ey, hx, hy - .04, .135 * w, .115 * w, '#1c1a17'); limb(g, ex, ey, hx, hy - .04, .09 * w, .072 * w, '#98a49e'); limb(g, ex - .015, ey - .025, hx - .015, hy - .065, .04, .03, '#eef3f0');
+  circ(g, hx, hy - .04, .15 * w, '#1c1a17'); circ(g, hx, hy - .04, .105 * w, c[0]); circ(g, ex, ey, .19 * w, '#1c1a17'); circ(g, ex, ey - .01, .145 * w, c[1]); circ(g, ex - .01, ey - .03, .1 * w, c[3]); circ(g, ex, ey - .01, .045, '#1c1a17');
 }
 // Звено: полоса, которая сужается от начала к концу
 function limb(g, x, y, p, q, w, v, col) { const l = Math.hypot(p - x, q - y) || 1, a = (q - y) / l, b = -(p - x) / l; g.fillStyle = col; g.beginPath(); g.moveTo(x + a * w, y + b * w); g.lineTo(p + a * v, q + b * v); g.lineTo(p - a * v, q - b * v); g.lineTo(x - a * w, y - b * w); g.closePath(); g.fill(); circ(g, x, y, w, col); circ(g, p, q, v, col); }
