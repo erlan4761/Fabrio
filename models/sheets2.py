@@ -2,6 +2,8 @@
 import wave1 as W
 import wave2 as X
 from kit import *
+import numpy as np
+from PIL import Image
 
 ANG = {'loco': 32, 'wagon': 16, 'tanker': 16}      # поворотов: вагоны спереди и сзади одинаковы, им хватает половины круга
 PAIRS = [(0, 2), (1, 3), (0, 1), (1, 2), (2, 3), (0, 3)]
@@ -64,9 +66,14 @@ def add(S, TOP, SCALE):
     TOP.update({'refinery': .25, 'pumpjack': .25, 'tank': .25, 'poles1': .25, 'poles2': .25, 'hood': .25, 'pumps_v': .25, 'pumps_h': .25})
 
 
+def keep(im, base, where):
+    """Вне подвижной части кадр совпадает с корпусом: иначе в разницу попадают патрубки другого поворота."""
+    a, b = np.asarray(im).copy(), np.asarray(base); y, x = np.mgrid[:a.shape[0], :a.shape[1]]; m = ~where(x, y); a[m] = b[m]; return Image.fromarray(a)
+
+
 def pack(have, cells, over, row, moving, to):
     for n in ('pipe', 'pipe_under', 'hood', 'bridge', 'poles1', 'poles2', 'tank', 'pumps_v', 'pumps_h', 'loco', 'wagon', 'tanker', 'rail'):
         if have(n): to(row(cells(n), {'pipe': 8, 'hood': 4, 'bridge': 4, 'loco': 8, 'wagon': 8, 'tanker': 8, 'rail': 6}.get(n, 0)), n)
     if have('refinery'): L = cells('refinery'); to(row(L[:4] + [over(L[0], L[4])], 5), 'refinery')
-    if have('chem'): L = cells('chem'); to(row(L[:2]), 'chem'); moving('chem-run', L[0], L[2:], 4)
-    if have('pumpjack'): L = cells('pumpjack'); to(row(L[:4]), 'pumpjack'); moving('pumpjack-run', L[0], L[4:], 4)
+    if have('chem'): L = cells('chem'); to(row(L[:2]), 'chem'); moving('chem-run', L[0], [keep(q, L[0], lambda x, y: np.hypot(x - 161, (y - 108) / math.sin(math.radians(52))) < 76) for q in L[2:]], 4)
+    if have('pumpjack'): L = cells('pumpjack'); to(row(L[:4]), 'pumpjack'); moving('pumpjack-run', L[0], [keep(q, L[0], lambda x, y: (y > 80) & (y < 300) & (x < 335) & ~((x > 262) & (y < 92)) & ~((x > 287) & (y < 116))) for q in L[4:]], 4)

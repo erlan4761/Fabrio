@@ -206,8 +206,9 @@ function drawWay(g, t, ui, now) {
 }
 function drawTrains(g, x0, y0, x1, y1, now, ui) {
   for (const t of S.trains) drawWay(g, t, ui, now);
-  for (const t of S.trains) for (let k = t.cars.length - 1; k >= 0; k--) {
-    const p = carPos(t, k), c = t.cars[k]; if (p.x < x0 - 3 || p.x > x1 + 3 || p.y < y0 - 3 || p.y > y1 + 3) continue;
+  const row = S.trains.flatMap(t => t.cars.map((c, k) => ({t, k, c, p: carPos(t, k)})).reverse()); if (MODELS.car) row.sort((a, b) => a.p.y - b.p.y);      // ближний к зрителю вагон закрывает дальний
+  for (const {t, k, c, p} of row) {
+    if (p.x < x0 - 3 || p.x > x1 + 3 || p.y < y0 - 3 || p.y > y1 + 3) continue;
     if (k) { const [a, b] = railPos(t, t.s - CARLEN * k + .3), [q, w] = railPos(t, t.s - CARLEN * k - .4); g.strokeStyle = '#1c1410'; g.lineWidth = .2; g.beginPath(); g.moveTo(a, b); g.lineTo(q, w); g.stroke(); }
     const solid = MODELS.car?.(g, c.type, p.a + (c.back ? Math.PI : 0), p.x, p.y);      // объёмная модель: груз, дым и метки рисуются на высоте кузова
     if (solid) p.y -= c.type === 'wagon' ? .55 : .9;

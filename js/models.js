@@ -35,7 +35,7 @@ const MODELS = (() => {
   const flick = now => .86 + .14 * Math.sin(now / 90) * Math.sin(now / 37);
   const GLOW = 'rgba(255,140,40,.55)';
   const set = (types, files, make) => Promise.all(files.map(f => load(f + '.webp'))).then(L => { make(...L); types.forEach(fresh); });
-  const RUN = {'burner_rotor': [89, 48, 104, 105, 5, 10], 'lab-on': [60, 3, 319, 324, 7, 14], 'engine_h-run': [43, 36, 528, 264, 4, 16], 'engine_v-run': [63, 3, 278, 526, 4, 16], 'assembler1-run': [32, 15, 338, 319, 4, 16], 'assembler2-run': [28, 15, 352, 319, 4, 16], 'assembler3-run': [31, 4, 349, 330, 4, 16]};      // рамки кадров движения, их печатает models/sheets.py pack
+  const RUN = {'burner_rotor': [89, 48, 104, 105, 5, 10], 'lab-on': [60, 3, 319, 324, 7, 14], 'engine_h-run': [43, 36, 528, 264, 4, 16], 'engine_v-run': [63, 3, 278, 526, 4, 16], 'assembler1-run': [32, 15, 338, 319, 4, 16], 'assembler2-run': [28, 15, 352, 319, 4, 16], 'assembler3-run': [31, 4, 349, 330, 4, 16], 'chem-run': [83, 46, 157, 123, 4, 8], 'pumpjack-run': [54, 81, 284, 222, 4, 16]};      // рамки кадров движения, их печатает models/sheets.py pack
   const jobs = [
     // Печи: холодная картинка и наложение с огнём
     ...[['furnace', 2, [0, .0, 1.05], [0, -.8, .24]], ['steel_furnace', 2, [0, .05, 1.1], [0, -.87, .32]], ['electric_furnace', 3, [0, 0, .95], null, .25]].map(([t, n, top, door, hi = 0]) => set([t], [t], img => {
