@@ -3,9 +3,9 @@
 const TAU = Math.PI * 2, PX = 64, GP = 24;
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const cache = new Map();
-function sprite(key, w, h, draw) {        // размеры в клетках, вокруг поле в полклетки
+function sprite(key, w, h, draw, q = 1) {        // размеры в клетках, вокруг поле в полклетки
   let c = cache.get(key);
-  if (!c) { c = canvas((w + 1) * PX, (h + 1) * PX); const g = c.getContext('2d'); g.scale(PX, PX); g.translate(.5, .5); draw(g); cache.set(key, c); }
+  if (!c) { c = canvas((w + 1) * PX * q, (h + 1) * PX * q); const g = c.getContext('2d'); g.scale(PX * q, PX * q); g.translate(.5, .5); draw(g); cache.set(key, c); }
   return c;
 }
 const rr = (g, x, y, w, h, r, fill) => { g.beginPath(); g.roundRect(x, y, w, h, r); if (fill) { g.fillStyle = fill; g.fill(); } };
@@ -45,6 +45,7 @@ function itemIcon(i) {
       const d = i === 'engine' || i === 'turbine' || i === 'pump' ? 1 : 0, [w, h] = dims(i, d), arm = /inserter/.test(i), k = arm ? .6 : .92 / Math.max(w, h);
       g.scale(k, k); g.translate(arm ? -.8 : -w / 2, arm ? -.36 : -h / 2); /* у манипулятора в значок входит и рука */ const s = KD(i) === 'belt' ? beltSprite(1, 1, 0, tierOf(i)) : entSprite(i, d, /^(heat_)?pipe$/.test(i) ? 10 : KD(i) === 'under' ? 'in' : 0);
       g.drawImage(s, -.5, -.5, w + 1, h + 1);
+      const look = LOOK[i]; if (look) { if (look.live && !/^(silo|station)$/.test(i)) look.live(g, {type: i, x: 0, y: 0, d, on: i === 'lamp' || i === 'laser', mask: 10, aim: -.7, charge: 4000, mods: [['s']]}, 0, LOOK.map(i, d), .2); return; }
       if (KD(i) === 'assembler' || KD(i) === 'burner_drill' || i === 'drill') { gearPath(g, w / 2, h / 2, h * .27, 8, .2); g.fillStyle = '#c9d3cc'; g.fill(); circ(g, w / 2, h / 2, h * .12, '#2f3e39'); }
       if (i === 'laser') { g.save(); g.translate(1, .9); g.rotate(-.7); laserHead(g, true); g.restore(); }
       if (i === 'turret') { g.save(); g.translate(1, .95); g.rotate(-.7); for (const y of [-.17, .09]) rr(g, .3, y, .8, .13, .04, '#22291f'); rr(g, -.5, -.42, .95, .84, .22, '#2c3428'); rr(g, -.45, -.38, .85, .7, .2, '#a9b79d'); rr(g, -.38, -.14, .3, .24, .06, '#f0562e'); g.restore(); }
@@ -127,15 +128,15 @@ function beltSprite(d, from, ph, tier = 0) {
   return sprite(`b${d}${from}${ph}${tier}`, 1, 1, g => {
     g.translate(.5, .5);
     const line = (off, w, c) => { g.beginPath(); for (let p = 0; p <= 1.001; p += .1) g.lineTo(...beltPoint(d, from, off, p)); g.lineWidth = w; g.strokeStyle = c; g.stroke(); };
-    line(0, .94, '#2b2723'); line(0, .76, '#5d574f');
+    line(0, 1, '#1c1a17'); line(0, .76, '#3f3d39'); line(0, .7, '#57534c');
     g.save(); g.beginPath(); g.rect(-.5, -.5, 1, 1); g.clip();
     for (let k = -1; k < 3; k++) {
       const p = (k + ph / 8) * .5, L = beltPoint(d, from, .3, p - .06), M = beltPoint(d, from, 0, p + .12), R = beltPoint(d, from, -.3, p - .06);
       if (from !== d && (p < 0 || p > 1)) continue;
-      g.beginPath(); g.moveTo(...L); g.lineTo(...M); g.lineTo(...R); g.lineWidth = .085; g.strokeStyle = TIER[tier]; g.stroke();
+      g.beginPath(); g.moveTo(...L); g.lineTo(...M); g.lineTo(...R); g.lineJoin = 'round'; g.lineWidth = .17; g.strokeStyle = '#1c1a17'; g.stroke(); g.lineWidth = .095; g.strokeStyle = TIER[tier]; g.stroke();
     }
     g.restore();
-    for (const s of [.43, -.43]) { line(s, .1, '#8f877b'); line(s + .02, .03, '#cfc6b6'); }
+    for (const s of [.43, -.43]) { line(s, .1, '#87938e'); line(s + .02, .035, '#eef3f0'); }
   });
 }
 
@@ -145,8 +146,8 @@ function trackPart(g, a, b, k) {      // k: 0 насыпь, 1 шпалы, 2 ре
   const n = 7, at = f => { if (b === opp(a)) return [1 + DX[a] * (1 - f * 2), 1 + DY[a] * (1 - f * 2), Math.atan2(-DY[a], -DX[a])]; const px = 1 + DX[a] + DX[b], py = 1 + DY[a] + DY[b], u = Math.cos(f * Math.PI / 2), v = Math.sin(f * Math.PI / 2); return [px - DX[b] * u - DX[a] * v, py - DY[b] * u - DY[a] * v, Math.atan2(DY[b] * v - DY[a] * u, DX[b] * v - DX[a] * u)]; };
   const line = (o, w, c) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); for (let i = 0; i <= n * 2; i++) { const [x, y, q] = at(i / n / 2); g.lineTo(x - Math.sin(q) * o, y + Math.cos(q) * o); } g.stroke(); };
   if (k === 0) { line(0, 1.62, '#6f6250'); line(0, 1.44, '#8a7c66'); }
-  else if (k === 1) { const m = b === opp(a) ? 4 : 3; for (let i = 0; i < m; i++) { const [x, y, q] = at((i + .5) / m); g.save(); g.translate(x, y); g.rotate(q); rr(g, -.13, -.68, .28, 1.36, .04, '#3d2912'); rr(g, -.12, -.67, .2, 1.32, .04, '#7a5227'); g.restore(); } }
-  else for (const o of [-.44, .44]) { line(o, .17, '#33383a'); line(o - .015, .09, '#b9c4c8'); }
+  else if (k === 1) { const m = b === opp(a) ? 4 : 3; for (let i = 0; i < m; i++) { const [x, y, q] = at((i + .5) / m); g.save(); g.translate(x, y); g.rotate(q); rr(g, -.17, -.72, .36, 1.44, .06, '#1c1a17'); rr(g, -.12, -.67, .26, 1.34, .04, '#7a4d22'); rr(g, -.12, -.67, .12, 1.32, .03, '#b47a42'); g.restore(); } }
+  else for (const o of [-.44, .44]) { line(o, .21, '#1c1a17'); line(o, .12, '#87938e'); line(o - .02, .05, '#eef3f0'); }
 }
 function drawTrack(g, m) {
   const w = ways(m), pairs = []; if (!w.length) pairs.push([3, 1]); else if (w.length === 1) pairs.push([w[0], opp(w[0])]);
@@ -155,13 +156,14 @@ function drawTrack(g, m) {
   if (w.length === 1) { const d = opp(w[0]); g.save(); g.translate(1 + DX[d] * .82, 1 + DY[d] * .82); g.rotate(d * Math.PI / 2); rr(g, -.7, -.13, 1.4, .26, .04, '#33261b'); rr(g, -.66, -.11, 1.32, .16, .03, '#d8351c'); g.restore(); }
 }
 const carSprite = type => sprite('car:' + type, 3, 2, g => {       // нос вправо, центр в (1.5, 1)
+  if (LOOK.cars[type]) return LOOK.cars[type](g);
   rr(g, .06, .3, 2.95, 1.56, .2, 'rgba(20,14,8,.35)');
   if (type === 'wagon') { rr(g, .04, .22, 2.92, 1.52, .12, '#2b2118'); rr(g, .08, .24, 2.84, 1.4, .1, grad(g, 0, .2, 0, 1.7, '#b0683a', '#7c3f1d')); rr(g, .26, .42, 2.48, 1.04, .06, '#2b1a10'); rr(g, .29, .46, 2.42, .98, .05, '#4a3220'); for (const x of [.75, 1.45, 2.15]) rr(g, x, .24, .1, 1.4, .02, '#d08a55'); }
   else {
     rr(g, .04, .2, 2.92, 1.56, .3, '#14201d'); rr(g, .08, .22, 2.84, 1.44, .28, grad(g, 0, .2, 0, 1.7, '#3f7d74', '#1f4a45')); rr(g, 1.05, .42, 1.75, .98, .42, '#16302c'); rr(g, 1.09, .44, 1.67, .88, .4, grad(g, 0, .44, 0, 1.3, '#7fb8ae', '#2f665e'));
     for (const x of [1.45, 1.95]) rr(g, x, .43, .09, .9, 0, '#e0a94a'); circ(g, 2.45, .88, .23, '#14201d'); circ(g, 2.45, .88, .15, '#050807'); rr(g, .2, .38, .72, 1.08, .08, '#14201d'); rr(g, .24, .4, .64, .98, .07, '#d8c79a'); rr(g, .32, .5, .48, .3, .04, '#6fb6c8'); rr(g, .32, .98, .48, .3, .04, '#6fb6c8'); circ(g, 2.86, .55, .09, '#fff3b0'); circ(g, 2.86, 1.3, .09, '#fff3b0');
   }
-});
+}, 2);
 // Чертёж или призраки: постройки полупрозрачные, с синим оттенком
 function drawPlan(g, l, ox, oy, alpha = .55) {
   g.save(); for (const e of [...l].sort((a, b) => (b.type === 'rail') - (a.type === 'rail') || a.y - b.y)) {
@@ -189,6 +191,7 @@ function drawTrains(g, x0, y0, x1, y1, now) {
 }
 // Машина и танк смотрят вправо, центр в нуле; aim — поворот оружия относительно корпуса
 function drawAuto(g, k, aim, me) {
+  if (LOOK.autos[k]) return LOOK.autos[k](g, aim, me);
   if (k === 'car') {
     rr(g, -1.02, -.56, 2.14, 1.26, .2, 'rgba(20,14,8,.35)'); for (const [x, y] of [[-.66, -.66], [.62, -.66], [-.66, .46], [.62, .46]]) { rr(g, x - .24, y, .5, .22, .06, '#15130f'); rr(g, x - .2, y + .03, .42, .07, .03, '#4a463e'); }
     rr(g, -1.04, -.52, 2.1, 1.04, .22, '#4d1206'); rr(g, -1, -.49, 2.02, .94, .2, grad(g, 0, -.5, 0, .45, '#ff8a5a', '#b9391b')); rr(g, .3, -.4, .58, .78, .08, '#a3301a'); for (const y of [-.24, -.02, .2]) rr(g, .4, y - .04, .38, .07, .02, '#4d1206');
@@ -220,7 +223,8 @@ function drawFloor(g, t, x, y) {
 }
 function laserHead(g, on) { rr(g, .2, -.16, .75, .32, .08, '#2a1618'); rr(g, .24, -.11, .68, .2, .05, '#8f3a34'); circ(g, .92, 0, .15, '#2a1618'); circ(g, .92, 0, .1, on ? '#ff5a4a' : '#6b4a48'); rr(g, -.52, -.44, .95, .88, .3, '#2a1618'); rr(g, -.47, -.41, .85, .76, .26, grad(g, 0, -.4, 0, .4, '#e6d8d4', '#9a7f7b')); circ(g, -.08, -.03, .2, '#2a1618'); circ(g, -.08, -.03, .13, on ? '#ff5a4a' : '#6b4a48'); }
 function entSprite(type, d, extra = 0) {
-  const [W, H] = dims(type, d);
+  const [W, H] = dims(type, d), look = LOOK[type];
+  if (look) return sprite(`e:${type}:${d}:${extra}`, W, H, g => look.still(g, LOOK.map(type, d), extra), Math.max(W, H) > 5 ? 1.25 : 2);
   return sprite(`e:${type}:${d}:${extra}`, W, H, g => {
     const kind = KD(type), tc = TIER[tierOf(type)];
     if (kind === 'chest' && type !== 'wagon') { const c = {chest: ['#c98f4e', '#94602b', '#5a3615', '#6b4319'], iron_chest: ['#d3dcdf', '#8b9ba2', '#434f55', '#62717a'], steel_chest: ['#a9b8d6', '#5e6f92', '#2a3349', '#3c4a68'], provider: ['#ff8f7a', '#b8321e', '#521008', '#7d1f12'], storage: ['#ffe08a', '#c9921c', '#5a3c06', '#8a6410'], requester: ['#8fc4f0', '#2f6fb0', '#0f2c50', '#1c4a7d'], active: ['#d9a4f0', '#8a3fb0', '#38104d', '#5f2280'], buffer: ['#a5e39a', '#3f9a45', '#12401a', '#22692b']}[type]; body(g, .08, .1, .84, .82, .07, c[0], c[1], c[2]); g.strokeStyle = c[3]; g.lineWidth = .04; for (const y of [.33, .55]) { g.beginPath(); g.moveTo(.13, y); g.lineTo(.87, y); g.stroke(); } rr(g, .42, .4, .16, .2, .03, '#e6dcc4'); }
@@ -402,7 +406,8 @@ function limb(g, x, y, p, q, w, v, col) { const l = Math.hypot(p - x, q - y) || 
 // Подвижные части
 function drawMoving(g, e, now) {
   const cx = e.x + e.w / 2, cy = e.y + e.h / 2; if (e.on) e.spin = (e.spin || 0) + .09;
-  const s = e.spin || 0;
+  const s = e.spin || 0, look = LOOK[e.type];
+  if (look) { if (look.live) { g.save(); g.translate(e.x, e.y); look.live(g, e, now, LOOK.map(e.type, BUILD[e.type].dir ? e.d : 0), s); g.restore(); } return; }
   if (e.type === 'burner_drill' || e.type === 'drill') {
     const r = e.type === 'drill' ? .86 : .52;
     gearPath(g, cx, cy, r, 6, s); g.fillStyle = e.type === 'drill' ? '#9fc4c6' : '#a59787'; g.fill();
