@@ -99,10 +99,10 @@ function stride(c, dt, vx, vy) {      // vx, vy от -1 до 1; ходит бо�
 function rideSpider(c, dt, vx, vy) { c.go = null; c.tail = false; const ok = stride(c, dt, vx, vy); S.me.x = c.x; S.me.y = c.y; if (c.v > .3) { S.me.fx = Math.cos(c.a); S.me.fy = Math.sin(c.a); } S.me.go = false; return ok ? null : 'Вода слишком широкая'; }
 const spiderAmmo = c => ['erkt', 'rkt'].find(i => c.inv[i] > 0 || (S.drive === c.id && S.inv[i] > 0));
 // Четыре ракетницы: в цель летит столько ракет, сколько ей нужно, чтобы не тратить лишнего
-function spiderFire(c) {
+function spiderFire(c, me) {      // me: стреляет водитель, тогда можно и без врагов
   if (c.cd > 0) return null; const i = spiderAmmo(c); if (!i) return 'Кончились ракеты: положите их в багажник'; const due = new Map(); for (const s of S.shots) if (s.tg) due.set(s.tg, (due.get(s.tg) || 0) + ROCKETS[s.k][0] + ROCKETS[s.k][1]);
-  let t = null, bd = 36; every((o, p, q) => { const d = Math.hypot(p - c.x, q - c.y) - sizeOf(o) + (o.k in NEST ? 12 : 0); if (d < bd && (due.get(o) || 0) < o.hp) { bd = d; t = o; } }); if (!t) return nearestFoe(c.x, c.y, 36) ? null : 'Рядом нет врагов';
-  if (c.inv[i] > 0) { if (!--c.inv[i]) delete c.inv[i]; } else S.inv[i]--; const [x, y] = mid(t), n = c.tube = ((c.tube || 0) + 1) % 4; c.cd = .25; c.aim = Math.atan2(y - c.y, x - c.x);
+  let t = null, bd = 36; every((o, p, q) => { const d = Math.hypot(p - c.x, q - c.y) - sizeOf(o) + (o.k in NEST ? 12 : 0); if (d < bd && (due.get(o) || 0) < o.hp) { bd = d; t = o; } }); if (!t && (!me || nearestFoe(c.x, c.y, 36))) return null; const [x, y] = t ? mid(t) : [c.x + S.me.fx * 20, c.y + S.me.fy * 20];
+  if (c.inv[i] > 0) { if (!--c.inv[i]) delete c.inv[i]; } else S.inv[i]--; const n = c.tube = ((c.tube || 0) + 1) % 4; c.cd = .25; c.aim = Math.atan2(y - c.y, x - c.x);
   S.shots.push({k: i, x: c.x + (n % 2 ? .6 : -.6), y: c.y - 1.5 + (n > 1 ? .3 : 0), tx: x, ty: y, tg: t}); events.sfx('launch', c.x, c.y); return null;
 }
 function tickSpider(c) {
