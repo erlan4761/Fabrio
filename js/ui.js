@@ -65,14 +65,60 @@ function tryPlace(x, y, d) {
 }
 function refuse(why) { toast(why); play('no'); }
 // Если постройку взяли «Ещё такой», новая машина сразу получает тот же рецепт
-function putDown(b, x, y, d) { const why = doPlace(b, x, y, d), e = !why && entAt(x, y); if (e && ui.brec && !e.rec && canMake(e.type, ui.brec)) setRecipe(e, ui.brec); return why; }
+function putDown(b, x, y, d) { const why = doPlace(b, x, y, d), e = !why && entAt(x, y), gh = e && S.ghosts.get(K(x, y)); if (gh && gh.type === b) finish(gh); if (e && ui.brec && !e.rec && canMake(e.type, ui.brec)) setRecipe(e, ui.brec); return why; }
 const buzz = () => { try { navigator.vibrate?.(8); } catch {} };
 // Нажали на поезд при сносе: снять последний вагон
 function removeAt(x, y, tap) {
   const hit = trainAt(...toTile(x, y));
   if (hit) { if (!tap) return; const c = carPos(hit.t, hit.k); if (Math.hypot(c.x - S.me.x, c.y - S.me.y) > REACH) return refuse(FAR); if (hit.t.v) return refuse('Поезд едет, дождитесь остановки'); dropCar(hit.t, hit.k ? hit.t.cars.length - 1 : 0); play('remove'); return; }
-  const [a, b] = toTile(x, y).map(Math.floor), e = entAt(a, b); if (tap && inWreck(a, b)) { if (distRect(WRECK.x, WRECK.y, WRECK.w, WRECK.h) > REACH) refuse(FAR); else scrapWreck(); return; }
-  if (e && farEnt(e)) { refuse(FAR); return; } if (e) { const why = doRemove(e); if (why) { refuse(why); return; } if (ui.sel === e) closeSheet(); buzz(); }
+  const [a, b] = toTile(x, y).map(Math.floor), e = entAt(a, b), gh = !e && ghostAt(a, b); if (tap && inWreck(a, b)) { if (distRect(WRECK.x, WRECK.y, WRECK.w, WRECK.h) > REACH) refuse(FAR); else scrapWreck(); return; }
+  if (gh) { S.ghosts.delete(ghostKey(gh)); buzz(); return; }
+  if (e && farEnt(e)) { if (!tap && e.mark) return; if (markFar(e)) buzz(); else refuse(FAR); return; } if (e) { const why = doRemove(e); if (why) { refuse(why); return; } if (ui.sel === e) closeSheet(); buzz(); }
+}
+// ---------- чертежи ----------
+function printAt(x, y) { const p = ui.print, [a, b] = toTile(x, y); let q = [Math.round(a - p.w / 2), Math.round(b - p.h / 2)]; if (p.rails) q = q.map(v => Math.round(v / 2) * 2); return q; }
+function boxTo(x, y) { const [a, b] = toTile(g1.x, g1.y).map(Math.floor), [c, d] = toTile(x, y).map(Math.floor); return [Math.min(a, c), Math.min(b, d), Math.max(a, c) + 1, Math.max(b, d) + 1]; }
+function boxDone(q) {
+  if (ui.frame === 'raze') {
+    let n = 0, m = 0, far = 0; const inside = (x, y) => x > q[0] && x < q[2] && y > q[1] && y < q[3];
+    for (const g of [...S.ghosts.values()]) { const [w, h] = dims(g.type, g.d); if (inside(g.x + w / 2, g.y + h / 2)) { S.ghosts.delete(ghostKey(g)); n++; } }
+    for (const e of S.ents.filter(e => inside(...midE(e)))) { if (!farEnt(e)) { if (!doRemove(e)) n++; } else if (e.mark || markFar(e)) m++; else far++; }
+    if (n) play('remove'); if (n || m || far) toast([n && `Снесено: ${n}`, m && `Снесут роботы: ${m}`, far && `Не дотянуться: ${far}`].filter(Boolean).join('. ')); return;
+  }
+  const p = capture(...q); if (!p) return refuse('Здесь нет построек. Обведите кусок завода');
+  usePrint(p); play('set'); toast('Скопировано. Теперь нажмите, где поставить');
+}
+function usePrint(p) { setBuild(null); closeSheet(); ui.print = p; bar(); }
+function printDown(x, y) {
+  const {n, no} = layPrint(ui.print, x, y); if (!n) return refuse(no ? 'Здесь мешают другие постройки' : 'Здесь уже всё построено'); buzz(); play('place');
+  const near = buildNear().n, left = n - near; toast((left ? `Призраков: ${left}. ` + (covered(x, y) ? 'Роботы построят, если вещи есть в сундуках' : 'Подойдите ближе и нажмите «Построить»') : 'Построено') + (no ? `. Не поместилось: ${no}` : ''));
+}
+function tapGhost(g) {
+  const [w, h] = dims(g.type, g.d); if (distRect(g.x, g.y, w, h) > REACH) return toast(`Призрак: ${ITEMS[g.type].n.toLowerCase()}. Подойдите ближе, чтобы построить`);
+  if (!(S.inv[g.type] > 0)) return refuse(`Нет в инвентаре: ${ITEMS[g.type].n.toLowerCase()}`); newStep(); const why = doPlace(g.type, g.x, g.y, g.d); if (why) refuse(why); else { finish(g); buzz(); }
+}
+const reachable = () => { let n = 0; for (const g of S.ghosts.values()) { const [w, h] = dims(g.type, g.d); if (!g.bot && S.inv[g.type] > 0 && distRect(g.x, g.y, w, h) <= REACH) n++; } return n; };
+$('raise').onclick = () => { newStep(); const n = buildNear().n; if (n) { buzz(); play('place'); } bar(); };
+$('plans').onclick = () => ui.sheet === 'plans' ? closeSheet() : openSheet('plans');
+$('keep').onclick = () => { if (S.prints.length >= 30) return refuse('Сохранено уже 30 чертежей, удалите лишний'); S.prints.push(ui.print); play('set'); toast('Чертёж сохранён. Он лежит в окне чертежей'); bar(); };
+const pics = new Map(), picOf = p => { if (!pics.has(p)) pics.set(p, planPic(p)); return `<img src="${pics.get(p)}" alt="">`; };
+const partsOf = m => `<div class="ing">${Object.keys(m).map(i => `<span class="${(S.inv[i] || 0) < m[i] ? 'no' : ''}">${img(i)}${m[i]}</span>`).join('')}</div>`, CROSS = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+// Список того, что должны приносить роботы: в сундук запроса или игроку
+const stepOf = i => Math.max(1, Math.round(ITEMS[i].stack / 10));
+function wantHTML(o) { return Object.keys(o).map(i => `<div class="rec"><div class="box">${img(i)}</div><div class="t"><strong>${ITEMS[i].n}</strong><span class="dim2">держать ${o[i]}</span></div><div class="btns"><button data-ri="${i}" data-rn="-1" aria-label="Меньше">−</button><button data-ri="${i}" data-rn="1" aria-label="Больше">+</button></div></div>`).join('') + '<div class="row"><button data-page="ask">Добавить предмет</button></div>'; }
+function askHTML(o) { const ok = Object.keys(ITEMS).filter(i => !FLUIDS[i] && !o[i] && unlocked(i)); return `<div class="deep"><div class="slots8">${ok.map(i => `<button data-ri="${i}" data-rn="1" class="sl" aria-label="${ITEMS[i].n}">${img(i)}</button>`).join('')}</div></div><div class="row"><button data-page="">Назад</button></div>`; }
+function wantClick(o, i, n) { const v = (o[i] || 0) + n * stepOf(i); if (v > 0) o[i] = v; else delete o[i]; if (ui.page) { ui.page = ''; $('body').scrollTop = 0; } }
+function plansHTML() {
+  if (ui.page === 'ask') return askHTML(S.wants);
+  const m = {}; for (const g of S.ghosts.values()) m[g.type] = (m[g.type] || 0) + 1;
+  return `<div class="mlist"><button data-a="grab" class="go">Скопировать участок</button><button data-a="raze">Снести участок</button></div>
+  ${S.ghosts.size ? `<h3>Ждут постройки: ${S.ghosts.size}</h3>${partsOf(m)}<p class="dim2">Красным отмечено то, чего не хватает в инвентаре.</p><div class="row"><button data-a="noghost">Убрать призраков</button></div>` : ''}
+  <h3>Сохранённые чертежи</h3>${S.prints.map((p, k) => `<div class="rec"><button class="pic" data-pu="${k}" aria-label="Поставить чертёж ${k + 1}">${picOf(p)}</button><div class="t"><strong>Чертёж ${k + 1}, ${p.w} на ${p.h}</strong>${partsOf(needs(p))}</div><button data-pd="${k}" class="ic" aria-label="Удалить чертёж ${k + 1}">${CROSS}</button></div>`).join('') || '<p class="dim2">Скопируйте участок и нажмите «Сохранить», чтобы чертёж остался здесь.</p>'}
+  ${S.tech.logistic_bots ? `<h3>Роботы приносят мне</h3><p class="dim2">Работает в оранжевой зоне дронстанции, вещи берутся из сундуков снабжения и хранилищ.</p>${wantHTML(S.wants)}` : ''}`;
+}
+function portHTML(e) {
+  const n = e.bn; if (!n) return ''; const air = k => S.bots.filter(b => b.k === k).length;
+  return `<div class="cells">${[...BOTS, 'repair'].map(i => cell('bag', {i, n: e.bag[i] || 0}, {build_bot: 'Стройка', logi_bot: 'Доставка', repair: 'Ремонт'}[i]).replace('<div class="box"></div>', `<div class="box dim">${img(i)}</div>`)).join('')}</div><ul class="dim2"><li>Станций в сети: ${n.ports.length}, сундуков для роботов: ${n.chests.length}</li><li>Дома роботов: ${botCount(n, 'build_bot')} строительных, ${botCount(n, 'logi_bot')} логистических</li><li>Сейчас летают: ${air('build_bot')} и ${air('logi_bot')}</li></ul>`;
 }
 function pasteAt(x, y, tap) {
   const [a, b] = toTile(x, y).map(Math.floor), e = entAt(a, b); if (!e || (!tap && !canMake(e.type, ui.paste))) return;
@@ -85,11 +131,11 @@ function undoLast() {
 
 cv.addEventListener('pointerdown', ev => {
   if (!playing || flight) return; cv.setPointerCapture(ev.pointerId); ptr.set(ev.pointerId, [px(ev), py(ev)]);
-  if (ptr.size === 2) { g1 = null; ui.ghost = null; ui.mine = null; const [a, b] = [...ptr.values()]; pinch = {d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: S.cam.z, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]}; return; }
+  if (ptr.size === 2) { g1 = null; ui.ghost = ui.box = ui.sp = null; ui.mine = null; const [a, b] = [...ptr.values()]; pinch = {d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: S.cam.z, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]}; return; }
   if (ptr.size > 2) return;
   const x = px(ev), y = py(ev), [tx, ty] = toTile(x, y).map(Math.floor);
-  g1 = {x, y, lx: x, ly: y, moved: false, at: performance.now(), mode: ev.button > 0 ? 'pan' : ui.remove ? 'remove' : ui.paste ? 'paste' : ui.build ? (ui.build === 'rail' ? 'rail' : BUILD[ui.build].line ? 'line' : 'place') : 'pan', last: [tx, ty], rail: railCell(x, y), drawn: false};
-  newStep(); if (/place|line|rail/.test(g1.mode)) setGhost(x, y);
+  g1 = {x, y, lx: x, ly: y, moved: false, at: performance.now(), mode: ev.button > 0 ? 'pan' : ui.frame ? 'frame' : ui.print ? 'print' : ui.remove ? 'remove' : ui.paste ? 'paste' : ui.build ? (ui.build === 'rail' ? 'rail' : BUILD[ui.build].line ? 'line' : 'place') : 'pan', last: [tx, ty], rail: railCell(x, y), drawn: false};
+  newStep(); if (/place|line|rail/.test(g1.mode)) setGhost(x, y); if (g1.mode === 'print') ui.sp = printAt(x, y); if (g1.mode === 'frame') ui.box = boxTo(x, y);
   if (g1.mode === 'pan' && ev.button === 0) { const t = tile(tx, ty); if (!entAt(tx, ty) && (t.ore || t.tree || inWreck(tx, ty))) g1.dig = [tx, ty]; }
   if (g1.mode !== 'remove') ui.then = null;
 });
@@ -109,6 +155,8 @@ cv.addEventListener('pointermove', ev => {
     if (g1.moved) { S.cam.x -= (x - g1.lx) / S.cam.z; S.cam.y -= (y - g1.ly) / S.cam.z; g1.lx = x; g1.ly = y; }
   } else if (g1.mode === 'place') setGhost(x, y);
   else if (g1.mode === 'remove') { if (g1.moved) removeAt(x, y); }
+  else if (g1.mode === 'print') ui.sp = printAt(x, y);
+  else if (g1.mode === 'frame') ui.box = boxTo(x, y);
   else if (g1.mode === 'rail') { if (g1.moved) dragRails(x, y); }
   else if (g1.mode === 'paste') { if (g1.moved) pasteAt(x, y); }
   else if (g1.mode === 'line') {
@@ -129,7 +177,7 @@ function up(ev) {
   if (!ptr.delete(ev.pointerId)) return;
   if (pinch) { if (ptr.size < 2) pinch = null; g1 = null; return; }
   const g = g1; g1 = null; const dug = ui.mine; ui.mine = null;
-  if (!g || ev.type === 'pointercancel') { ui.ghost = null; return; }
+  if (!g || ev.type === 'pointercancel') { ui.ghost = ui.box = ui.sp = null; return; }
   if (dug || (g.dig && ui.path && performance.now() - g.at > 220)) { bar(); return; }
   const [tx, ty] = toTile(px(ev), py(ev)).map(Math.floor);
   if (g.mode === 'place' && ui.ghost) { const q = ui.ghost, e = entAt(tx, ty); if (e && e.type === ui.build && q.why) rotateSel(e); else tryPlace(q.x, q.y, q.d); }
@@ -138,10 +186,13 @@ function up(ev) {
     else { const e = railAt(...g.rail), n = e && railNext(e, g.rd); if (n && ways(links(n)).length < 2) linkRails(e, g.rd); }
   }
   else if (g.mode === 'line' && !g.drawn) { const e = entAt(tx, ty); if (e && e.type === ui.build) rotateSel(e); else tryPlace(tx, ty, KD(ui.build) === 'belt' ? ui.dir : 0); }
+  else if (g.mode === 'print') { const [a, b] = ui.sp || printAt(px(ev), py(ev)); ui.sp = null; printDown(a, b); }
+  else if (g.mode === 'frame') { const q = ui.box; ui.box = null; if (q) boxDone(q); }
   else if (g.mode === 'remove' && !g.moved) removeAt(px(ev), py(ev), true);
   else if (g.mode === 'paste' && !g.moved) pasteAt(px(ev), py(ev), true);
   else if (g.mode === 'pan' && !g.moved && !dug) {
     const e = entAt(tx, ty), t = tile(tx, ty);
+    const gh = !e && ghostAt(tx, ty); if (gh) { tapGhost(gh); bar(); return; }
     if (distTile(tx, ty) < REACH && pickUp(tx, ty)) { play('got'); buzz(); bar(); return; }
     if (inWreck(tx, ty)) { openSheet('story'); return; }
     const hit = trainAt(...toTile(px(ev), py(ev))); if (hit) { openTrain(hit.t); bar(); return; }
@@ -158,7 +209,7 @@ cv.addEventListener('wheel', e => { e.preventDefault(); if (playing) zoomAt(px(e
 for (const t of ['gesturestart', 'dblclick']) document.addEventListener(t, e => e.preventDefault());
 document.addEventListener('touchmove', e => { if (!e.target.closest('.scroll')) e.preventDefault(); }, {passive: false});
 const keys = new Set(); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
-addEventListener('keydown', e => { if (!playing) return; if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); undoLast(); return; } keys.add(e.code); if (e.code === 'KeyR') turn(); if (e.code === 'Escape' || e.code === 'KeyQ') { setBuild(null); closeSheet(); } if (e.code === 'KeyE') openSheet('craft'); if (e.code === 'KeyM') openSheet('map'); if (e.code === 'Space') e.preventDefault(); });
+addEventListener('keydown', e => { if (!playing) return; if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); undoLast(); return; } keys.add(e.code); if (e.key === 'Alt') { e.preventDefault(); if (!e.repeat) flipInfo(true); } if (e.code === 'KeyR') turn(); if (e.code === 'Escape' || e.code === 'KeyQ') { setBuild(null); closeSheet(); } if (e.code === 'KeyE') openSheet('craft'); if (e.code === 'KeyM') openSheet('map'); if (e.code === 'KeyB') openSheet('plans'); if (e.code === 'Space') e.preventDefault(); });
 function scrapWreck() { breakWreck(); play('remove'); toast('Обломки разобраны, материалы в инвентаре'); }
 function digging(dt) {
   let x, y;
@@ -247,19 +298,20 @@ function combat(dt, now) {
   $('nade').hidden = sh || !(S.inv.grenade > 0); if (ui.alarm && now - ui.alarm.t > 6000) ui.alarm = null; $('alarm').hidden = !ui.alarm; $('toast').classList.toggle('low', !!ui.alarm);
 }
 // ---------- нижняя панель ----------
-const ORDER = ['turret', 'wall', 'belt', 'fast_belt', 'under', 'fast_under', 'splitter', 'fast_splitter', 'burner_inserter', 'inserter', 'long_inserter', 'fast_inserter', 'burner_drill', 'drill', 'pumpjack', 'furnace', 'steel_furnace', 'electric_furnace', 'assembler', 'assembler2', 'assembler3', 'refinery', 'chem', 'tank', 'silo', 'lab', 'chest', 'iron_chest', 'steel_chest', 'pole', 'medium_pole', 'big_pole', 'pump', 'pipe', 'pipe_under', 'boiler', 'engine', 'solar', 'accumulator', 'lamp', 'rail', 'station', 'loco', 'wagon'];
+const ORDER = ['turret', 'wall', 'belt', 'fast_belt', 'under', 'fast_under', 'splitter', 'fast_splitter', 'burner_inserter', 'inserter', 'long_inserter', 'fast_inserter', 'burner_drill', 'drill', 'pumpjack', 'furnace', 'steel_furnace', 'electric_furnace', 'assembler', 'assembler2', 'assembler3', 'refinery', 'chem', 'tank', 'silo', 'lab', 'chest', 'iron_chest', 'steel_chest', 'pole', 'medium_pole', 'big_pole', 'pump', 'pipe', 'pipe_under', 'boiler', 'engine', 'solar', 'accumulator', 'lamp', 'roboport', 'provider', 'storage', 'requester', 'rail', 'station', 'loco', 'wagon'];
 function bar() {
+  if (ui.build && !g1 && !(S.inv[ui.build] > 0)) { ui.build = ui.ghost = ui.brec = null; }      // закончилось: убрать из рук
   const own = ORDER.filter(i => S.inv[i] > 0 || i === ui.build);
   setHTML($('slots'), own.map(i => `<button data-b="${i}" class="slot${ui.build === i ? ' on' : ''}" aria-label="${ITEMS[i].n}">${img(i)}<b>${num(S.inv[i] || 0)}</b></button>`).join('') + '<div class="slot empty"></div>'.repeat(Math.max(0, 12 - own.length)));
-  $('tools').hidden = !ui.build && !ui.remove && !ui.paste; $('undo').disabled = !undoSteps().length; $('turn').hidden = !ui.build || !BUILD[ui.build].dir;
+  $('tools').hidden = !ui.build && !ui.remove && !ui.paste && !ui.print && !ui.frame; $('keep').hidden = !ui.print || S.prints.includes(ui.print); $('undo').disabled = !undoSteps().length; $('turn').hidden = !ui.print && (!ui.build || !BUILD[ui.build].dir);
   $('remove').classList.toggle('on', ui.remove);
-  $('hint').textContent = ui.remove ? 'Снос: нажмите или проведите по постройкам' : ui.paste ? `${nameOf(ui.paste)}: нажмите на машины или проведите по ним` : ui.build ? ITEMS[ui.build].n + (isCar(ui.build) ? ': нажмите на рельсы' : BUILD[ui.build].line || ui.build === 'rail' ? ': ведите пальцем' : ': нажмите, где поставить') : '';
-  $('joy').hidden = S.mode === 3; $('act').hidden = S.mode !== 2 || !!ui.build || ui.remove || !!ui.paste;
+  $('hint').textContent = ui.frame ? (ui.frame === 'raze' ? 'Снос участка' : 'Копирование') + ': обведите постройки пальцем' : ui.print ? 'Чертёж: нажмите, где поставить' : ui.remove ? 'Снос: нажмите или проведите по постройкам' : ui.paste ? `${nameOf(ui.paste)}: нажмите на машины или проведите по ним` : ui.build ? ITEMS[ui.build].n + (isCar(ui.build) ? ': нажмите на рельсы' : BUILD[ui.build].line || ui.build === 'rail' ? ': ведите пальцем' : ': нажмите, где поставить') : '';
+  $('joy').hidden = S.mode === 3; $('act').hidden = S.mode !== 2 || !!ui.build || ui.remove || !!ui.paste || !!ui.print || !!ui.frame;
   setHTML($('act'), !ui.near ? 'Действие' : ui.near.e ? 'Открыть' : inWreck(ui.near.x, ui.near.y) ? 'Разобрать' : tile(ui.near.x, ui.near.y).tree ? 'Рубить' : 'Копать'); $('act').classList.toggle('off', !ui.near);
   $('turnarrow').style.transform = `rotate(${ui.dir * 90}deg)`;
 }
-function setBuild(b, rec) { ui.build = b; ui.brec = rec || null; ui.paste = null; ui.remove = false; ui.ghost = null; if (b) closeSheet(); bar(); }
-function turn() { if (ui.build) { ui.dir = (ui.dir + 1) % 4; if (ui.ghost) ui.ghost = {...ui.ghost, d: ui.dir, why: cantPlace(ui.build, ui.ghost.x, ui.ghost.y, ui.dir) || (S.mode !== 3 && farPlace(ui.build, ui.ghost.x, ui.ghost.y, ui.dir) ? FAR : null)}; bar(); } else if (ui.sel) rotateSel(ui.sel); }
+function setBuild(b, rec) { ui.build = b; ui.brec = rec || null; ui.paste = null; ui.remove = false; ui.ghost = ui.frame = ui.print = ui.box = ui.sp = null; if (b) closeSheet(); bar(); }
+function turn() { if (ui.print) { ui.print = spin(ui.print); ui.sp = null; bar(); } else if (ui.build) { ui.dir = (ui.dir + 1) % 4; if (ui.ghost) ui.ghost = {...ui.ghost, d: ui.dir, why: cantPlace(ui.build, ui.ghost.x, ui.ghost.y, ui.dir) || (S.mode !== 3 && farPlace(ui.build, ui.ghost.x, ui.ghost.y, ui.dir) ? FAR : null)}; bar(); } else if (ui.sel) rotateSel(ui.sel); }
 function rotateSel(e) { newStep(); const why = doRotate(e); if (why) refuse(why); else buzz(); }
 $('slots').addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (b) setBuild(ui.build === b.dataset.b ? null : b.dataset.b); });
 $('turn').onclick = turn; $('stop').onclick = () => setBuild(null);
@@ -270,6 +322,10 @@ $('bag').onclick = () => ui.sheet === 'bag' ? closeSheet() : openSheet('bag');
 $('menu').onclick = () => ui.sheet === 'menu' ? closeSheet() : openSheet('menu');
 $('undo').onclick = undoLast;
 $('flip').onclick = flipScreen;
+// Подписи на постройках: кнопка на экране или клавиша Alt
+try { ui.info = localStorage.getItem('fabrio-info') === '1'; } catch {}
+function flipInfo(say) { if (say) { ui.info = !ui.info; try { localStorage.setItem('fabrio-info', ui.info ? '1' : '0'); } catch {} toast(ui.info ? 'Показываю, что внутри построек' : 'Подписи скрыты'); } $('info').classList.toggle('on', !!ui.info); $('info').setAttribute('aria-pressed', !!ui.info); }
+flipInfo(); $('info').onclick = () => flipInfo(true);
 $('home').onclick = () => { S.cam.x = S.me.x; S.cam.y = S.me.y; };
 $('close').onclick = () => closeSheet();
 
@@ -277,7 +333,7 @@ $('close').onclick = () => closeSheet();
 let held = false;
 $('sheet').addEventListener('pointerdown', () => { held = true; });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => setTimeout(() => { held = false; }, 60));
-function openSheet(k, e) { ui.sheet = k; ui.page = ''; ui.sel = e || null; ui.picking = false; ui.remove = false; ui.paste = null; if (k !== 'ent') ui.build = null; $('body').scrollTop = 0; $('sheet').hidden = false; bar(); drawSheet(true); $('body').scrollTop = 0; }
+function openSheet(k, e) { ui.sheet = k; ui.page = ''; ui.sel = e || null; ui.picking = false; ui.remove = false; ui.paste = ui.frame = ui.print = null; if (k !== 'ent') ui.build = null; $('body').scrollTop = 0; $('sheet').hidden = false; bar(); drawSheet(true); $('body').scrollTop = 0; }
 function openTrain(t) { const p = carPos(t, headLoco(t)); if (S.ride !== t.id && !t.cars.some((c, k) => { const q = carPos(t, k); return Math.hypot(q.x - S.me.x, q.y - S.me.y) < REACH; })) return refuse(FAR); ui.train = t.id; openSheet('train'); }
 function closeSheet() { ui.sheet = null; ui.sel = null; $('sheet').hidden = true; }
 function openEnt(e) {
@@ -287,6 +343,17 @@ function openEnt(e) {
 }
 const bagList = f => Object.keys(ITEMS).filter(i => S.inv[i] > 0 && (!f || f(i)));
 const slot = (s, label) => `<div class="cell"><span>${label}</span><div class="box">${s && s.n ? img(s.i) + `<b>${num(s.n)}</b>` : ''}</div></div>`;
+// Ячейка постройки: нажатие забирает столько, сколько выбрано в ряду «Сколько»
+const cell = (g, s, label) => s && s.n ? `<button class="cell" data-t="${s.i}" data-g="${g}" aria-label="Забрать: ${ITEMS[s.i].n}"><span>${label}</span><div class="box">${img(s.i)}<b>${num(s.n)}</b></div></button>` : slot(null, label);
+const AMT = [['1', '1'], ['5', '5'], ['10', '10'], ['half', 'Половина'], ['all', 'Всё']];
+try { const v = localStorage.getItem('fabrio-amount'); ui.amt = AMT.some(a => a[0] === v) ? v : 'all'; } catch { ui.amt = 'all'; }
+const amount = n => ui.amt === 'all' ? n : ui.amt === 'half' ? Math.ceil(n / 2) : Math.min(n, +ui.amt);
+const amtHTML = () => `<div class="amt"><span>Сколько</span>${AMT.map(([k, t]) => `<button data-am="${k}" class="${ui.amt === k ? 'on' : ''}" aria-pressed="${ui.amt === k}">${t}</button>`).join('')}</div>`;
+function setAmt(k) { ui.amt = k; try { localStorage.setItem('fabrio-amount', k); } catch {} }
+function takeOut(e, g, i) {
+  const o = e[g]; if (!o) return; const one = /^(fuel|in|out|ammo)$/.test(g), have = one ? o.i === i ? o.n : 0 : o[i] || 0, n = amount(have); if (!n) return;
+  if (one) { if (!(o.n -= n)) e[g] = null; } else if (!(o[i] -= n)) delete o[i]; give(i, n);
+}
 const kw = v => v >= 1000 ? (v / 1000).toFixed(1).replace('.', ',') + ' МВт' : Math.round(v) + ' кВт';
 function status(e) {
   const el = BUILD[e.type].electric;
@@ -294,6 +361,8 @@ function status(e) {
   if (e.type === 'engine') return e.sn?.water ? ['bad', 'В двигатель идёт вода, а нужен пар из бойлера'] : !(e.sn?.pool > 1) ? ['bad', 'Нет пара: соедините с выходом бойлера'] : !e.net ? ['bad', 'Поставьте рядом столб, чтобы забрать ток'] : ['ok', `Выдаёт ${kw(e.load * 900)} из 900 кВт`];
   if (e.type === 'pump') return e.mask ? ['ok', 'Качает воду'] : ['bad', 'Подключите трубу к выходу насоса'];
   if (e.type === 'wall') return ['', 'Задерживает жуков'];
+  if (e.type === 'roboport' && e.on) return botCount(e.bn || {ports: [e]}, 'build_bot') + botCount(e.bn || {ports: [e]}, 'logi_bot') + S.bots.length ? e.net.sat < .99 ? ['bad', `Мало энергии: заряжает на ${Math.round(e.net.sat * 100)}%`] : ['ok', 'Работает'] : ['bad', 'Положите роботов'];
+  if (LOGCHEST.test(e.type) && !e.bn) return ['bad', 'Не в зоне дронстанции: роботы сюда не летают'];
   if (e.type === 'turret') return e.stat ? ['bad', 'Нет патронов: положите магазин'] : ['ok', e.tg ? 'Стреляет' : 'На страже'];
   if (e.type === 'station') return e.rail ? ['ok', `Станция ${e.no}. Поездов в расписании: ${S.trains.filter(t => t.plan.some(p => p.no === e.no)).length}`] : ['bad', 'Рядом нет рельсов: поставьте вплотную к пути'];
   if (e.type === 'rail') { const n = ways(links(e)).length; return ['', n > 2 ? 'Развилка' : n === 2 ? 'Участок пути' : 'Конец пути']; }
@@ -317,13 +386,14 @@ function status(e) {
   return {power: ['bad', el ? (e.net ? 'В сети нет тока' : 'Нет тока: поставьте рядом столб') : 'Нет топлива: положите уголь или дерево'], full: /drill/.test(e.type) && KD(entAt(...drillOut(e))?.type || 'chest') === 'burner_drill' ? ['ok', 'Соседний бур заполнен, ждёт'] : ['bad', /inserter/.test(e.type) ? 'Ждёт места, куда положить' : /drill/.test(e.type) ? 'Некуда класть: поставьте впереди конвейер, сундук или печь' : 'Некуда выдавать: заберите готовое'], input: ['', /inserter/.test(e.type) ? 'Ждёт предмет' : e.type === 'lab' ? 'Ждёт колбы: ' + TECH[S.rq[0]].packs.map(p => ITEMS[p].n.toLowerCase()).join(', ') : 'Ждёт сырьё'], empty: ['bad', 'Руда под буром закончилась'], recipe: ['bad', 'Выберите рецепт'], study: ['bad', 'Выберите, что изучать'], target: ['bad', 'По стрелке нет постройки']}[e.stat] || (slow ? ['bad', `Мало энергии: работает на ${Math.round(e.net.sat * 100)}%`] : ['ok', 'Работает']);
 }
 // Наука: сверху выбранная технология, ниже плитки. Зелёные изучены, жёлтые доступны, красные закрыты
+const techIcon = i => TECH[i].icon || TECH[i].open[0] || (TECH[i].made || ['speed_module'])[0];
 function sciHTML() {
   const labs = S.ents.filter(e => e.type === 'lab'), cur = S.rq[0], all = Object.keys(TECH), rank = i => S.rq.includes(i) ? 0 : canStudy(i) ? 1 : S.tech[i] ? 3 : 2;
   const i = ui.tech && TECH[ui.tech] ? ui.tech : cur || all.find(canStudy) || all[0], T = TECH[i], k = S.rq.indexOf(i), miss = T.need.filter(q => !S.tech[q]), ok = canStudy(i);
   const cost = T.cost ? `${T.packs.map(p => `<span>${img(p)}1</span>`).join('')}<span class="clock">${T.t} с</span><span>× ${T.cost}</span>` : `<span>${img(T.made[0])}Получите ${T.made[1]}: готово ${Math.floor(Math.min(T.made[1], S.made[T.made[0]] || 0))}</span>`;
   const btn = S.tech[i] ? '<span class="ok">Изучено</span>' : k >= 0 ? `<button data-s="${i}">${k ? `Убрать из очереди (${k + 1})` : 'Отменить'}</button>` : T.cost ? `<button data-s="${i}" class="go" ${ok ? '' : 'disabled'}>${S.rq.length ? 'В очередь' : 'Начать исследование'}</button>` : '';
-  const card = q => `<button data-h="${q}" class="tc ${S.tech[q] ? 'done' : canStudy(q) || S.rq.includes(q) ? 'can' : 'lock'}${q === i ? ' sel' : ''}" aria-label="${TECH[q].n}">${img(TECH[q].open[0] || (TECH[q].made || ['speed_module'])[0])}${S.rq.includes(q) ? `<b>${S.rq.indexOf(q) + 1}</b>` : ''}<span>${TECH[q].n}</span><u>${(TECH[q].packs || []).map(p => `<i class="${p}"></i>`).join('')}</u>${S.rp[q] || q === cur ? `<em style="width:${studyPct(q)}%"></em>` : ''}</button>`;
-  return `<div class="tip"><strong>${T.n}</strong><div class="ing">${cost}</div><p>Открывает:</p><div class="opens">${T.open.map(q => `<span>${img(q)}${nameOf(q)}</span>`).join('') || T.note}</div>${miss.length && !S.tech[i] ? `<div class="no">Сначала изучите: ${miss.map(q => TECH[q].n.toLowerCase()).join(', ')}</div>` : ''}${S.rp[i] || k === 0 ? `<div class="prog"><i style="width:${studyPct(i)}%"></i></div>` : ''}<div class="row">${btn}</div></div>
+  const card = q => `<button data-h="${q}" class="tc ${S.tech[q] ? 'done' : canStudy(q) || S.rq.includes(q) ? 'can' : 'lock'}${q === i ? ' sel' : ''}" aria-label="${TECH[q].n}">${img(techIcon(q))}${S.rq.includes(q) ? `<b>${S.rq.indexOf(q) + 1}</b>` : ''}<span>${TECH[q].n}</span><u>${(TECH[q].packs || []).map(p => `<i class="${p}"></i>`).join('')}</u>${S.rp[q] || q === cur ? `<em style="width:${studyPct(q)}%"></em>` : ''}</button>`;
+  return `<div class="tip"><strong>${T.n}</strong><div class="ing">${cost}</div><p>Открывает:</p><div class="opens">${T.open.map(q => `<span>${img(q)}${nameOf(q)}</span>`).join('')}${T.note || ''}</div>${miss.length && !S.tech[i] ? `<div class="no">Сначала изучите: ${miss.map(q => TECH[q].n.toLowerCase()).join(', ')}</div>` : ''}${S.rp[i] || k === 0 ? `<div class="prog"><i style="width:${studyPct(i)}%"></i></div>` : ''}<div class="row">${btn}</div></div>
   <p class="st ${cur && labs.some(e => e.on) ? 'ok' : 'bad'}">${!labs.length ? 'Сделайте и поставьте лабораторию' : !cur ? 'Выберите, что изучать' : `Работает лабораторий: ${labs.filter(e => e.on).length} из ${labs.length}`}</p>
   <div class="techs">${all.map((q, n) => [rank(q), n, q]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(q => card(q[2])).join('')}</div>`;
 }
@@ -335,7 +405,7 @@ function recipeRow(i, attr, count) {
   return `<div class="rec"><div class="box">${img(i)}</div><div class="t"><strong>${nameOf(i)}${R.n > 1 ? ' ×' + R.n : ''}</strong><div class="ing">${Object.keys(R.in).map(q => `<span class="${count && (S.inv[q] || 0) < R.in[q] ? 'no' : ''}">${img(q)}${R.in[q]}</span>`).join('')}${Object.keys(R.fin || {}).map(f => `<span>${img(f)}${R.fin[f]}</span>`).join('')}${R.fout ? '<span>→</span>' + Object.keys(R.fout).map(f => `<span>${img(f)}${R.fout[f]}</span>`).join('') : ''}</div></div>${attr}</div>`;
 }
 // Вкладки крафта; внутри каждой ряды по смыслу
-const TABS = [['log', 'Логистика', 'belt', [['chest', 'iron_chest', 'steel_chest', 'tank'], ['belt', 'under', 'splitter', 'fast_belt', 'fast_under', 'fast_splitter'], ['burner_inserter', 'inserter', 'long_inserter', 'fast_inserter'], ['pole', 'medium_pole', 'big_pole', 'lamp', 'pipe', 'pipe_under', 'concrete'], ['rail', 'station', 'loco', 'wagon']]],
+const TABS = [['log', 'Логистика', 'belt', [['chest', 'iron_chest', 'steel_chest', 'tank'], ['belt', 'under', 'splitter', 'fast_belt', 'fast_under', 'fast_splitter'], ['burner_inserter', 'inserter', 'long_inserter', 'fast_inserter'], ['pole', 'medium_pole', 'big_pole', 'lamp', 'pipe', 'pipe_under', 'concrete'], ['rail', 'station', 'loco', 'wagon'], ['roboport', 'build_bot', 'logi_bot', 'provider', 'storage', 'requester']]],
   ['prod', 'Производство', 'assembler', [['repair', 'boiler', 'engine', 'pump', 'solar', 'accumulator'], ['burner_drill', 'drill', 'pumpjack'], ['furnace', 'steel_furnace', 'electric_furnace'], ['assembler', 'assembler2', 'assembler3', 'refinery', 'chem', 'lab'], ['speed_module', 'prod_module', 'silo']]],
   ['inter', 'Детали', 'gear', [['stick', 'gear', 'cable', 'circuit', 'adv_circuit', 'proc_unit'], ['plastic', 'sulfur', 'battery', 'solid', 'rocket_fuel'], ['engine_unit', 'electric_engine', 'robot_frame', 'lds'], ['red', 'green', 'blue', 'purple', 'yellow']]],
   ['war', 'Бой', 'turret', [['pistol', 'smg', 'mag', 'pmag', 'grenade'], ['light_armor', 'heavy_armor'], ['turret', 'wall']]]];
@@ -367,7 +437,7 @@ function bagHTML() {
 function menuHTML() {
   const p = ui.page, back = '<div class="row"><button data-page="">Назад</button></div>';
   if (p === 'set') return `<h3>Звук</h3><div class="vol">${VOLN.map((n, i) => `<button data-v="${i}" class="${snd.vol === i ? 'on' : ''}" aria-pressed="${snd.vol === i}">${n}</button>`).join('')}</div><p class="dim2">На iPhone звук молчит, если включён беззвучный режим.</p><h3>Управление</h3><div class="modes">${[1, 2, 3].map(i => `<button data-m="${i}" class="${S.mode === i ? 'on' : ''}" aria-pressed="${S.mode === i}"><strong>${MODES[i][0]}</strong><span>${MODES[i][1]}</span></button>`).join('')}</div><h3>Враги</h3><p>${S.war ? 'Жуки нападают, когда до их гнёзд доходит дым завода.' : 'Мирный режим: жуки не нападают.'}</p><button data-a="war">${S.war ? 'Включить мирный режим' : 'Включить врагов'}</button>` + back;
-  if (p === 'help') return '<ul><li>Проведите пальцем по карте, чтобы осмотреться. Два пальца меняют масштаб.</li><li>Строить можно в пределах 10 клеток от персонажа, копать в пределах 3.</li><li>Удерживайте палец на руде или дереве, чтобы добывать.</li><li>Нажмите на постройку, чтобы открыть её.</li><li>Бур кладёт руду туда, куда смотрит стрелка: на землю, конвейер, в сундук, печь или другой бур. С земли руда подбирается, когда вы подходите или нажимаете на неё.</li><li>Корабль у места крушения можно разобрать на материалы: удерживайте на нём палец.</li><li>Когда выбрана постройка, один палец строит, а ходить можно джойстиком.</li><li>Рельсы ведите пальцем. Поставьте паровоз и вагоны на путь, станции рядом с ним, потом нажмите на поезд и составьте расписание. Поезд сам ждёт, пока путь освободится, и умеет ехать задним ходом.</li><li>Сутки длятся 7 минут. Ночью солнечные панели не работают, а лампы светят.</li><li>Кнопка со стрелкой рядом со «Снести» отменяет последнее действие, до 50 подряд.</li><li>В окне машины «Копировать рецепт» переносит рецепт на другие машины.</li><li>Конвейер и трубы ведите пальцем, линия поворачивает сама.</li></ul>' + back;
+  if (p === 'help') return '<ul><li>Проведите пальцем по карте, чтобы осмотреться. Два пальца меняют масштаб.</li><li>Строить можно в пределах 10 клеток от персонажа, копать в пределах 3.</li><li>Удерживайте палец на руде или дереве, чтобы добывать.</li><li>Нажмите на постройку, чтобы открыть её. Ряд «Сколько» задаёт, по сколько предметов класть и забирать за одно нажатие. Кнопка с буквой i под меню показывает значками, что лежит внутри всех построек, на клавиатуре это Alt.</li><li>Бур кладёт руду туда, куда смотрит стрелка: на землю, конвейер, в сундук, печь или другой бур. С земли руда подбирается, когда вы подходите или нажимаете на неё.</li><li>Корабль у места крушения можно разобрать на материалы: удерживайте на нём палец.</li><li>Когда выбрана постройка, один палец строит, а ходить можно джойстиком.</li><li>Рельсы ведите пальцем. Поставьте паровоз и вагоны на путь, станции рядом с ним, потом нажмите на поезд и составьте расписание. Поезд сам ждёт, пока путь освободится, и умеет ехать задним ходом.</li><li>Сутки длятся 7 минут. Ночью солнечные панели не работают, а лампы светят.</li><li>Кнопка с корзиной включает снос, а кнопка со стрелкой отменяет последнее действие, до 50 подряд.</li><li>В окне машины «Копировать рецепт» переносит рецепт на другие машины.</li><li>Кнопка с квадратами открывает чертежи: обведите кусок завода и поставьте его копию. Сначала появятся синие призраки. Их строите вы сами, когда подойдёте с нужными вещами, или роботы.</li><li>Роботы живут в дронстанции. Они берут вещи из красных и жёлтых сундуков, строят призраков, чинят, сносят и носят грузы.</li><li>Конвейер и трубы ведите пальцем, линия поворачивает сама.</li></ul>' + back;
   if (p === 'new') return '<p>Текущий завод будет удалён без возможности вернуть. Точно начать заново?</p><div class="row"><button data-page="">Оставить завод</button><button data-a="wipe" class="danger">Да, начать заново</button></div>';
   return `<div class="mlist"><button data-a="go" class="go">Продолжить игру</button><button data-a="save">Сохранить игру</button>${tall() ? `<button data-a="flip">${flipText()}</button>` : ''}<button data-page="set">Настройки</button><button data-page="help">Как играть</button><button data-a="story">История</button><button data-page="new">Новая карта</button></div><p class="dim2">${saveNote()}</p>`;
 }
@@ -379,7 +449,7 @@ function trainHTML(t) {
   <div class="row"><button data-tr="auto" class="${t.auto ? '' : 'go'}" ${t.plan.length > 1 || t.auto ? '' : 'disabled'}>${t.auto ? 'Остановить' : 'Отправить по расписанию'}</button><button data-tr="ride" ${S.ride === t.id && t.v >= 1 ? 'disabled' : ''}>${S.ride === t.id ? 'Выйти' : 'Сесть в поезд'}</button></div>
   <h3>Расписание</h3>${t.plan.map((p, k) => `<div class="rec"><div class="t"><strong>${t.at === k && t.auto ? '▶ ' : ''}Станция ${p.no}</strong><button data-tw="${k}">${WAITS.find(w => w[0] === p.w)[1]}</button></div><button data-tx="${k}" class="ic" aria-label="Убрать из расписания"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`).join('')}
   ${stops.length ? `<p class="dim2">Добавить остановку:</p><div class="row">${stops.map(e => `<button data-ta="${e.no}">Станция ${e.no}</button>`).join('')}</div><p class="dim2">Поехать сейчас, один раз:</p><div class="row">${stops.map(e => `<button data-tg="${e.no}" ${can ? '' : 'disabled'}>К станции ${e.no}</button>`).join('')}</div>` : '<p>Поставьте станции вплотную к рельсам, и они появятся здесь.</p>'}
-  <div class="cells">${cars}</div>${fuel.length ? `<h3>Положить топливо</h3><div class="chips">${fuel.map(i => `<button data-tf="${i}">${img(i)}<b>${num(S.inv[i])}</b></button>`).join('')}</div>` : ''}
+  ${fuel.length || Object.keys(inv).length ? amtHTML() : ''}<div class="cells">${cars}</div>${fuel.length ? `<h3>Положить топливо</h3><div class="chips">${fuel.map(i => `<button data-tf="${i}">${img(i)}<b>${num(S.inv[i])}</b></button>`).join('')}</div>` : ''}
   <h3>Груз: занято ${used} из ${n * 40} ячеек</h3>${Object.keys(inv).length ? `<div class="chips">${Object.keys(inv).map(i => `<button data-tt="${i}" aria-label="Забрать">${img(i)}<b>${num(inv[i])}</b></button>`).join('')}</div><p class="dim2">Нажмите на груз, чтобы забрать.</p>` : ''}
   <div class="row"><button data-tr="drop" ${can ? '' : 'disabled'}>${n ? 'Отцепить вагон' : 'Снять с рельсов'}</button></div>`;
 }
@@ -390,8 +460,9 @@ function trainClick(q) {
   else if (q.tx) { t.plan.splice(+q.tx, 1); if (t.at >= t.plan.length) t.at = 0; if (t.plan.length < 2) t.auto = false; }
   else if (q.tw) { const p = t.plan[+q.tw]; p.w = WAITS[(WAITS.findIndex(w => w[0] === p.w) + 1) % WAITS.length][0]; }
   else if (q.tg) { if (!pulls(t).length) refuse('Нет топлива'); else { const why = sendTo(t, +q.tg); if (why) refuse(why); } }
-  else if (q.tf) { for (const c of t.cars) if (c.type === 'loco') { const n = Math.min(S.inv[q.tf], room(c, q.tf, true)); if (n > 0) { S.inv[q.tf] -= n; put(c, q.tf, n); break; } } }
-  else if (q.tt) { for (const c of t.cars) if (c.inv && c.inv[q.tt]) { give(q.tt, c.inv[q.tt]); delete c.inv[q.tt]; } }
+  else if (q.tf) { for (const c of t.cars) if (c.type === 'loco') { const n = Math.min(amount(S.inv[q.tf] || 0), room(c, q.tf, true)); if (n > 0) { S.inv[q.tf] -= n; put(c, q.tf, n); break; } } }
+  else if (q.am) setAmt(q.am);
+  else if (q.tt) { let n = amount(t.cars.reduce((a, c) => a + (c.inv && c.inv[q.tt] || 0), 0)); for (const c of t.cars) if (n > 0 && c.inv && c.inv[q.tt]) { const m = Math.min(n, c.inv[q.tt]); n -= m; give(q.tt, m); if (!(c.inv[q.tt] -= m)) delete c.inv[q.tt]; } }
   else if (q.tr === 'auto') { t.auto = !t.auto; t.once = false; t.try = 0; }
   else if (q.tr === 'ride') { if (S.ride === t.id) getOff(); else { getOn(t); closeSheet(); toast('Вы в поезде. Чтобы выйти на остановке, двиньте джойстик'); } }
   else if (q.tr === 'drop') { const k = t.cars.map(c => c.type).lastIndexOf('wagon'); dropCar(t, k < 0 ? 0 : k); play('remove'); }
@@ -404,6 +475,8 @@ function drawSheet(force) {
     t = 'Персонаж'; h = `<div class="switch"><button data-go="bag" class="${ui.sheet === 'bag' ? 'on' : ''}">Инвентарь</button><button data-go="craft" class="${ui.sheet === 'craft' ? 'on' : ''}">Крафт</button></div><div class="two"><div class="${ui.sheet === 'bag' ? '' : 'off'}">${wide() || ui.sheet === 'bag' ? bagHTML() : ''}</div><div class="${ui.sheet === 'craft' ? '' : 'off'}">${wide() || ui.sheet === 'craft' ? craftHTML() : ''}</div></div>`;
   } else if (ui.sheet === 'sci') {
     t = 'Исследования'; h = sciHTML();
+  } else if (ui.sheet === 'plans') {
+    t = ui.page ? 'Что приносить' : 'Чертежи'; h = plansHTML();
   } else if (ui.sheet === 'map') {
     t = 'Карта'; h = `<canvas id="map"></canvas><div class="row"><button data-z=".7">Дальше</button><button data-z="1.45">Ближе</button></div><p class="legend"><span><i style="background:#fff"></i>вы</span><span><i style="background:#f0562e"></i>обломки</span><span><i style="background:#ff2f5e"></i>гнёзда и жуки</span><span><i style="background:#d82814aa"></i>дым завода</span><span><i style="background:#1a0f1f;box-shadow:0 0 0 2px #c79be0"></i>нефть</span></p><p class="dim2">${S.war ? `Дым притягивает жуков. Развитие жуков: ${Math.round(S.evo * 100)}%, убито ${S.kills}, гнёзд уничтожено ${S.hives}.` : 'Враги выключены в меню.'}</p>`;
   } else if (ui.sheet === 'train') {
@@ -418,29 +491,31 @@ function drawSheet(force) {
   } else if (e) {
     if (e.dead) return closeSheet();
     const b = BUILD[e.type], [c, s] = status(e); t = ITEMS[e.type].n;
-    if (ui.picking) {
+    if (ui.page === 'ask') { t = 'Что приносить'; h = askHTML(e.req); }
+    else if (ui.picking) {
       const l = Object.keys(RECIPES).filter(i => canMake(e.type, i)), ord = TABS.flatMap(t => t[3].flat()), at = i => { const k = ord.indexOf(i); return k < 0 ? 999 : k; }; l.sort((a, b) => at(a) - at(b));
       if (!l.includes(ui.want)) ui.want = l.includes(e.rec) ? e.rec : null;
       t = 'Выбор рецепта'; h = `<div class="deep"><div class="slots8">${l.map(i => `<button data-q="${i}" class="sl${i === ui.want ? ' sel' : ''}" aria-label="${nameOf(i)}">${img(i)}</button>`).join('')}</div></div><div class="tip">${ui.want ? recipeRow(ui.want, '') + `<div class="row"><button data-r="${ui.want}" class="go">Выбрать</button></div>` : '<p>Нажмите на рецепт, чтобы увидеть состав.</p>'}</div>`;
     }
     else {
       h = `<p class="st ${c}">${s}</p>`; const cells = [];
-      if (b.burner) cells.push(e.fuel ? `<button class="cell" data-a="unfuel" aria-label="Забрать топливо"><span>Топливо</span><div class="box">${img(e.fuel.i)}<b>${e.fuel.n}</b></div></button>` : slot(null, 'Топливо'));
+      if (b.burner) cells.push(cell('fuel', e.fuel, 'Топливо'));
       if (e.hp !== undefined && e.hp < maxHp(e)) h += `<p>Прочность ${Math.ceil(e.hp)} из ${maxHp(e)}</p>`;
-      if (e.type === 'turret') cells.push(slot(e.ammo, 'Магазины'), `<div class="cell"><span>Патроны</span><div class="box">${e.rounds || 0}</div></div>`);
-      if (KD(e.type) === 'furnace') cells.push(slot(e.in, 'Сырьё'));
-      if (e.type === 'lab') for (const i of PACKS) if (i === 'red' || S.tech[i]) cells.push(slot({i, n: e.inp[i] || 0}, {red: 'Красные', green: 'Зелёные', blue: 'Синие', purple: 'Фиолетовые', yellow: 'Жёлтые'}[i]).replace('<div class="box"></div>', `<div class="box dim">${img(i)}</div>`));
+      if (e.type === 'turret') cells.push(cell('ammo', e.ammo, 'Магазины'), `<div class="cell"><span>Патроны</span><div class="box">${e.rounds || 0}</div></div>`);
+      if (KD(e.type) === 'furnace') cells.push(cell('in', e.in, 'Сырьё'));
+      if (e.type === 'lab') for (const i of PACKS) if (i === 'red' || S.tech[i]) cells.push(cell('inp', {i, n: e.inp[i] || 0}, {red: 'Красные', green: 'Зелёные', blue: 'Синие', purple: 'Фиолетовые', yellow: 'Жёлтые'}[i]).replace('<div class="box"></div>', `<div class="box dim">${img(i)}</div>`));
       if (e.rec && RECIPES[e.rec].fin) h += recipeRow(e.rec, '');
-      if (isAsm(e.type) && e.rec) for (const i in RECIPES[e.rec].in) cells.push(slot({i, n: e.inp[i] || 0}, 'Нужно ' + RECIPES[e.rec].in[i]).replace('<div class="box"></div>', `<div class="box dim">${img(i)}</div>`));
-      if (KD(e.type) === 'chest') for (const i in e.inv) cells.push(`<button class="cell" data-t="${i}"><span>Забрать</span><div class="box">${img(i)}<b>${num(e.inv[i])}</b></div></button>`);
-      else if (/furnace|assembler|drill|chem/.test(e.type) && !(e.rec && !RECIPES[e.rec].n)) cells.push(slot(e.out, 'Готово'));
+      if (isAsm(e.type) && e.rec) for (const i in RECIPES[e.rec].in) cells.push(cell('inp', {i, n: e.inp[i] || 0}, 'Нужно ' + RECIPES[e.rec].in[i]).replace('<div class="box"></div>', `<div class="box dim">${img(i)}</div>`));
+      if (KD(e.type) === 'chest') for (const i in e.inv) cells.push(cell('inv', {i, n: e.inv[i]}, 'Забрать'));
+      else if (/furnace|assembler|drill|chem/.test(e.type) && !(e.rec && !RECIPES[e.rec].n)) cells.push(cell('out', e.out, 'Готово'));
+      const acc = bagList(i => room(e, i, true) > 0); if (acc.length || cells.some(c => c.includes('data-t='))|| (e.bag && heap(e.bag).length)) h += amtHTML();
       if (cells.length) h += `<div class="cells">${cells.join('')}</div>`;
       if (/furnace|assembler|lab|chem|refinery/.test(e.type)) h += `<div class="prog"><i style="width:${Math.round((e.cur ? e.prog : 0) * 100)}%"></i></div>`;
       if (e.type === 'accumulator') h += `<div class="prog"><i style="width:${e.charge / 50}%"></i></div>`;
       if (KD(e.type) === 'pole' && e.net) { const n = e.net, q = n.accs.reduce((a, o) => a + o.charge, 0); h += `<ul class="dim2"><li>Паровые двигатели: до ${kw(n.steam)}</li><li>Солнце: ${kw(n.sun)} из ${kw(n.suns * 60)}, сейчас ${dayPart()}</li><li>Аккумуляторы: ${n.accs.length ? `${(q / 1000).toFixed(1).replace('.', ',')} из ${n.accs.length * 5} МДж` : 'нет'}</li></ul>`; }
       if (e.type === 'silo') h += `<div class="prog"><i style="width:${Math.min(100, e.parts || 0)}%"></i></div>`;
       if (modSlots(e) && (e.mods || bagList(i => MODS[i]).length)) { const m = e.mods || [], f = modEff(e), free = m.length < modSlots(e); h += `<h3>Модули ${m.length} из ${modSlots(e)}</h3><div class="chips">${m.map((i, k) => `<button data-u="${k}" class="on" aria-label="Вынуть: ${ITEMS[i].n}">${img(i)}</button>`).join('')}${free ? bagList(i => MODS[i]).map(i => `<button data-w="${i}" aria-label="Вставить: ${ITEMS[i].n}">${img(i)}<b>+</b></button>`).join('') : ''}</div>${m.length ? `<p class="dim2">Скорость ${Math.round(f.speed * 100)}%, расход тока ${Math.round(f.kw * 100)}%${f.prod ? `, бесплатная продукция ${Math.round(f.prod * 100)}%` : m.includes('prod_module') ? '. На этот рецепт продуктивность не действует' : ''}</p>` : ''}`; }
-      const acc = bagList(i => room(e, i, true) > 0);
+      if (e.type === 'roboport') h += portHTML(e); if (e.type === 'requester') h += '<h3>Роботы приносят сюда</h3>' + wantHTML(e.req);
       if (acc.length) h += `<h3>Положить из инвентаря</h3><div class="chips">${acc.map(i => `<button data-p="${i}">${img(i)}<b>${num(S.inv[i])}</b></button>`).join('')}</div>`;
       else if (b.burner && !e.fuel) h += '<p>В инвентаре нет угля и дерева.</p>';
       h += '<div class="row">' + (e.out && e.out.n ? '<button data-a="take" class="go">Забрать готовое</button>' : '') + (e.type === 'lab' ? `<button data-a="sci" class="${S.rq.length ? '' : 'go'}">${S.rq.length ? 'Изучается: ' + TECH[S.rq[0]].n.toLowerCase() : 'Выбрать исследование'}</button>` : '') + (/^pipe|^tank/.test(e.type) && (e.nodes?.p.net.mix || e.nodes?.p.net.vol > .01) ? '<button data-a="flush">Слить линию</button>' : '') + (e.type === 'silo' && e.parts >= PARTS ? '<button data-a="fly" class="go">Улететь с планеты</button>' : '') + (isAsm(e.type) && e.type !== 'silo' ? `<button data-a="pick" class="${e.rec ? '' : 'go'}">${e.rec ? 'Сменить рецепт' : 'Выбрать рецепт'}</button>` : '') + (e.hp < maxHp(e) ? `<button data-a="fix" ${S.inv.repair > 0 ? '' : 'disabled'}>Починить${S.inv.repair > 0 ? '' : ': нужен ремкомплект'}</button>` : '') + (b.dir ? '<button data-a="rot">Повернуть</button>' : '') + (e.rec && e.type !== 'silo' ? '<button data-a="copy">Копировать рецепт</button>' : '') + (S.inv[e.type] > 0 ? '<button data-a="same">Ещё такой же</button>' : '') + '<button data-a="del">Снести</button></div>' + `<p class="dim2">${b.d}</p>`;
@@ -468,8 +543,14 @@ $('body').addEventListener('click', ev => {
   else if (q.a === 'copy') { const r = e.rec; setBuild(null); closeSheet(); ui.paste = r; bar(); return; }
   else if (q.a === 'same') { ui.dir = e.d; return setBuild(e.type, e.rec); }
   else if (q.r) { newStep(); doRecipe(e, q.r); ui.picking = false; $('body').scrollTop = 0; }
-  else if (q.p) { const n = Math.min(S.inv[q.p] || 0, room(e, q.p, true), KD(e.type) === 'chest' ? 1e9 : FUEL(q.p) && BUILD[e.type].burner ? 50 : Math.max(20, e.rec && RECIPES[e.rec].in[q.p] || 0)); if (n > 0) { S.inv[q.p] -= n; put(e, q.p, n); } }
-  else if (q.t) { const n = e.inv[q.t]; if (n) { delete e.inv[q.t]; give(q.t, n); } }
+  else if (q.am) setAmt(q.am);
+  else if (q.p) { const have = S.inv[q.p] || 0, n = Math.min(amount(have), room(e, q.p, true), ui.amt !== 'all' || KD(e.type) === 'chest' || FUEL(q.p) && BUILD[e.type].burner ? 1e9 : Math.max(20, e.rec && RECIPES[e.rec].in[q.p] || 0)); if (n > 0) { S.inv[q.p] -= n; put(e, q.p, n); } }
+  else if (q.t) takeOut(e, q.g, q.t);
+  else if (q.ri) wantClick(ui.sheet === 'plans' ? S.wants : e.req, q.ri, +q.rn);
+  else if (q.pu) return usePrint(S.prints[+q.pu]);
+  else if (q.pd) { S.prints.splice(+q.pd, 1); toast('Чертёж удалён'); }
+  else if (q.a === 'grab' || q.a === 'raze') { setBuild(null); closeSheet(); ui.frame = q.a === 'raze' ? 'raze' : 'copy'; bar(); return; }
+  else if (q.a === 'noghost') { S.ghosts.clear(); toast('Призраки убраны'); }
   else if (q.a === 'take') { if (e.out) { give(e.out.i, e.out.n); e.out = null; } }
   else if (q.a === 'pick') { ui.picking = true; $('body').scrollTop = 0; }
   else if (q.a === 'rot') rotateSel(e);
@@ -477,7 +558,6 @@ $('body').addEventListener('click', ev => {
   else if (q.a === 'del') { newStep(); const why = doRemove(e); if (why) refuse(why); else closeSheet(); }
   else if (q.a === 'flip') { flipScreen(); closeSheet(); }
   else if (q.a === 'scrap') { scrapWreck(); closeSheet(); }
-  else if (q.a === 'unfuel') { if (e.fuel) { give(e.fuel.i, e.fuel.n); e.fuel = null; } }
   else if (q.a === 'go') closeSheet();
   else if (q.z) ui.mapz = Math.max(.35, Math.min(4, ui.mapz * q.z));
   else if (q.a === 'war') setWar(!S.war);
@@ -495,7 +575,8 @@ function hud(now) {
   const q = S.queue[0];
   $('queue').hidden = !q; if (q) { setHTML($('queue'), `${img(q.item)}<span>${S.queue.length > 1 ? 'ещё ' + (S.queue.length - 1) : ''}</span><i></i>`); $('queue').lastChild.style.width = Math.round((1 - q.left / q.time) * 100) + '%'; }
   const r = S.rq[0]; $('study').hidden = !r;
-  if (r) { setHTML($('study'), `${img(TECH[r].open[0] || 'adv_circuit')}<span>${TECH[r].n}</span><i></i>`); $('study').lastChild.style.width = studyPct(r) + '%'; }
+  if (r) { setHTML($('study'), `${img(techIcon(r))}<span>${TECH[r].n}</span><i></i>`); $('study').lastChild.style.width = studyPct(r) + '%'; }
+  const rn = S.ghosts.size ? reachable() : 0; $('raise').hidden = !rn; if (rn) $('raise').textContent = `Построить: ${rn}`;
   for (const [i, g] of gains) if (now - g.t > 1800) gains.delete(i);
   setHTML($('gains'), [...gains].slice(-4).map(([i, g]) => `<div>${img(i)}+${num(g.n)}</div>`).join(''));
 }

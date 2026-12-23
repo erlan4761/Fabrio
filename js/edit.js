@@ -55,6 +55,7 @@ function restore(s) {
 }
 function undoOne(r) {
   if (r.k === 'remove') return restore(r.s);
+  if (r.k === 'ghost') { const g = S.ghosts.get(K(r.x, r.y)); if (g && g.type === r.type && !g.bot) S.ghosts.delete(K(r.x, r.y)); return null; }
   if (r.k === 'car') { const t = S.trains.find(q => q.id === r.id); if (t && t.v) return 'Поезд уже едет'; if (t) { const k = r.type === 'loco' ? 0 : t.cars.map(c => c.type).lastIndexOf('wagon'); if (k >= 0) dropCar(t, k); } return null; }
   const e = entAt(r.x, r.y); if (!e || e.type !== r.type || e.x !== r.x || e.y !== r.y) return null;      // этой постройки уже нет
   if (r.k === 'recipe') setRecipe(e, r.rec);

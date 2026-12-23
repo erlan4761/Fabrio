@@ -166,6 +166,8 @@ function newEnt(type, x, y, d) {
   if (type === 'lab') { e.inp = {}; e.cur = null; e.prog = 0; }
   if (/inserter/.test(type)) { e.hold = null; e.a = 0; }
   if (type === 'rail') e.con = 0;
+  if (type === 'roboport') e.bag = {};
+  if (type === 'requester') e.req = {};
   if (type === 'accumulator') e.charge = 0;
   if (type === 'pumpjack') e.prog = 0;
   if (/drill/.test(type)) { e.out = null; e.prog = 0; }
@@ -208,7 +210,7 @@ function contents(e) {
   for (const s of [e.fuel, e.in, e.out, e.ammo]) if (s) add(s.i, s.n);
   if (e.cur && KD(e.type) === 'furnace') add(e.cur, SMELT[e.cur].need);
   if (e.cur && isAsm(e.type)) for (const i in RECIPES[e.rec].in) add(i, RECIPES[e.rec].in[i]);
-  for (const s of [e.inp, e.inv]) if (s) for (const i in s) add(i, s[i]);
+  for (const s of [e.inp, e.inv, e.bag]) if (s) for (const i in s) add(i, s[i]);
   if (e.hold) add(e.hold, 1);
   for (const i of e.mods || []) add(i, 1);
   if (e.parts) for (const i in RECIPES.rocket_part.in) add(i, RECIPES.rocket_part.in[i] * e.parts);      // разобрать ракету обратно
@@ -222,11 +224,8 @@ function findPair(type, x, y, d) {
   if (type === 'pipe_under') for (let q = 0; q < 4; q++) for (let k = 1; k <= span; k++) { const e = entAt(x + DX[q] * k, y + DY[q] * k); if (e && e.type === type) { if (e.d === q && !e.pair) return {e, d: (q + 2) % 4}; break; } }
   return null;
 }
-function removeEnt(e) {
-  detach(e); S.ents.splice(S.ents.indexOf(e), 1); e.dead = true;
-  const c = contents(e); for (const i in c) give(i, c[i]);
-  give(e.type, 1);
-}
+function takeDown(e) { detach(e); S.ents.splice(S.ents.indexOf(e), 1); e.dead = true; const c = contents(e); c[e.type] = (c[e.type] || 0) + 1; return c; }
+function removeEnt(e) { const c = takeDown(e); for (const i in c) give(i, c[i]); }
 function rotateEnt(e) {
   if (!BUILD[e.type].dir) return null;
   const n = e.w === e.h ? 1 : 2;
@@ -294,12 +293,14 @@ function room(e, i, hand) {      // сколько предмета i приме
   if (b.burner && FUEL(i)) r = slotRoom(e.fuel, i, hand ? 50 : 5);
   if (KD(e.type) === 'furnace' && SMELT[i] && (!SMELT[i].tech || S.tech[SMELT[i].tech])) r = slotRoom(e.in, i, hand ? 50 : Math.max(6, SMELT[i].need * 2));
   if (e.type === 'turret' && AMMO[i]) r = slotRoom(e.ammo, i, hand ? 100 : 10);
+  if (e.type === 'roboport') r = BOTS.includes(i) ? Math.max(0, (hand ? 350 : 50) - (e.bag[i] || 0)) : i === 'repair' ? Math.max(0, (hand ? 200 : 20) - (e.bag.repair || 0)) : 0;
   if (e.type === 'lab' && PACKS.includes(i)) r = Math.max(0, (hand ? 200 : 4) - (e.inp[i] || 0));
   if (isAsm(e.type) && e.rec && RECIPES[e.rec].in[i]) r = Math.max(0, RECIPES[e.rec].in[i] * (hand ? 20 : 3) - (e.inp[i] || 0));
   return r;
 }
 function put(e, i, n) {
   if (KD(e.type) === 'chest') e.inv[i] = (e.inv[i] || 0) + n;
+  else if (e.bag) e.bag[i] = (e.bag[i] || 0) + n;
   else if (e.inp) e.inp[i] = (e.inp[i] || 0) + n;
   else { const s = e.type === 'turret' ? 'ammo' : BUILD[e.type].burner && FUEL(i) ? 'fuel' : 'in'; if (e[s] && e[s].n) e[s].n += n; else e[s] = {i, n}; }
 }
@@ -391,7 +392,7 @@ function rebuild() {
       st.pop(); if (!seen.has(s)) { seen.add(s); laneOrder.push([s, BUILD[o.type].v * DT, o.alt]); }
     }
   }
-  railRebuild();
+  railRebuild(); robotRebuild();
   // трубы
   syncFluids();
   if (steamNets) for (const n of steamNets) for (const e of n.members) e.st = n.pool / n.members.length;
@@ -633,7 +634,7 @@ function tick() {
     }
   }
   tickPower();
-  tickTrains();
+  tickTrains(); tickBots();
   tickWar();
   if (flight) tickFlight();
   const q = S.queue[0];
@@ -646,9 +647,9 @@ function tick() {
 function resetWorld() { grid = new Map(); chunks = new Map(); cells = new Map(); nets = new Map(); steamNets = null; flight = null; dirty = true; start = startPatches(); }
 function newGame(seed) {
   S = {seed: seed ?? Math.floor(Math.random() * 1e9), t: 0, ents: [], wires: [], inv: {burner_drill: 1, furnace: 1, iron_plate: 8, wood: 2}, made: {}, auto: {}, queue: [], mined: new Map(), wells: new Map(), goal: 0, tech: {}, rq: [], rp: {}, mode: S?.mode || 1, wreck: true, cam: {x: 0, y: 0, z: 34}};
-  nestGrid = new Map(); resetWorld(); warInit({}); trainInit({}); S.ground = new Map(); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
+  nestGrid = new Map(); resetWorld(); warInit({}); trainInit({}); robotInit({}); S.ground = new Map(); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
 }
-const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt', 'hp', 'ammo', 'rounds', 'rk', 'fl', 'mods', 'bonus', 'parts', 'charge', 'con', 'no'];
+const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt', 'hp', 'ammo', 'rounds', 'rk', 'fl', 'mods', 'bonus', 'parts', 'charge', 'con', 'no', 'bag', 'req', 'mark'];
 function packEnt(e) {
   const o = {}; for (const k of KEEP) if (e[k] !== undefined && e[k] !== null) o[k] = typeof e[k] === 'number' ? Math.round(e[k] * 1e3) / 1e3 : e[k];
   const ls = segsOf(e).flatMap(s => s.l); if (ls.some(l => l.length)) o.l = ls.map(l => l.map(q => [q.i, Math.round(q.p * 1e3) / 1e3]));
@@ -664,12 +665,12 @@ function saveData() {
   if (steamNets) for (const n of steamNets) for (const e of n.members) e.st = Math.round(n.pool / n.members.length);
   const ents = S.ents.map(packEnt);
   const {seed, t, inv, made, auto, queue, goal, cam, mode, me, wreck, tech, rq, rp, wins, wonAt} = S;
-  return JSON.stringify({ground: [...S.ground], ...warSave(), ...trainSave(), v: 1, at: Date.now(), seed, t, inv, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, wins, wonAt, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], wells: [...S.wells], ents});
+  return JSON.stringify({ground: [...S.ground], ...warSave(), ...trainSave(), ...robotSave(), v: 1, at: Date.now(), seed, t, inv, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, wins, wonAt, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], wells: [...S.wells], ents});
 }
 function loadData(str) {
   const o = JSON.parse(str); if (o.v !== 1) throw new Error('version');
   S = {...o, wires: [], mined: new Map(o.mined), wells: new Map(o.wells || []), ents: []};
-  resetWorld(); warInit(o); trainInit(o); S.ground = new Map(o.ground || []);
+  resetWorld(); warInit(o); trainInit(o); robotInit(o); S.ground = new Map(o.ground || []);
   for (const s of o.ents) {
     if (!BUILD[s.type]) continue;
     const e = unpackEnt(s);

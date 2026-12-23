@@ -99,4 +99,4 @@ const old=JSON.parse(s);for(const k of ['tech','rq','rp'])delete old[k];old.goal
 for(const i in RECIPES)for(const q in RECIPES[i].in)if(!ITEMS[q])ok(0,'recipe '+i+' '+q);for(const b in BUILD)if(!ITEMS[b]||!RECIPES[b])ok(0,'no recipe '+b);
 {clear();for(const t in TECH)S.tech[t]=true;S.inv={iron_plate:9999,copper_plate:9999,stone:999,coal:999,wood:999,steel:999,brick:999,plastic:99,sulfur:99,engine_unit:99,lds:99,proc_unit:999,electric_engine:999,battery:99,concrete:9999,steel:9999};for(const i in RECIPES)if(!RECIPES[i].by&&!planCraft(i,1))ok(0,'cannot craft '+i)}
 `;
-globalThis.process=process;vm.runInThisContext(['data','sim','oil','rocket','war','edit','train'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test+test2);
+globalThis.process=process;vm.runInThisContext(['data','sim','oil','rocket','war','edit','train','robot'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test+test2);
