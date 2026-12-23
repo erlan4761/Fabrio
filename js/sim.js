@@ -154,6 +154,7 @@ function cantPlace(type, x, y, d, self) {
   }
   if (type === 'pumpjack' && !wellAt(x + 1, y + 1)) return 'Вышку ставят на нефтяную скважину';
   if ((type === 'rail' || type === 'station') && (x & 1 || y & 1)) return 'Рельсы ложатся через клетку';
+  if (/signal/.test(type) && ![0, 1, 2, 3].some(q => railAt(x + DX[q], y + DY[q]))) return 'Светофор ставят вплотную к рельсам';
   const a = BUILD[type].area;
   if (a === 0 && !ore) return 'Под буром нет руды';
   if (a && !ore) { for (let j = -a; j < h + a; j++) for (let i = -a; i < w + a; i++) if (tile(x + i, y + j).ore) return null; return 'Под буром нет руды'; }
@@ -244,7 +245,7 @@ function rotateEnt(e) {
 
 // ---------- персонаж ----------
 // Через мелочь (ленты, трубы, столбы, манипуляторы) можно перешагнуть, крупное обходим
-const WALK = 6.5, REACH = 10, DIG = 3, STEP_OVER = /belt|under|splitter|pipe|^pole|^medium|inserter|lamp|rail|gate/, R = .24;
+const WALK = 6.5, REACH = 10, DIG = 3, STEP_OVER = /belt|under|splitter|pipe|^pole|^medium|inserter|lamp|rail|gate|signal/, R = .24;
 function solid(x, y) {
   const a = Math.floor(x), b = Math.floor(y), t = tile(a, b), e = entAt(a, b);
   return !!t.water || inWreck(a, b) || nestGrid.has(K(a, b)) || (e && !STEP_OVER.test(e.type)) || (t.tree > 0 && Math.hypot(x - a - .5, y - b - .5) < .38);
@@ -412,7 +413,7 @@ function rebuild() {
     if (e.type === 'drill') { if (e.ura === undefined) e.ura = drillOre(e).some(q => q[2] === URAN); if (!e.ura) continue; }      // трубы нужны только буру на уране
     e.nodes = {}; e.mask = 0;
     if (e.wash) { delete e.fl; delete e.wash; }                                      // сменили рецепт
-    if (KD(e.type) === 'assembler' && !(e.rec && RECIPES[e.rec].fin)) { delete e.fl; continue; }      // автомату без жидкостей труба не нужна
+    if (KD(e.type) === 'assembler' && !(e.rec && (RECIPES[e.rec].fin || RECIPES[e.rec].fout))) { delete e.fl; continue; }      // автомату без жидкостей труба не нужна
     for (const [lx, ly, pd, f] of ps) {
       let n = e.nodes[f]; if (!n) { n = e.nodes[f] = {e, f}; n.p = n; nodes.push(n); }
       const [x, y] = rot(e.type, lx, ly, e.d), d = (pd + e.d) % 4;
@@ -441,6 +442,7 @@ function rebuild() {
     if (e.type === 'exchanger') e.sn.hot = true;
     e.sn.members.push(e); e.sn.pool += e.st || 0; e.sn.cap += /exchanger|turbine/.test(e.type) ? 5000 : 600;
   }
+  for (const e of S.ents) if (e.type === 'refinery') for (const f of ['i0', 'i1']) { const n = e.nodes[f].net; if (n.members.length) n.cap += 3000; }      // запас пара для нефти из угля
   for (const n of steamNets) if (n.water) n.pool = 0;
   buildFluids();
   // провода: соединяем ближайшие столбы без лишних петель
@@ -475,8 +477,8 @@ function tickLamp(e) {
 // Сначала солнце, потом пар, аккумуляторы последними. Лишнее солнце и пар их заряжают
 function tickPower() {
   for (const e of S.ents) if (e.type === 'boiler') {
-    e.on = e.wn.water && !e.wn.mix && !e.sn.water && !e.sn.mix && e.sn.pool + 60 <= e.sn.cap && burn(e, 60);
-    if (e.on) { e.sn.pool += 60; e.work = (e.work || 0) + 1; }
+    e.on = hasWater(e.wn) && !e.sn.water && !e.sn.mix && e.sn.pool + 60 <= e.sn.cap && burn(e, 60);
+    if (e.on) { drink(e.wn, .2); e.sn.pool += 60; e.work = (e.work || 0) + 1; }
   } else if (e.type === 'exchanger') tickExchanger(e); else if (e.type === 'engine' || e.type === 'turbine') e.load = 0;
   for (const n of nets.values()) {
     let need = 0, cap = 0, dis = 0, room = 0; const most = BUILD.accumulator.power * DT, full = BUILD.accumulator.store;
@@ -661,6 +663,7 @@ function tick() {
       case 'beacon': e.on = energy(e) > 0; e.stat = e.on ? '' : 'power'; break;
       case 'pumpjack': tickPumpjack(e); break;
       case 'lamp': tickLamp(e); break;
+      case 'mover': tickMover(e); break;
       case 'gate': tickGate(e); break;
       case 'burner_inserter': case 'inserter': tickInserter(e); break;
     }
