@@ -17,7 +17,7 @@ const safeBox = () => { const s = H <= 480; return [16, Math.min(H * .42, Math.m
 const toScreen = (x, y) => [(x - S.cam.x) * S.cam.z + W / 2, (y - S.cam.y) * S.cam.z + H / 2];
 const boxOf = e => { const r = e.getBoundingClientRect(); return turned90 ? [r.top, innerWidth - r.right, r.height, r.width] : [r.left, r.top, r.width, r.height]; };
 // Кнопка или табличка поверх карты, которая закрывает точку
-const lidAt = (a, b, m) => { for (const id of ['joy', 'act', 'hint', 'keep', 'turn', 'stop', 'fire', 'swap', 'ride', 'info', 'sci', 'mini']) { const e = $(id); if (!e || !e.getClientRects().length) continue; const [x, y, w, h] = boxOf(e); if (w && a > x - m && a < x + w + m && b > y - m && b < y + h + m) return [x, y, w, h]; } return null; };
+const lidAt = (a, b, m) => { for (const id of ['joy', 'act', 'hint', 'keep', 'turn', 'stop', 'fire', 'swap', 'ride', 'info', 'sci']) { const e = $(id); if (!e || !e.getClientRects().length) continue; const [x, y, w, h] = boxOf(e); if (w && a > x - m && a < x + w + m && b > y - m && b < y + h + m) return [x, y, w, h]; } return null; };
 const onView = (x, y, m = 0) => { const [a, b] = toScreen(x, y), q = safeBox(); return a > q[0] + m && a < q[2] - m && b > q[1] + m && b < q[3] - m && !lidAt(a, b, 10); };
 const hid = {r: '', at: 0};
 // Подойти к месту; null, если дотянуться уже можно: карту к нему подвинет uncover
@@ -228,7 +228,14 @@ function uncover([x, y, w, h]) {
   let u = lim(a, q[0] + 26, q[2] - 26), v = lim(b, top, Math.max(top, q[3] - 26)); for (let k = 0; k < 3; k++) { const o = lidAt(u, v, 24); if (!o) break; if (o[1] - 26 >= top) v = o[1] - 26; else u = o[0] + o[2] / 2 < W / 2 ? o[0] + o[2] + 26 : o[0] - 26; }
   if (Math.abs(a - u) + Math.abs(b - v) < 2) return; S.cam.x += (a - u) / z * .14; S.cam.y += (b - v) / z * .14;
 }
+// Место из подсказки попало под мини-карту: она бледнеет и пропускает касания
+function miniAside(T) {
+  let off = false; if (playing && T && T.at && !T.walk && !ui.sheet && !$('mini').hidden) {
+    const [x, y, w, h] = T.at, [p, q] = T.to || [x, y], [l, t] = toScreen(Math.min(x, p), Math.min(y, q)), [r, b] = toScreen(Math.max(x, p) + w, Math.max(y, q) + h), [a, c, u, v] = boxOf($('mini')); off = r > a && l < a + u && b > c && t < c + v;
+  } $('mini').classList.toggle('aside', off);
+}
 function guideFrame(g, now) {
+  miniAside(ui.tip);
   let e = markEl; if (e && !e.isConnected) e = markEl = ui.tip?.el ? document.querySelector(ui.tip.el) : null; const r = e && playing && e.getClientRects().length ? e.getBoundingClientRect() : null; mark.hidden = !r;
   if (r) { const [x, y, w, h] = boxOf(e); mark.style.transform = `translate(${x - 4}px,${y - 4}px)`; mark.style.width = w + 8 + 'px'; mark.style.height = h + 8 + 'px'; mark.className = y < 70 ? 'below' : ''; }
   const T = ui.tip; if (!playing || !T || !T.at || ui.sheet) return; if (!T.walk) uncover(T.at); const z = S.cam.z, pulse = .5 + .5 * Math.sin(now / 260), [x, y, w, h] = T.at, [a, b] = toScreen(x + w / 2, y + h / 2), q = safeBox(), way = T.walk ? wayTo(T.at, now) : []; g.save(); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.lineJoin = g.lineCap = 'round';
