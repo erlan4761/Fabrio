@@ -2,7 +2,7 @@
 // Постройки из объёмных моделей: картинки сняты в Blender (папка models) и лежат в img. Пока они не загрузились, видна старая рисовка из looks.js.
 const MODELS = (() => {
   const v = /\?v=\d+/.exec(document.currentScript?.src || '')?.[0] || '';      // тот же номер версии, что у скрипта: новые картинки не берутся из старого кэша
-  const load = f => picLoad(f + v);
+  const load = f => picLoad(f + v).then(i => { i.box = BOX[f.replace('.webp', '')]; return i; });
   const fresh = t => { for (const k of [...cache.keys()]) if (k === 'i:' + t || k.startsWith(`e:${t}:`)) cache.delete(k); if (typeof pic !== 'undefined') delete pic[t]; };
   // Бур «Краб»: корпус 4×4 клетки на каждое направление (с трубами для урана и без), ротор — 12 кадров на 60 градусов
   const drill = Promise.all([load('drill.webp'), load('drill-rotor.webp')]).then(([body, rotor]) => {
@@ -22,10 +22,12 @@ const MODELS = (() => {
   }).catch(() => {});
 
   // ---------- первая партия ----------
-  const C = 96, RAD = Math.PI / 2, up = 1 / Math.tan(52 * Math.PI / 180), api = {ready: null, belts: null, rail: null, car: null};      // C — точек на клетку в листах, up — на сколько клеток вверх сдвигает высота
+  const C = 96, RAD = Math.PI / 2, up = 1 / Math.tan(52 * Math.PI / 180), api = {ready: null, belts: null, rail: null, car: null, me: null, foe: null, worm: null, nest: null, fallen: null, wreck: null};      // C — точек на клетку в листах, up — на сколько клеток вверх сдвигает высота
   // Клетка k листа с размером w×h клеток: левый верхний угол в (x, y) клеток от угла постройки
   const cell = (g, img, k, cols, w, h, x, y) => g.drawImage(img, k % cols * w * C, Math.floor(k / cols) * h * C, w * C, h * C, x, y, w, h);
   // Кадр движения: r — рамка [x, y, ширина, высота, столбцов, кадров] в точках от угла картинки
+  // Кадр i плотного листа: рамки лежат в js/boxes.js, сдвиг считан от точки (x, y) на земле
+  const pic = (g, img, i, x, y, k = 1) => { const b = img.box, c = b[0], j = 1 + i * 6, w = b[j + 2], h = b[j + 3]; g.drawImage(img, b[j], b[j + 1], w, h, x + b[j + 4] / c * k, y + b[j + 5] / c * k, w / c * k, h / c * k); };
   const part = (g, img, r, k, hi = 0) => g.drawImage(img, k % r[4] * r[2], Math.floor(k / r[4]) * r[3], r[2], r[3], r[0] / C - .5, r[1] / C - .5 - hi, r[2] / C, r[3] / C);
   const turn = (s, v, n) => Math.floor((s * v / TAU % 1) * n);
   // Высокие постройки чуть уменьшены к нижнему краю, чтобы не закрывать то, что стоит сзади
@@ -96,7 +98,7 @@ const MODELS = (() => {
     }),
     // Турель: 24 поворота башни, между ними картинка доворачивается сама
     set(['turret'], ['turret_base', 'turret_head'], (img, head) => {
-      LOOK.turret = { quick: 1, still(g) { cell(g, img, 0, 1, 3, 3, -.5, -.5); }, live(g, e) { spin(g, head, e.aim ?? -RAD, 3, 1, 1, .72 * up); } };
+      LOOK.turret = { quick: 1, still(g) { cell(g, img, 0, 1, 3, 3, -.5, -.5); }, live(g, e) { spin(g, head, e.aim ?? -RAD, 1, 1, .72 * up); } };
     }),
     set(['pole'], ['pole'], img => { LOOK.pole = {still(g) { cell(g, img, 0, 1, 2, 2, -.5, -.5); }}; }),
     set(['chest', 'iron_chest', 'steel_chest'], ['chests'], img => { ['chest', 'iron_chest', 'steel_chest'].forEach((t, k) => { LOOK[t] = {still(g) { cell(g, img, k, 3, 2, 2, -.5, -.5); }}; }); }),
@@ -106,7 +108,7 @@ const MODELS = (() => {
       drawArm = (g, e) => {
         const far = BUILD[e.type].reach && !e.short, t = e.a * e.a * (3 - 2 * e.a), a = (e.d + 1) * RAD + t * Math.PI, r = far ? 1.7 : .7, x = e.x + .5, y = e.y + .5, hx = x + Math.cos(a) * r, hy = y + Math.sin(a) * r - .1;
         if (e.hold) { const n = Math.min(3, Math.ceil((e.many || 1) / 3)); for (let k = 0; k < n; k++) g.drawImage(itemIcon(e.hold), hx - .23 + k * .05, hy - .23 - k * .08, .46, .46); }
-        spin(g, BUILD[e.type].reach && e.short ? short : A[e.type], a, far ? 4 : 2.2, x, y, .1);
+        spin(g, BUILD[e.type].reach && e.short ? short : A[e.type], a, x, y, .1);
       };
     }),
     // Лента: 8 фаз, по 12 клеток в ряду (4 направления: прямая и два поворота)
@@ -173,16 +175,45 @@ const MODELS = (() => {
     }),
     // Поезда: снимки под разными углами, между ними картинка доворачивается сама
     set(['loco', 'wagon', 'tanker'], ['loco', 'wagon', 'tanker'], (...L) => {
-      const V = {loco: L[0], wagon: L[1], tanker: L[2]}, w = 4.6, h = 5.1, c = 72;
-      const draw = (g, t, a, x, y) => { const n = t === 'loco' ? 32 : 16, q = -a / TAU * 32, k = Math.round(q), i = (k % n + n) % n; g.save(); g.translate(x, y); g.rotate((k - q) / 32 * TAU); g.drawImage(V[t], i % 8 * Math.round(w * c), Math.floor(i / 8) * Math.round(h * c), Math.round(w * c), Math.round(h * c), -w / 2, -w / 2 - .5, w, h); g.restore(); };
+      const V = {loco: L[0], wagon: L[1], tanker: L[2]};
+      const draw = (g, t, a, x, y) => { const n = t === 'loco' ? 32 : 16, q = -a / TAU * 32, k = Math.round(q), i = (k % n + n) % n; g.save(); g.translate(x, y); g.rotate((k - q) / 32 * TAU); pic(g, V[t], i, 0, 0); g.restore(); };
       api.car = (g, t, a, x, y) => V[t] ? (draw(g, t, a, x, y), true) : false;
       for (const t in V) { LOOK.cars[t] = g => { g.save(); g.translate(1.5, 1.3); g.scale(.9, .9); draw(g, t, 0, 0, 0); g.restore(); }; cache.delete('car:' + t); }
     })
   );
   // Поворотная часть под углом a (по экранным осям): ближайший из 24 снимков и небольшой доворот вокруг оси на высоте z
-  function spin(g, img, a, size, x, y, z) {
-    const n = 24, q = -a / TAU * n, k = Math.round(q), i = (k % n + n) % n, f = farK < 48 ? 2 : 1, w = Math.round(size * C) / f; g.save(); g.translate(x, y - z); g.rotate((k - q) / n * TAU); g.drawImage(half(img, f), i % 6 * w, Math.floor(i / 6) * w, w, w, -size / 2, z - size / 2, size, size); g.restore();
+  function spin(g, img, a, x, y, z) {
+    const n = 24, q = -a / TAU * n, k = Math.round(q); g.save(); g.translate(x, y - z); g.rotate((k - q) / n * TAU); pic(g, img, (k % n + n) % n, 0, z); g.restore();
   }
+  // ---------- третья партия: персонаж, жуки, черви, гнездо, корабль ----------
+  // Листы тяжёлые, поэтому грузятся, когда понадобятся: броня — когда надета, крупные жуки — когда встретились. До загрузки рисуется прежний вид
+  // Лист, который минуту не был нужен, выгружается, чтобы не занимать память телефона
+  const got = {}, seen = {}, keep = 60000; let swept = 0;
+  const lazy = n => { seen[n] = performance.now(); if (got[n] === undefined) { got[n] = null; load(n + '.webp').then(i => i.decode ? i.decode().then(() => i, () => i) : i).then(i => { got[n] = i; }, () => {}); } return got[n]; };
+  const sweep = now => { if (now - swept < 10000) return; swept = now; for (const n in got) if (got[n] && now - seen[n] > keep) { got[n].src = ''; delete got[n]; } };
+  const put = (g, n, i, x, y, k = 1) => { const img = lazy(n); if (!img) return false; pic(g, img, i, x, y, k); return true; };
+  // Номер снимка для угла a и остаток, на который картинку надо довернуть
+  const facing = (a, n) => { const q = a / TAU * n, k = Math.round(q); return [(k % n + n) % n, (q - k) / n * TAU]; };
+  let look = 0, side = 0;
+  api.me = (g, m, now, dig, armed) => {
+    sweep(performance.now()); const n = 'hero-' + (worn() || 'base').replace('_armor', ''), key = BOX[n] ? n : 'hero-base', want = dig ? Math.atan2(dig.y + .5 - m.y, dig.x + .5 - m.x) : Math.atan2(m.fy, m.fx);
+    const d = Math.atan2(Math.sin(want - look), Math.cos(want - look)); look += d * .3; const q = look / TAU * 8; if (Math.abs(((q - side) % 8 + 12) % 8 - 4) > .6) side = Math.round(q);      // на границе двух сторон не мигает
+    const w = Math.floor((m.step || 0) / TAU * 8 + .5) % 8, row = dig ? 18 + Math.round(Math.abs(Math.sin(now / 150)) * 5) : (armed ? 9 : 0) + (m.go ? 1 + w : 0), i = row * 8 + (side % 8 + 8) % 8;
+    return put(g, key, i, m.x, m.y + .1) || key !== 'hero-base' && put(g, 'hero-base', i, m.x, m.y + .1);
+  };
+  api.foe = (g, f, now, x, y) => {
+    const n = (f.k > 3 ? 'spitter' : 'biter') + f.k % 4; if (!lazy(n)) return false; const [i, r] = facing(f.a || 0, 16), t = f.go ? Math.floor(now / 65 + f.hx * 3) % 6 : 0;
+    if (S.foes.length > 40 || S.cam.z < 26) return put(g, n, t * 16 + i, x, y, FOES[f.k].r * 1.6);      // в толпе и издали доворот не виден, а без него рисуется быстрее
+    g.save(); g.translate(x, y); g.rotate(r); put(g, n, t * 16 + i, 0, 0, FOES[f.k].r * 1.6); g.restore(); return true;
+  };
+  api.worm = (g, w, now) => {
+    const lv = +w.k.slice(4) || 1, n = 'worm' + (lv - 1); if (!lazy(n)) return false; const k = [1, 1.15, 1.35, 1.6][lv - 1] * .95, [i] = facing(w.a ?? 1, 24);
+    g.save(); g.translate(w.x + 1, w.y + 1.2); g.transform(1, 0, Math.sin(now / 520 + w.x) * .07, 1 + Math.sin(now / 370 + w.y) * .015, 0, 0); put(g, n, i, 0, 0, k); g.restore(); return true;
+  };
+  api.nest = (g, n, now) => { const p = Math.sin(now / 480 + n.x); if (!lazy('nest')) return false; g.save(); g.translate(n.x + 1.5, n.y + 2.4); g.scale(1 - p * .008, 1 + p * .016); put(g, 'nest', Math.abs(n.x * 7 + n.y * 13) % 3, 0, -.9); g.restore(); return true; };
+  api.fallen = (g, c) => put(g, 'fallen', Math.floor(Math.abs(c.x * 5 + c.y * 3)) % 4, c.x, c.y);
+  api.wreck = (g, x, y) => put(g, 'wreck', 0, x, y);
+  jobs.push(...['hero-base', 'wreck'].map(n => load(n + '.webp').then(i => { got[n] = i; seen[n] = performance.now(); })));
   api.ready = Promise.all([drill, ...jobs.map(j => j.catch(() => {}))]);
   return api;
 })();

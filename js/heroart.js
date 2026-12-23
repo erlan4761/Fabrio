@@ -19,6 +19,7 @@ function bone(g, x, y, p, q, bend, w, c) {
 }
 const plate = (g, path, c, y0, y1) => { g.beginPath(); path(g); g.closePath(); g.lineJoin = 'round'; g.lineWidth = .08; g.strokeStyle = INK; g.stroke(); g.fillStyle = grad(g, -.2, y0, .16, y1, c[0], c[1]); g.fill(); };
 function drawMe(g, m, now, dig) {
+  const g0 = gun(), armed = !dig && g0 && (ui.fire || keys.has('Space') || S.war && !!nearestFoe(m.x, m.y, 20)); if (MODELS.me?.(g, m, now, dig, armed)) return;
   const suit = HERO[worn()] || HERO.base, {a: A, b: B, k} = suit, want = Math.atan2(m.fy, m.fx); if (heroA === null) heroA = want; let da = want - heroA; da = Math.atan2(Math.sin(da), Math.cos(da)); heroA += da * .28;
   const ca = Math.cos(heroA), sa = Math.sin(heroA), run = m.go ? 1 : 0, ph = m.step || 0, sw = run * Math.sin(ph), bob = run ? Math.abs(Math.cos(ph)) * .055 : Math.sin(now / 620) * .012;
   const rx = -sa, ry = ca * .42, fx = ca, fy = sa * .42;      // вбок и вперёд на экране
@@ -28,7 +29,7 @@ function drawMe(g, m, now, dig) {
   const leg = s => { const o = sw * s, l = run ? Math.max(0, Math.cos(ph) * s) : 0, hx = rx * .115 * s, hy = -.4 + ry * .115 * s - bob * .6, x = hx * 1.1 + fx * o * .2, y = ry * .13 * s + fy * o * .2 - l * .13 - .02; bone(g, hx, hy, x, y - .05, (ca >= 0 ? -1 : 1) * (.12 + l * .5) * Math.min(1, Math.abs(ca) + .15), .1 * k, B); g.save(); g.translate(x + fx * .035, y); circ(g, 0, 0, .125, INK); rr(g, -.115 + Math.min(0, fx * .07), -.075, .23 + Math.abs(fx) * .07, .14, .06, INK); rr(g, -.085 + Math.min(0, fx * .07), -.05, .17 + Math.abs(fx) * .07, .09, .04, SOLE[0]); g.restore(); };
   for (const s of ry > 0 ? [-1, 1] : [1, -1]) leg(s);
   g.translate(fx * run * .035, -bob);
-  const g0 = gun(), armed = !dig && g0 && (ui.fire || keys.has('Space') || S.war && !!nearestFoe(m.x, m.y, 20)); heroGun += ((armed ? 1 : 0) - heroGun) * .2;
+  heroGun += ((armed ? 1 : 0) - heroGun) * .2;
   // Рюкзак с баллонами
   const pack = () => { const x = -fx * .2, y = -.56 - fy * .2; g.save(); g.translate(x, y); const w = .2 + Math.abs(sa) * .08; plate(g, p => rr(p, -w, -.24, w * 2, .46, .08), B, -.25, .25); if (back) { for (const s of [-1, 1]) { rr(g, s * .115 - .075, -.2, .15, .36, .07, INK); rr(g, s * .115 - .05, -.175, .1, .31, .05, grad(g, s * .115 - .05, 0, s * .115 + .05, 0, A[0], A[1])); rr(g, s * .115 - .05, -.06, .1, .045, .01, suit.c); } } else rr(g, -w + .03, -.2, .05, .36, .02, B[3]); g.restore(); };
   const hands = {}, armOf = s => {

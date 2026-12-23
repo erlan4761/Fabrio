@@ -99,7 +99,7 @@ def pack(out):
     import json, os
     import numpy as np
     from PIL import Image, ImageFilter
-    to = lambda im, f, q=86: im.save(f'../img/{f}.webp', quality=q, method=6, alpha_quality=90)
+    to = lambda im, f, q=86, alpha=60: im.save(f'../img/{f}.webp', quality=q, method=6, alpha_quality=alpha)
 
     def cells(name):
         w, h, cols, F, sx, sy, TW, TH, flat = layout(name); im = Image.open(f'{out}/{name}.png').convert('RGBA'); m = 0 if flat else .5; C = SCALE.get(name, globals()['C']); t = TOP.get(name, 0); cw, ch = round((w + 2 * m) * C), round((h + 2 * m + t) * C); L = []
@@ -137,7 +137,6 @@ def pack(out):
     for n in ('turret_base', 'pole', 'chests', 'inserter_base'):
         if have(n): to(row(cells(n)), n)
     for n in SHEETS:
-        if n[:4] == 'arm_' and have(n) or n == 'turret_head' and have(n): to(row(cells(n), 6), n)
         if n[:9] == 'assembler' and have(n):
             L = cells(n); q = int(n[9:]); R = [L[0]]
             if q > 1:                              # без теней: патрубок рисуется поверх готовой картинки
@@ -145,11 +144,13 @@ def pack(out):
             to(row(R), n); moving(n + '-run', L[0], L[:16], 4)
         if n[:4] == 'belt' and have(n): to(row(cells(n), 12), n, 88)
     import sheets2; sheets2.pack(have, cells, over, row, moving, to)
+    import sheets3; boxes = json.loads(open('../js/boxes.js').read().split('=', 1)[1].rstrip().rstrip(';')) if os.path.exists('../js/boxes.js') else {}; sheets3.pack(have, cells, SHEETS, TOP, SCALE, C, to, boxes)
+    open('../js/boxes.js', 'w').write('// Собрано models/sheets.py, руками не править: рамки кадров в img/. Точек на клетку, затем на каждый кадр x, y, ширина, высота, сдвиг\nconst BOX = ' + json.dumps(boxes, separators=(',', ':')).replace('],', '],\n') + ';\n')
     print(json.dumps(info))
 
 
 if __name__ == '__main__':
-    import sheets2; sheets2.add(SHEETS, TOP, SCALE)
+    import sheets2, sheets3; sheets2.add(SHEETS, TOP, SCALE); sheets3.add(SHEETS, TOP, SCALE)
     if sys.argv[1] == 'pack': pack(sys.argv[2])
     else:
         for n in sys.argv[3:]: shoot_sheet(n, sys.argv[2])

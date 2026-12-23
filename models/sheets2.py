@@ -72,8 +72,8 @@ def keep(im, base, where):
 
 
 def pack(have, cells, over, row, moving, to):
-    for n in ('pipe', 'pipe_under', 'hood', 'bridge', 'poles1', 'poles2', 'tank', 'pumps_v', 'pumps_h', 'loco', 'wagon', 'tanker', 'rail'):
-        if have(n): to(row(cells(n), {'pipe': 8, 'hood': 4, 'bridge': 4, 'loco': 8, 'wagon': 8, 'tanker': 8, 'rail': 6}.get(n, 0)), n)
+    for n in ('pipe', 'pipe_under', 'hood', 'bridge', 'poles1', 'poles2', 'tank', 'pumps_v', 'pumps_h', 'rail'):
+        if have(n): to(row(cells(n), {'pipe': 8, 'hood': 4, 'bridge': 4, 'rail': 6}.get(n, 0)), n)
     if have('refinery'): L = cells('refinery'); to(row(L[:4] + [over(L[0], L[4])], 5), 'refinery')
     if have('chem'): L = cells('chem'); to(row(L[:2]), 'chem'); moving('chem-run', L[0], [keep(q, L[0], lambda x, y: np.hypot(x - 161, (y - 108) / math.sin(math.radians(52))) < 76) for q in L[2:]], 4)
     if have('pumpjack'): L = cells('pumpjack'); to(row(L[:4]), 'pumpjack'); moving('pumpjack-run', L[0], [keep(q, L[0], lambda x, y: (y > 80) & (y < 300) & (x < 335) & ~((x > 262) & (y < 92)) & ~((x > 287) & (y < 116))) for q in L[4:]], 4)
