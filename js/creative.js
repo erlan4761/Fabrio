@@ -34,3 +34,13 @@ function swarm(k, n) {
 }
 // Перевести часы на утро или на ночь, не трогая остального счёта времени
 function setHour(q) { const d = Math.round(((q - dayTime() + DAY) % DAY) * TPS); S.t += d; }
+// Гнездо для проверки ракет, бомбы и артиллерии: в 45 клетках, сразу на карте
+function farNest() {
+  if (!S.war) setWar(true); const a0 = Math.random() * 6.28;
+  for (let k = 0; k < 40; k++) {
+    const a = a0 + k * .7, x = Math.round(S.me.x + Math.cos(a) * 45), y = Math.round(S.me.y + Math.sin(a) * 45), z = NEST.hive.size; let ok = true;
+    for (let j = -1; j <= z && ok; j++) for (let i = -1; i <= z; i++) if (tile(x + i, y + j).water || entAt(x + i, y + j) || nestGrid.has(K(x + i, y + j))) { ok = false; break; }
+    if (!ok) continue; const n = {k: 'hive', x, y, hp: NEST.hive.hp, ab: 0}; S.nests.push(n); nestTiles(n, true); for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) S.seen.add(polKey(x + i * CH, y + j * CH)); return n;
+  }
+  return null;
+}

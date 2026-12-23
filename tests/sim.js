@@ -106,4 +106,4 @@ let e=mk();e.flt='gear';for(let t=0;t<30*12;t++){if(t%20===0)feed([[0,0,'gear'],
 e=mk();e.po=1;for(let t=0;t<30*5;t++){if(t%20===0)feed([[0,0,'gear']]);tick()}ok(cnt(1)>3&&!cnt(0),'главный выход: '+[cnt(0),cnt(1)]);for(let t=0;t<30*60;t++){if(t%20===0)feed([[0,0,'gear']]);tick()}ok(cnt(0)>3,'полный выход: лишнее уходит на второй '+cnt(0));
 const c=entAt(X+9,Y);c.lim=2;ok(room(c,'gear')===2*ITEMS.gear.stack&&room(c,'gear',true)===16*ITEMS.gear.stack,'сундук ограничен для машин');const q=saveData();loadData(q);ok(entAt(X+9,Y).lim===2&&entAt(X+4,Y).po===1,'настройки в сохранении')}
 `;
-globalThis.process=process;vm.runInThisContext(['data','sim','floor','oil','rocket','war','edit','train','robot','atom','car','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test+test2);
+globalThis.process=process;vm.runInThisContext(['data','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test+test2);

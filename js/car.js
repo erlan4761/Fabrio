@@ -5,13 +5,13 @@ const CARS = {
   car: {hp: 450, v: 17, acc: 11, turn: 3, r: .8, kw: 150, slots: 80, ram: 7, phys: [0, 0], acid: [0, .2], range: 20},
   tank_car: {hp: 2000, v: 10, acc: 6, turn: 2, r: 1.15, kw: 600, slots: 80, ram: 40, phys: [15, .6], acid: [0, .7], range: 30},
 };
-const CANNON = {eshell: {dmg: 180, boom: 300, r: 4}, cshell: {dmg: 1000, boom: 100, r: 1.5}};
+const CANNON = {ueshell: {dmg: 360, boom: 600, r: 6.5}, ucshell: {dmg: 2000, boom: 200, r: 2.5}, eshell: {dmg: 180, boom: 300, r: 4}, cshell: {dmg: 1000, boom: 100, r: 1.5}};
 const isAuto = t => !!CARS[t], driven = () => S.drive ? S.cars.find(c => c.id === S.drive) : null;
 Object.assign(events, {wreck() {}});
 
 function carInit(o) { S.cars = (o.cars || []).map(c => ({...c, v: 0}));      // после загрузки машины стоят
   S.drive = o.drive || 0; S.trip = o.trip || 0; }
-const carSave = () => ({drive: S.drive || 0, trip: Math.round(S.trip || 0), cars: S.cars.map(({id, k, x, y, a, hp, fuel, burn, hot, inv, mag, shell, gun}) => ({id, k, x: +x.toFixed(2), y: +y.toFixed(2), a: +a.toFixed(3), hp: Math.round(hp), fuel, burn: Math.round(burn), hot, inv, mag, shell, gun}))});
+const carSave = () => ({drive: S.drive || 0, trip: Math.round(S.trip || 0), cars: S.cars.map(({id, k, x, y, a, hp, fuel, burn, hot, inv, mag, shell, tank, gun}) => ({id, k, x: +x.toFixed(2), y: +y.toFixed(2), a: +a.toFixed(3), hp: Math.round(hp), fuel, burn: Math.round(burn), hot, inv, mag, shell, tank, gun}))});
 function putCar(k, x, y) {
   const why = cantPlace(k, x, y, 0); if (why) return why; if (!(S.inv[k] > 0)) return 'Нет в инвентаре';
   const {w, h} = BUILD[k], X = x + w / 2, Y = y + h / 2; if (S.cars.some(c => Math.hypot(c.x - X, c.y - Y) < 2)) return 'Место занято';
@@ -83,16 +83,18 @@ const meSize = () => { const c = driven(); return c ? CARS[c.k].r * .8 : 0; };
 const carStock = (c, set) => Object.keys(set).find(i => S.inv[i] > 0 || c.inv[i] > 0);
 function carTake(c, i) { if (S.inv[i] > 0) S.inv[i]--; else if (!--c.inv[i]) delete c.inv[i]; }
 const hasShell = c => !!(c.shell && c.shell.n) || !!carStock(c, CANNON);
-const cannonOn = c => c.k === 'tank_car' && c.gun !== 'mg' && hasShell(c), carRange = c => cannonOn(c) ? 30 : 20;
+const fireOn = c => c.k === 'tank_car' && c.gun === 'fire' && !!((c.tank && c.tank.n) || carStock(c, FLAMES));      // огнемёт танка
+const cannonOn = c => c.k === 'tank_car' && (!c.gun || c.gun === 'cannon') && hasShell(c), carRange = c => cannonOn(c) ? 30 : fireOn(c) ? 14 : 20;
 function carShoot(dt) {
   const c = driven(); gunCd -= dt; const big = cannonOn(c), t = nearestFoe(c.x, c.y, carRange(c)); if (!t) return 'Рядом нет врагов';
-  const [x, y] = mid(t), a = c.aim = Math.atan2(y - c.y, x - c.x); if (gunCd > 0) return null; const slot = big ? 'shell' : 'mag', set = big ? CANNON : AMMO;
-  if (!c[slot] || !c[slot].n) { const i = carStock(c, set); if (!i) return 'Кончились патроны'; carTake(c, i); c[slot] = {i, n: big ? 1 : MAGSIZE}; }
-  const i = c[slot].i; c[slot].n--; gunCd = Math.max(gunCd, -dt) + 1 / ((big ? .67 : 15) * rateUp());
+  const [x, y] = mid(t), a = c.aim = Math.atan2(y - c.y, x - c.x); if (gunCd > 0) return null; const jet = fireOn(c), slot = big ? 'shell' : jet ? 'tank' : 'mag', set = big ? CANNON : jet ? FLAMES : AMMO;
+  if (!c[slot] || !c[slot].n) { const i = carStock(c, set); if (!i) return 'Кончились патроны'; carTake(c, i); c[slot] = {i, n: big ? 1 : jet ? 50 : MAGSIZE}; }
+  const i = c[slot].i; c[slot].n--; gunCd = Math.max(gunCd, -dt) + 1 / ((big ? .67 : jet ? 10 : 15) * rateUp());
+  if (jet) { spray(c.x + Math.cos(a) * 1.4, c.y - .3 + Math.sin(a) * 1.4, t, FLAMES[i] * flameUp()); return null; }
   if (!big) { events.shot(c.x + Math.cos(a), c.y - .3 + Math.sin(a), x, y, 'gun'); hitFoe(t, AMMO[i] * dmgUp()); return null; }
   // Снаряд пробивает врагов на прямой, пока не потратит весь урон, и взрывается на последнем
   const G = CANNON[i], u = Math.cos(a), v = Math.sin(a), far = Math.hypot(x - c.x, y - c.y), row = [...S.foes, ...S.nests].map(o => { const [p, q] = mid(o); return [o, (p - c.x) * u + (q - c.y) * v, Math.abs((p - c.x) * v - (q - c.y) * u), p, q]; }).filter(([o, l, w]) => l > 0 && l < 31 && w < (o.k in NEST ? NEST[o.k].size / 2 : FOES[o.k].r) + .3).sort((p, q) => p[1] - q[1]);
-  let left = G.dmg * dmgUp(), ex = x, ey = y; for (const [o, l, , p, q] of row) { if (i === 'eshell' && l > far + .5) break; const h = o.hp; hitFoe(o, left); ex = p; ey = q; if ((left -= h) <= 0 || i === 'eshell') break; }
+  let left = G.dmg * dmgUp(), ex = x, ey = y; for (const [o, l, , p, q] of row) { if (/eshell$/.test(i) && l > far + .5) break; const h = o.hp; hitFoe(o, left); ex = p; ey = q; if ((left -= h) <= 0 || /eshell$/.test(i)) break; }
   events.shot(c.x + u * 1.8, c.y - .3 + v * 1.8, ex, ey, 'cannon'); events.boom(ex, ey, G.r * .7, 'fire'); events.sfx('boom', ex, ey);
-  for (const o of [...S.foes, ...S.nests]) { const [p, q] = mid(o); if (Math.hypot(p - ex, q - ey) < G.r + (o.k in NEST ? 1 : FOES[o.k].r)) hitFoe(o, G.boom * dmgUp(), true); } return null;
+  for (const o of [...S.foes, ...S.nests]) { const [p, q] = mid(o); if (Math.hypot(p - ex, q - ey) < G.r + (o.k in NEST ? 1 : FOES[o.k].r)) hitFoe(o, G.boom * boomUp(), true); } return null;
 }

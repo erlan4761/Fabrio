@@ -51,6 +51,9 @@ const ITEMS = {
   satellite: {n: 'Спутник', stack: 1}, space: {n: 'Космическая колба', stack: 2000},
   uranium_ore: {n: 'Урановая руда', stack: 50}, u235: {n: 'Уран-235', stack: 100}, u238: {n: 'Уран-238', stack: 100}, fuel_cell: {n: 'Урановый стержень', stack: 50}, spent_cell: {n: 'Отработанный стержень', stack: 50}, nuclear_fuel: {n: 'Ядерное топливо', stack: 1, fuel: 1210000},
   centrifuge: {n: 'Центрифуга', stack: 50}, reactor: {n: 'Атомный реактор', stack: 10}, heat_pipe: {n: 'Тепловая труба', stack: 50}, exchanger: {n: 'Теплообменник', stack: 50}, turbine: {n: 'Паровая турбина', stack: 10},
+  launcher: {n: 'Ракетница', stack: 5}, flamer: {n: 'Огнемёт', stack: 5}, rkt: {n: 'Ракета', stack: 200}, erkt: {n: 'Фугасная ракета', stack: 200}, nuke: {n: 'Атомная бомба', stack: 10}, flame_ammo: {n: 'Баллон огнемёта', stack: 100},
+  poison: {n: 'Капсула с ядом', stack: 100}, slow: {n: 'Замедляющая капсула', stack: 100}, cluster: {n: 'Кассетная граната', stack: 100}, defender: {n: 'Капсула защитника', stack: 100}, distractor: {n: 'Капсула отвлекателя', stack: 100}, destroyer: {n: 'Капсула истребителя', stack: 100},
+  ucshell: {n: 'Урановый снаряд', stack: 100}, ueshell: {n: 'Урановый фугасный снаряд', stack: 100}, landmine: {n: 'Мина', stack: 100}, flame_turret: {n: 'Огнемётная турель', stack: 50}, arty: {n: 'Артиллерийская турель', stack: 10}, arty_wagon: {n: 'Артиллерийский вагон', stack: 5}, arty_shell: {n: 'Артиллерийский снаряд', stack: 1}, arty_remote: {n: 'Пульт артиллерии', stack: 1},
   inf_chest: {n: 'Бесконечный сундук', stack: 50, dev: 1}, pipe_inf: {n: 'Бесконечная труба', stack: 50, dev: 1}, power_inf: {n: 'Бесконечный источник тока', stack: 50, dev: 1},      // только для творческого режима
   assembler3: {n: 'Сборочный автомат 3', stack: 50}, silo: {n: 'Ракетная шахта', stack: 1}, rocket_part: {n: 'Часть ракеты', stack: 5},
 };
@@ -130,6 +133,10 @@ const BUILD = {
   chain_signal: {w: 1, h: 1, dir: 1, d: 'Ставится перед перекрёстком. Пускает поезд, только если свободен и перекрёсток, и участок за ним.'},
   car: {w: 2, h: 2, d: 'Едет туда, куда показывает джойстик. Багажник на 80 ячеек и пулемёт. Нужно топливо.'},
   tank_car: {w: 3, h: 3, d: 'Медленнее машины, зато ломает деревья, почти не боится жуков и стреляет снарядами.'},
+  flame_turret: {w: 2, h: 3, dir: 1, ports: [[0, 2, 3, 'i0'], [1, 2, 1, 'i0']], d: 'Поджигает врагов перед собой на 6–30 клетках. Нужна сырая, лёгкая или тяжёлая нефть по трубе. Поверните её носом к врагу.'},
+  landmine: {w: 1, h: 1, d: 'Взводится через 2 секунды и взрывается, когда жук подойдёт на 2–3 клетки. Вам и постройкам не вредит.'},
+  arty: {w: 3, h: 3, d: 'Сама обстреливает разведанные гнёзда на 32–224 клетках. С пультом бьёт по точке на карте до 560 клеток.'},
+  arty_wagon: {kind: 'chest', w: 2, h: 2, slots: 100, d: 'Орудие на рельсах: стреляет, когда поезд стоит. Вмещает 100 снарядов.'},
   laser: {w: 2, h: 2, kw: 24, electric: 1, d: 'Стреляет лучом на 24 клетки, патроны не нужны. В бою берёт 1,2 МВт.'},
   turret: {w: 2, h: 2, d: 'Сама стреляет по врагам в радиусе 18 клеток. Патроны можно положить рукой или манипулятором.'},
   wall: {w: 1, h: 1, line: 1, d: 'Задерживает жуков. Ведите пальцем, чтобы построить ряд.'},
@@ -172,6 +179,12 @@ const RECIPES = {
   coal_oil: {t: 5, n: 0, in: {coal: 10}, fin: {heavy: 25, steam: 50}, fout: {heavy: 90, light: 20, gas: 10}, by: 'refinery', out: 'heavy', n2: 'Нефть из угля'},
   shotgun: {t: 10, n: 1, in: {iron_plate: 15, gear: 5, copper_plate: 10, wood: 5}}, combat_shotgun: {t: 10, n: 1, in: {steel: 15, gear: 5, copper_plate: 10, wood: 10}},
   shell: {t: 3, n: 1, in: {copper_plate: 2, iron_plate: 2}}, pshell: {t: 8, n: 2, in: {shell: 2, steel: 1, copper_plate: 2}}, umag: {t: 10, n: 1, in: {pmag: 1, u238: 1}},
+  launcher: {t: 10, n: 1, in: {iron_plate: 5, gear: 5, circuit: 5}}, rkt: {t: 8, n: 1, in: {circuit: 1, explosives: 1, iron_plate: 2}}, erkt: {t: 8, n: 1, in: {rkt: 1, explosives: 2}}, nuke: {t: 50, n: 1, in: {explosives: 10, proc_unit: 10, u235: 30}},
+  flamer: {t: 10, n: 1, in: {steel: 5, gear: 10}}, flame_ammo: {t: 6, n: 1, in: {steel: 5}, fin: {crude: 100}, by: 'chem'}, flame_turret: {t: 20, n: 1, in: {steel: 30, gear: 15, pipe: 10, engine_unit: 5}},
+  poison: {t: 8, n: 1, in: {steel: 3, circuit: 3, coal: 10}}, slow: {t: 8, n: 1, in: {steel: 2, circuit: 2, coal: 5}}, cluster: {t: 8, n: 1, in: {grenade: 7, explosives: 5, steel: 5}},
+  defender: {t: 8, n: 1, in: {circuit: 3, gear: 3, pmag: 3}}, distractor: {t: 15, n: 1, in: {defender: 4, adv_circuit: 3}}, destroyer: {t: 15, n: 1, in: {distractor: 4, speed_module: 1}},
+  landmine: {t: 5, n: 4, in: {steel: 1, explosives: 2}}, ucshell: {t: 12, n: 1, in: {cshell: 1, u238: 1}}, ueshell: {t: 12, n: 1, in: {eshell: 1, u238: 1}},
+  arty: {t: 40, n: 1, in: {steel: 60, concrete: 60, gear: 40, adv_circuit: 20}}, arty_wagon: {t: 4, n: 1, in: {engine_unit: 64, adv_circuit: 20, gear: 10, pipe: 16, steel: 40}}, arty_shell: {t: 15, n: 1, in: {eshell: 4, radar: 1, explosives: 8}}, arty_remote: {t: .5, n: 1, in: {proc_unit: 1, radar: 1}},
   laser: {t: 20, n: 1, in: {steel: 20, circuit: 20, battery: 12}}, black: {t: 10, n: 2, in: {pmag: 1, grenade: 1, wall: 2}},
   pistol: {t: 5, n: 1, in: {iron_plate: 5, copper_plate: 5}}, smg: {t: 10, n: 1, in: {iron_plate: 10, gear: 10, copper_plate: 5}},
   turret: {t: 8, n: 1, in: {iron_plate: 20, gear: 10, copper_plate: 10}}, wall: {t: .5, n: 1, in: {brick: 5}},
@@ -222,8 +235,8 @@ const TECH = {
   black: {n: 'Военная наука', cost: 30, t: 15, packs: ['red', 'green'], need: ['military2', 'walls'], open: ['black']},
   cars: {n: 'Автомобили', cost: 100, t: 30, packs: ['red', 'green'], need: ['engines', 'logistics2'], open: ['car']}, explosives: {n: 'Взрывчатка', cost: 100, t: 15, packs: ['red', 'green'], need: ['sulfur'], open: ['explosives']},
   tank_car: {n: 'Танк', cost: 250, t: 30, packs: ['red', 'green', 'black', 'blue'], need: ['cars', 'explosives', 'military3'], open: ['tank_car', 'cshell', 'eshell']},
-  military3: {n: 'Военное дело 3', cost: 100, t: 60, packs: ['red', 'green', 'black', 'blue'], need: ['black', 'blue'], open: ['pshell']}, military4: {n: 'Военное дело 4', cost: 150, t: 45, packs: ['red', 'green', 'black', 'blue', 'yellow'], need: ['military3', 'yellow'], open: ['combat_shotgun']},
-  laser: {n: 'Лазерные турели', cost: 150, t: 30, packs: ['red', 'green', 'black', 'blue'], need: ['black', 'blue', 'battery', 'turrets'], open: ['laser']}, uranium_ammo: {n: 'Урановые патроны', cost: 1000, t: 45, packs: ['red', 'green', 'black', 'blue', 'yellow'], need: ['military4', 'uranium'], open: ['umag']},
+  military3: {n: 'Военное дело 3', cost: 100, t: 60, packs: ['red', 'green', 'black', 'blue'], need: ['black', 'blue'], open: ['pshell', 'poison', 'slow']}, military4: {n: 'Военное дело 4', cost: 150, t: 45, packs: ['red', 'green', 'black', 'blue', 'yellow'], need: ['military3', 'yellow'], open: ['combat_shotgun', 'cluster']},
+  laser: {n: 'Лазерные турели', cost: 150, t: 30, packs: ['red', 'green', 'black', 'blue'], need: ['black', 'blue', 'battery', 'turrets'], open: ['laser']}, uranium_ammo: {n: 'Урановые патроны', cost: 1000, t: 45, packs: ['red', 'green', 'black', 'blue', 'yellow'], need: ['military4', 'uranium'], open: ['umag', 'ucshell', 'ueshell']},
   damage1: {n: 'Урон оружия 1', cost: 100, t: 30, packs: ['red'], need: ['military'], open: [], icon: 'pmag', note: 'Пули и дробь бьют на 10% сильнее, турели тоже'},
   rate1: {n: 'Темп стрельбы 1', cost: 100, t: 30, packs: ['red'], need: ['military'], open: [], icon: 'turret', note: 'Оружие и турели стреляют на 10% чаще'},
   damage2: {n: 'Урон оружия 2', cost: 200, t: 30, packs: ['red', 'green'], need: ['damage1', 'green'], open: [], icon: 'pmag', note: 'Пули и дробь бьют на 10% сильнее, турели тоже'},
@@ -324,6 +337,29 @@ for (const f of BARRELS) {
   const n = FLUIDS[f].n.toLowerCase(); ITEMS['b_' + f] = {n: 'Бочка: ' + n, stack: 10};
   RECIPES['b_' + f] = {t: .2, n: 1, in: {barrel: 1}, fin: {[f]: 50}, by: 'assembler'}; RECIPES['u_' + f] = {t: .2, n: 1, in: {['b_' + f]: 1}, fout: {[f]: 50}, by: 'assembler', out: 'barrel', n2: 'Слить бочку: ' + n};
   TECH.fluids.open.push('b_' + f, 'u_' + f);
+}
+// Тяжёлое оружие. Наборы колб: военные, с синей, с жёлтой и бесконечные
+{
+  const A = ['red', 'green', 'black'], B = [...A, 'blue'], Y = [...B, 'yellow'], X = [...Y, 'space'], add = (id, n, cost, t, packs, need, open, more) => { TECH[id] = {n, cost, t, packs, need, open, ...more}; };
+  add('flammables', 'Горючие смеси', 50, 30, ['red', 'green'], ['oil'], []); TECH.flammables.icon = 'flame_ammo'; TECH.flammables.note = 'Нужны для огнемётов и ракет';
+  add('flamethrower', 'Огнемёты', 50, 30, A, ['flammables', 'black'], ['flamer', 'flame_ammo', 'flame_turret']);
+  add('landmine', 'Мины', 100, 30, A, ['explosives', 'black'], ['landmine']);
+  add('rocketry', 'Ракетницы', 120, 15, A, ['explosives', 'flammables', 'black'], ['launcher', 'rkt']);
+  add('rocketry2', 'Фугасные ракеты', 100, 30, B, ['rocketry', 'military3'], ['erkt']);
+  add('nuke', 'Атомная бомба', 5000, 45, [...B, 'purple', 'yellow'], ['rocketry2', 'military4', 'kovarex', 'proc_unit', 'purple'], ['nuke']);
+  add('defender', 'Дроны-защитники', 100, 30, A, ['black'], ['defender']);
+  add('distractor', 'Дроны-отвлекатели', 200, 30, B, ['defender', 'military3', 'laser', 'adv_circuit'], ['distractor']);
+  add('destroyer', 'Дроны-истребители', 300, 30, Y, ['distractor', 'military4', 'speed_module'], ['destroyer']);
+  add('artillery', 'Артиллерия', 2000, 30, Y, ['military4', 'tank_car', 'concrete', 'radar'], ['arty', 'arty_wagon', 'arty_shell', 'arty_remote']);
+  const row = (id, n, icon, note, start, list) => list.forEach(([cost, packs, pct], i) => add(id + (i + 1), `${n} ${i + 1}`, cost, 30 + (packs.length > 3 ? 30 : 0), packs, [i ? id + i : start, ...(packs === B ? ['blue'] : packs === Y ? ['yellow'] : [])], [], {icon, note: note(pct)}));
+  row('explo', 'Сила взрывов', 'grenade', p => `Гранаты, ракеты, мины и снаряды артиллерии взрываются на ${p}% сильнее`, 'black', [[100, A, 25], [200, B, 20], [300, B, 20], [400, Y, 20], [500, Y, 20], [600, Y, 40]]);
+  row('flame', 'Жар огнемётов', 'flame_ammo', p => `Огонь жжёт на ${p}% сильнее`, 'flamethrower', [[100, A, 20], [200, A, 20], [300, B, 20], [400, Y, 30], [500, Y, 30], [600, Y, 40]]);
+  row('beam', 'Урон лазеров', 'laser', p => `Лазерные турели и дроны бьют на ${p}% сильнее`, 'laser', [[100, B, 20], [200, B, 20], [300, B, 30], [400, B, 40], [500, Y, 50], [600, Y, 70]]);
+  row('beamrate', 'Темп лазеров', 'laser', p => `Лазерные турели стреляют на ${p}% чаще`, 'laser', [[50, B, 10], [100, B, 20], [200, B, 30], [200, B, 30], [200, Y, 40], [350, Y, 40], [450, Y, 50]]);
+  row('follow', 'Свита дронов', 'defender', p => `За вами летит на ${p} дронов больше`, 'defender', [[200, A, 5], [300, A, 5], [400, B, 10], [600, Y, 10]]);
+  const inf = (id, n, icon, need, cost, note, k = {twice: 1}) => add(id, n, cost, 60, X, [need, 'space'], [], {icon, note: note + '. Уровней сколько угодно', ...k});
+  inf('explo_inf', 'Сила взрывов', 'grenade', 'explo6', 1000, 'Каждый уровень даёт ещё 40% силы взрывов'); inf('flame_inf', 'Жар огнемётов', 'flame_ammo', 'flame6', 1000, 'Каждый уровень даёт ещё 20% урона огнём'); inf('beam_inf', 'Урон лазеров', 'laser', 'beam6', 1000, 'Каждый уровень даёт ещё 70% урона лазеров');
+  inf('follow_inf', 'Свита дронов', 'destroyer', 'follow4', 1000, 'Каждый уровень даёт ещё 10 дронов', {step: 1000}); inf('arty_range_inf', 'Дальность артиллерии', 'arty', 'artillery', 2000, 'Каждый уровень даёт ещё 30% дальности'); inf('arty_rate_inf', 'Темп артиллерии', 'arty_shell', 'artillery', 2000, 'Каждый уровень даёт ещё 100% темпа');
 }
 const LOCK = {}; for (const t in TECH) for (const i of TECH[t].open) LOCK[i] = t;
 const KD = t => BUILD[t].kind || t;      // вид постройки без учёта уровня

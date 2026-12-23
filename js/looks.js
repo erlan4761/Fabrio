@@ -382,6 +382,31 @@ const LOOK = (() => {
     still(g) { nest(g, C.red); },
     live(g, e, now) { g.save(); g.translate(1.1, 1.02); g.rotate(e.aim ?? -Math.PI / 2); rr(g, -.45, -.36, 1.5, .72, .2, SH); g.restore(); g.save(); g.translate(1, .84); g.rotate(e.aim ?? -Math.PI / 2); limb(g, .1, 0, 1, 0, .2, .15, K); limb(g, .1, 0, 1, 0, .15, .1, C.steel[1]); limb(g, .1, -.05, 1, -.03, .05, .03, C.steel[3]); for (const x of [.5, .68, .86]) { rr(g, x - .06, -.24, .12, .48, .04, K); rr(g, x - .025, -.2, .05, .4, .02, e.on ? '#ff6a4a' : C.red[1]); } rr(g, -.56, -.46, .98, .92, .4, K); rr(g, -.51, -.41, .88, .82, .36, C.white[1]); rr(g, -.49, -.39, .76, .68, .3, C.white[0]); for (const y of [-.3, .3]) limb(g, -.42, y, .1, y, .035, .035, C.red[1]); circ(g, -.06, 0, .25, K); circ(g, -.06, 0, .2, e.on ? '#ff5a3a' : '#7a3a30'); glass(g, -.06, 0, .2); circ(g, 1.06, 0, .15, K); circ(g, 1.06, 0, .1, e.on ? '#ff8a6a' : '#7a3a30'); if (e.on) shine(g, 1.06, 0, .38, 'rgba(255,110,80,.9)'); g.restore(); }
   };
+  // Голова орудия рисуется в нуле, ствол вправо
+  const head = (g, x, y, a, f, w = 1.6, h = .8) => { g.save(); g.translate(x + .12, y + .2); g.rotate(a); rr(g, -.5, -h / 2, w, h, .2, SH); g.restore(); g.save(); g.translate(x, y); g.rotate(a); f(); g.restore(); };
+  const flamer = (g, on, now) => {
+    for (const y of [-.34, .34]) { rr(g, -.62, y - .17, .74, .34, .16, K); rr(g, -.57, y - .12, .64, .24, .12, C.red[1]); rr(g, -.54, y - .1, .56, .1, .05, C.red[0]); }
+    limb(g, .1, 0, 1.12, 0, .17, .12, K); limb(g, .1, 0, 1.12, 0, .12, .075, C.steel[1]); limb(g, .1, -.04, 1.1, -.03, .04, .025, C.steel[3]); for (const x of [.46, .64]) { rr(g, x - .05, -.2, .1, .4, .03, K); rr(g, x - .02, -.16, .04, .32, .02, C.copper[0]); }
+    rr(g, .98, -.21, .26, .42, .06, K); rr(g, 1.02, -.17, .17, .34, .04, C.dark[0]); rr(g, -.42, -.3, .74, .6, .16, K); rr(g, -.37, -.25, .64, .5, .13, C.orange[1]); rr(g, -.35, -.23, .54, .36, .1, C.orange[0]); joint(g, -.06, 0, .15, C.steel);
+    circ(g, 1.28, 0, .06, on ? '#fff3b0' : '#6fb1ee'); if (on) shine(g, 1.3, 0, .5, 'rgba(255,170,60,.95)', .8 + Math.sin(now / 40) * .2);
+  };
+  L.flame_turret = {
+    still(g, m) { ports(g, m, 'flame_turret', C.pipe); const [x, y, w, h] = m.B(.12, .14, 1.76, 2.72); box(g, x, y, w, h, .28, .3, C.dark); const [a, b] = m.P(1, .98), [p, q] = m.P(1, 2.18); cyl(g, a, b + .08, .62, .12, C.orange, false); barrel(g, p - .52, q - .42, 1.04, .62, false, C.red, .26); hoop(g, p - .1, q - .42, .2, .62, false, C.steel); const [s, t, u, v] = m.B(.5, .16, 1, .16); hazard(g, s, t, u, v); for (const [i, j] of [[.32, .5], [1.68, .5]]) { const [c, d] = m.P(i, j); joint(g, c, d, .09, C.steel); } },
+    live(g, e, now, m) { const [x, y] = m.P(1, .98); head(g, x, y - .12, e.aim ?? (m.d - 1) * Math.PI / 2, () => flamer(g, e.on, now), 1.7, .9); }
+  };
+  L.landmine = { still(g) { circ(g, .56, .62, .36, SH); circ(g, .5, .52, .37, K); circ(g, .5, .52, .32, C.olive[2]); circ(g, .5, .48, .31, C.olive[1]); circ(g, .48, .45, .25, C.olive[0]); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; bolt(g, .5 + Math.cos(a) * .24, .48 + Math.sin(a) * .24, .025); } circ(g, .5, .47, .12, K); circ(g, .5, .46, .085, C.dark[1]); }, live(g, e, now) { const on = (e.arm || 0) >= 60; circ(g, .5, .46, .055, on && now % 1000 < 500 ? '#ff4a2a' : on ? '#7a2a1c' : '#ffd34d'); } };
+  // Ствол артиллерии: общий для турели и вагона; k — отдача
+  const howitzer = (g, k = 0) => {
+    const r = -k * .45; for (const y of [-.46, .46]) { rr(g, -.7, y - .16, 1.2, .32, .1, K); rr(g, -.65, y - .11, 1.1, .22, .07, C.sage[1]); rr(g, -.62, y - .09, 1, .08, .03, C.sage[0]); }
+    limb(g, r, 0, 2.5 + r, 0, .32, .22, K); limb(g, r, 0, 2.5 + r, 0, .26, .165, C.steel[1]); limb(g, r, -.07, 2.5 + r, -.05, .1, .06, C.steel[0]); limb(g, r, -.12, 2.48 + r, -.09, .035, .02, C.steel[3]); for (const x of [.95, 1.55]) { rr(g, x + r, -.3, .16, .6, .04, K); rr(g, x + r + .04, -.26, .08, .52, .02, C.dark[0]); }
+    rr(g, 2.3 + r, -.31, .42, .62, .08, K); rr(g, 2.35 + r, -.26, .32, .52, .05, C.dark[0]); rr(g, 2.35 + r, -.24, .32, .14, .04, C.dark[3]); circ(g, 2.7 + r, 0, .09, '#0a0c0c');
+    rr(g, -.98, -.56, 1.36, 1.12, .24, K); rr(g, -.92, -.5, 1.24, 1, .2, C.sage[1]); rr(g, -.9, -.48, 1.08, .8, .17, C.sage[0]); rr(g, -.8, -.4, .5, .06, .03, C.sage[3]); hazard(g, -.86, .26, .9, .14); joint(g, -.16, -.06, .22, C.red);
+  };
+  L.arty = {
+    still(g) { box(g, .1, .2, 2.8, 2.7, .34, .4, C.dark); bolts4(g, .32, .42, 2.36, 1.84, .06); for (const [x, y] of [[.5, .62], [2.5, .62], [.5, 2.06], [2.5, 2.06]]) joint(g, x, y, .14, C.steel); cyl(g, 1.5, 1.52, 1.02, .2, C.sage, false); circ(g, 1.5, 1.32, .78, K); hazard(g, .9, 2.62, 1.2, .18); },
+    live(g, e) { const k = Math.max(0, ((e.cd || 0) - 2.6) / .75); g.save(); g.translate(1.62, 1.62); g.rotate(e.aim ?? -Math.PI / 4); rr(g, -.9, -.4, 3.5, .8, .3, SH); g.restore(); g.save(); g.translate(1.5, 1.22); g.rotate(e.aim ?? -Math.PI / 4); howitzer(g, Math.min(1, k)); g.restore(); }
+  };
+  L.gunOf = (g, c, x, y, a) => { g.save(); g.translate(x, y - .2); g.rotate(a); g.scale(.72, .72); howitzer(g, Math.min(1, Math.max(0, ((c.cd || 0) - 2.6) / .75))); g.restore(); };
   L.silo = {
     still(g) {
       box(g, .15, .18, 8.7, 8.68, .5, .8, C.steel); hazard(g, 1.2, 8.44, 1.1, .3); hazard(g, 6.7, 8.44, 1.1, .3); g.strokeStyle = '#5c67627a'; g.lineWidth = .05; g.beginPath(); for (const q of [3, 6]) { g.moveTo(q, .25); g.lineTo(q, 8.2); g.moveTo(.2, q - .2); g.lineTo(8.8, q - .2); } g.stroke(); bolts4(g, .6, .62, 7.8, 7.25, .1);
@@ -407,6 +432,7 @@ const LOOK = (() => {
     tanker(g) { for (const x of [.3, 2.1]) for (const y of [.16, 1.62]) { rr(g, x, y, .6, .22, .06, K); rr(g, x + .06, y + .05, .48, .08, .03, C.dark[0]); } box(g, .06, .26, 2.88, 1.5, .16, .14, C.dark); for (const x of [.16, 1.08, 2]) { barrel(g, x, .32, .84, 1.24, false, C.white, .3); hoop(g, x + .1, .32, .1, 1.24, false, C.yellow); circ(g, x + .47, .94, .24, K); circ(g, x + .47, .94, .19, C.steel[1]); } },
     wagon(g) { for (const x of [.3, 2.1]) for (const y of [.16, 1.62]) { rr(g, x, y, .6, .22, .06, K); rr(g, x + .06, y + .05, .48, .08, .03, C.dark[0]); } box(g, .06, .26, 2.88, 1.5, .18, .14, C.rust); pit(g, .24, .4, 2.52, 1.02, .08, '#3a2817'); for (const x of [.8, 1.44, 2.08]) { rr(g, x - .02, .27, .16, .15, .03, K); rr(g, x + .015, .28, .09, .11, .02, C.steel[0]); rr(g, x - .02, 1.42, .16, .32, .03, K); rr(g, x + .015, 1.44, .09, .27, .02, C.steel[1]); } bolts4(g, .16, .36, 2.68, 1.1, .045); }
   };
+  L.cars.arty_wagon = g => { for (const x of [.3, 2.1]) for (const y of [.16, 1.62]) { rr(g, x, y, .6, .22, .06, K); rr(g, x + .06, y + .05, .48, .08, .03, C.dark[0]); } box(g, .06, .26, 2.88, 1.5, .18, .16, C.sage); for (const x of [.2, 2.3]) { rr(g, x, .42, .5, .98, .06, K); rr(g, x + .05, .47, .4, .88, .04, C.dark[1]); for (let k = 0; k < 4; k++) rr(g, x + .1, .54 + k * .2, .3, .08, .02, C.yellow[0]); } cyl(g, 1.5, 1.02, .6, .12, C.dark, false); bolts4(g, .16, .36, 2.68, 1.1, .045); };
   L.autos = {
     car(g, aim, me) {
       rr(g, -.98, -.5, 2.14, 1.26, .2, SH); for (const [x, y] of [[-.66, -.6], [.62, -.6], [-.66, .56], [.62, .56]]) { rr(g, x - .3, y - .15, .6, .3, .09, K); for (const q of [-.2, -.04, .12]) rr(g, x + q, y - .11, .08, .22, .02, '#55504a'); }

@@ -62,6 +62,7 @@ function itemIcon(i) {
       flask(1.12, c); flask(1, '#e8f4f2'); g.save(); g.beginPath(); g.rect(-.5, 0, 1, .5); g.clip(); flask(.9, grad(g, 0, 0, 0, .4, a, b)); g.restore();
       circ(g, -.08, .2, .05, '#fff9'); circ(g, .09, .12, .035, '#fff9'); rr(g, -.15, -.42, .3, .1, .03, c); return;
     }
+    if (GEAR[i]) return GEAR[i](g);
     if (/^(mag|pmag|umag)$/.test(i)) {
       const c = i === 'umag' ? ['#c8ff8a', '#3f9c1c'] : i === 'mag' ? ['#ffd97a', '#b9851a'] : ['#ff8a72', '#a3301a']; rr(g, -.24, -.06, .48, .42, .06, '#2f3b36'); rr(g, -.24, -.1, .48, .4, .06, '#71857c');
       for (const x of [-.15, 0, .15]) { g.beginPath(); g.moveTo(x - .06, .08); g.lineTo(x - .06, -.24); g.quadraticCurveTo(x, -.44, x + .06, -.24); g.lineTo(x + .06, .08); g.fillStyle = grad(g, x - .06, 0, x + .06, 0, c[0], c[1]); g.fill(); } rr(g, -.24, .04, .48, .1, .02, '#f0562e'); return;
@@ -188,6 +189,7 @@ function drawTrains(g, x0, y0, x1, y1, now) {
     if (k) { const [a, b] = railPos(t, t.s - CARLEN * k + .3), [q, w] = railPos(t, t.s - CARLEN * k - .4); g.strokeStyle = '#1c1410'; g.lineWidth = .2; g.beginPath(); g.moveTo(a, b); g.lineTo(q, w); g.stroke(); }
     g.save(); g.translate(p.x, p.y); g.rotate(p.a + (c.type === 'loco' && k && !t.cars.slice(0, k).some(q => q.type === 'loco') ? Math.PI : 0)); g.drawImage(carSprite(c.type), -2, -1.5, 4, 3); g.restore();
     if (c.type === 'wagon') { const l = Object.keys(c.inv).slice(0, 2), u = Math.cos(p.a), v = Math.sin(p.a); l.forEach((i, n) => { for (const e of l.length > 1 ? [0] : [-.62, .62]) { const o = l.length > 1 ? (n ? .62 : -.62) : e; g.drawImage(itemIcon(i), p.x + u * o - .42, p.y + v * o - .42, .84, .84); } }); }
+    else if (c.type === 'arty_wagon') LOOK.gunOf(g, c, p.x, p.y, c.aim ?? p.a);
     else if (c.type === 'tanker') { if (c.liq) for (const o of [-.95, 0, .95]) { circ(g, p.x + Math.cos(p.a) * o, p.y + Math.sin(p.a) * o - .06, .13, FLUIDS[c.liq].c); } }
     else if (t.v > .5) for (let n = 0; n < 4; n++) { const q = (now / 1100 + n / 4) % 1; g.globalAlpha = (1 - q) * .4; circ(g, p.x + Math.cos(p.a) * (.9 - q * 2.2), p.y + Math.sin(p.a) * (.9 - q * 2.2) - q * 1.3, .2 + q * .45, '#efe7da'); g.globalAlpha = 1; }
   }
@@ -230,7 +232,7 @@ function entSprite(type, d, extra = 0) {
   if (look) return sprite(`e:${type}:${d}:${extra}`, W, H, g => look.still(g, LOOK.map(type, d), extra), Math.max(W, H) > 5 ? 1.25 : Math.max(W, H) > 1 ? 1.5 : 2);
   return sprite(`e:${type}:${d}:${extra}`, W, H, g => {
     const kind = KD(type), tc = TIER[tierOf(type)];
-    if (kind === 'chest' && type !== 'wagon') { const c = {chest: ['#c98f4e', '#94602b', '#5a3615', '#6b4319'], iron_chest: ['#d3dcdf', '#8b9ba2', '#434f55', '#62717a'], steel_chest: ['#a9b8d6', '#5e6f92', '#2a3349', '#3c4a68'], provider: ['#ff8f7a', '#b8321e', '#521008', '#7d1f12'], storage: ['#ffe08a', '#c9921c', '#5a3c06', '#8a6410'], requester: ['#8fc4f0', '#2f6fb0', '#0f2c50', '#1c4a7d'], active: ['#d9a4f0', '#8a3fb0', '#38104d', '#5f2280'], buffer: ['#a5e39a', '#3f9a45', '#12401a', '#22692b']}[type]; body(g, .08, .1, .84, .82, .07, c[0], c[1], c[2]); g.strokeStyle = c[3]; g.lineWidth = .04; for (const y of [.33, .55]) { g.beginPath(); g.moveTo(.13, y); g.lineTo(.87, y); g.stroke(); } rr(g, .42, .4, .16, .2, .03, '#e6dcc4'); }
+    if (kind === 'chest' && !isCar(type)) { const c = {chest: ['#c98f4e', '#94602b', '#5a3615', '#6b4319'], iron_chest: ['#d3dcdf', '#8b9ba2', '#434f55', '#62717a'], steel_chest: ['#a9b8d6', '#5e6f92', '#2a3349', '#3c4a68'], provider: ['#ff8f7a', '#b8321e', '#521008', '#7d1f12'], storage: ['#ffe08a', '#c9921c', '#5a3c06', '#8a6410'], requester: ['#8fc4f0', '#2f6fb0', '#0f2c50', '#1c4a7d'], active: ['#d9a4f0', '#8a3fb0', '#38104d', '#5f2280'], buffer: ['#a5e39a', '#3f9a45', '#12401a', '#22692b']}[type]; body(g, .08, .1, .84, .82, .07, c[0], c[1], c[2]); g.strokeStyle = c[3]; g.lineWidth = .04; for (const y of [.33, .55]) { g.beginPath(); g.moveTo(.13, y); g.lineTo(.87, y); g.stroke(); } rr(g, .42, .4, .16, .2, .03, '#e6dcc4'); }
     if (kind === 'furnace') {
       if (type === 'electric_furnace') { body(g, .1, .1, 2.8, 2.8, .25, '#e6e0d2', '#9a9384', '#3b3730'); bolts(g, .34, .34, 2.32, 2.24); rr(g, .55, .5, 1.9, 1.75, .3, '#3b3730'); rr(g, .65, .58, 1.7, 1.55, .25, '#1b1613'); for (const x of [.35, 2.35]) rr(g, x, 2.42, .3, .14, .05, '#4fb0c8'); return; }
       if (type === 'furnace') body(g, .1, .08, 1.8, 1.82, .5, '#cbbd9f', '#8d7d61', '#51442f'); else body(g, .1, .08, 1.8, 1.82, .22, '#b3bfd2', '#5f6d86', '#2a3349');
@@ -333,7 +335,7 @@ function entSprite(type, d, extra = 0) {
     if (type === 'rail') drawTrack(g, extra);
     if (type === 'station') { body(g, .1, .5, 1.8, 1.4, .12, '#a9a493', '#6b6757', '#2f2c22'); bolts(g, .3, .72, 1.4, .92); rr(g, .93, -.2, .14, 1.4, .04, '#2a3349'); rr(g, .35, -.45, 1.3, .72, .1, '#14201d'); rr(g, .4, -.41, 1.2, .6, .08, '#d8351c'); }
     if (isAuto(type)) { g.save(); g.translate(W / 2, H / 2); drawAuto(g, type, 0); g.restore(); }
-    if (isCar(type)) { g.save(); g.scale(.66, .66); g.drawImage(carSprite(type), -.48, 0, 4, 3); g.restore(); }
+    if (isCar(type)) { g.save(); g.scale(.66, .66); g.drawImage(carSprite(type), -.48, 0, 4, 3); if (type === 'arty_wagon') LOOK.gunOf(g, {}, 1.5, 1.4, -.5); g.restore(); }
     if (type === 'laser') { body(g, .1, .16, 1.8, 1.74, .4, '#b3a09c', '#6d5a57', '#2a1618'); bolts(g, .34, .4, 1.32, 1.2); circ(g, 1, 1, .62, '#2a1618'); }
     if (type === 'turret') { body(g, .1, .16, 1.8, 1.74, .3, '#9aa88f', '#5f6c57', '#2c3428'); bolts(g, .32, .38, 1.36, 1.24); circ(g, 1, 1, .62, '#2c3428'); }
     if (isFloor(type)) { drawFloor(g, type, 0, 0); return; }
@@ -614,15 +616,17 @@ function drawFoes(g, x0, y0, x1, y1, now) {
   for (const f of S.foes) {
     if (f.x < x0 - 2 || f.x > x1 + 2 || f.y < y0 - 2 || f.y > y1 + 2) continue;
     const s = FOES[f.k].r * 2.9, l = f.bite > 0 ? (f.bite--, .18) : 0; g.save(); g.translate(f.x + Math.cos(f.a) * l, f.y + Math.sin(f.a) * l); g.rotate(f.a || 0); g.drawImage(foeSprite(f.k, f.go ? Math.floor(now / 90 + f.hx) % 2 : 0), -s, -s, s * 2, s * 2); g.restore();
+    if (f.fire > 0 || f.slow > 0) drawPlight(g, f, now);
     if (f.hp < FOES[f.k].hp) bar2(g, f.x - .4, f.y - s * .6, .8, f.hp / FOES[f.k].hp);
   }
 }
 const fx = [];
-events.shot = (a, b, c, d, k) => { if (fx.length < 200) fx.push({a, b, c, d, k, t: performance.now(), n: {gun: 90, pellet: 90, laser: 160, cannon: 110, acid: 380, nade: 300}[k]}); };
-events.boom = (a, b, r, k) => { if (fx.length < 200) fx.push({a, b, r, k, t: performance.now(), n: k === 'goo' ? 700 : 520}); };
+events.shot = (a, b, c, d, k) => { if (fx.length < 200) fx.push({a, b, c, d, k, t: performance.now(), n: {gun: 90, pellet: 90, laser: 160, cannon: 110, acid: 380, nade: 300, flame: 260, spark: 130}[k]}); };
+events.boom = (a, b, r, k) => { if (fx.length < 200) fx.push({a, b, r, k, t: performance.now(), n: k === 'goo' ? 700 : k === 'slow' ? 900 : k === 'nuke' ? 2600 : 520}); };
 function drawFx(g, now, vis) {
   for (let i = fx.length - 1; i >= 0; i--) {
     const f = fx[i], q = (now - f.t) / f.n; if (q >= 1) { fx.splice(i, 1); continue; } const p = Math.max(0, q);
+    if (drawShotFx(g, f, p)) { g.globalAlpha = 1; continue; }
     if (f.k === 'laser') { g.globalAlpha = 1 - p; for (const [w, c] of [[.26, '#ff3a2a66'], [.12, '#ff5a4a'], [.05, '#fff']]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(f.a, f.b); g.lineTo(f.c, f.d); g.stroke(); } circ(g, f.c, f.d, .22, '#ff8a7a'); }
     else if (f.k === 'cannon') { const x = f.a + (f.c - f.a) * p, y = f.b + (f.d - f.b) * p; circ(g, f.a, f.b, .5 * (1 - p), '#ffe48a'); circ(g, x, y, .2, '#22301c'); circ(g, x, y, .12, '#ffd97a'); }
     else if (f.k === 'gun' || f.k === 'pellet') { g.globalAlpha = 1 - p; g.strokeStyle = '#ffe48a'; g.lineWidth = .07; g.beginPath(); g.moveTo(f.a + (f.c - f.a) * p * .6, f.b + (f.d - f.b) * p * .6); g.lineTo(f.c, f.d); g.stroke(); circ(g, f.a, f.b, .16 * (1 - p), '#fff3c0'); }
@@ -653,7 +657,7 @@ function drawMap(cv, z, ox, oy) {      // ox, oy: сдвиг карты паль
   for (const k of S.seen) { const [cx, cy] = unK(k); if (!on(cx * CH, cy * CH, CH * z + 2)) continue; const c = chunkAt(cx, cy); if (!c.map && budget-- <= 0) continue; g.drawImage(mapChunk(c), X(cx * CH), Y(cy * CH), CH * z + .6, CH * z + .6); for (const q of c.wells) wells.push(q); }
   for (const q of wells) { circ(g, X(q.x + .5), Y(q.y + .5), Math.max(2.6, 1.3 * z), '#c79be0'); circ(g, X(q.x + .5), Y(q.y + .5), Math.max(1.8, z), '#1a0f1f'); }
   for (const [k, v] of S.pol) if (v > .5 && S.seen.has(k)) { const [cx, cy] = unK(k); g.fillStyle = `rgba(216,40,20,${Math.min(.55, .06 + v / 200)})`; g.fillRect(X(cx * CH), Y(cy * CH), CH * z, CH * z); }
-  for (const e of S.ents) if (on(e.x, e.y, 9)) { g.fillStyle = /^(turret|laser)$/.test(e.type) ? '#7dff6a' : isLane(e) ? '#ffd34d' : '#f4f1e6'; g.fillRect(X(e.x), Y(e.y), Math.max(1.4, e.w * z), Math.max(1.4, e.h * z)); }
+  for (const e of S.ents) if (on(e.x, e.y, 9)) { g.fillStyle = /^(turret|laser|flame_turret|arty)$/.test(e.type) ? '#7dff6a' : isLane(e) ? '#ffd34d' : '#f4f1e6'; g.fillRect(X(e.x), Y(e.y), Math.max(1.4, e.w * z), Math.max(1.4, e.h * z)); }
   for (const n of S.nests) if (S.seen.has(polKey(n.x, n.y))) circ(g, X(n.x + 1), Y(n.y + 1), Math.max(3, 1.8 * z), n.k === 'hive' ? '#ff2f5e' : '#ff8fb0');
   for (const f of S.foes) if (S.seen.has(polKey(f.x, f.y))) circ(g, X(f.x), Y(f.y), 1.8, '#ff2f5e');
   for (const c of S.corpses) { g.strokeStyle = '#fff'; g.lineWidth = 2; const x = X(c.x), y = Y(c.y); g.beginPath(); g.moveTo(x - 4, y - 4); g.lineTo(x + 4, y + 4); g.moveTo(x + 4, y - 4); g.lineTo(x - 4, y + 4); g.stroke(); }
@@ -661,6 +665,8 @@ function drawMap(cv, z, ox, oy) {      // ox, oy: сдвиг карты паль
   if (S.wreck) { circ(g, X(0), Y(0), 4, '#f0562e'); }
   for (const t of S.trains) { const p = carPos(t, 0); if (on(p.x, p.y, 5)) { circ(g, X(p.x), Y(p.y), 5, '#1c1410'); circ(g, X(p.x), Y(p.y), 3.6, '#4fd0b8'); } }
   for (const c of S.cars) { circ(g, X(c.x), Y(c.y), 5, '#1c1410'); circ(g, X(c.x), Y(c.y), 3.6, '#ff8a2b'); }
+  for (const [x, y] of S.aims) { g.strokeStyle = '#ffd34d'; g.lineWidth = 2; g.beginPath(); g.arc(X(x), Y(y), 6, 0, TAU); g.moveTo(X(x) - 9, Y(y)); g.lineTo(X(x) + 9, Y(y)); g.moveTo(X(x), Y(y) - 9); g.lineTo(X(x), Y(y) + 9); g.stroke(); }
+  for (const s of S.shots) circ(g, X(s.x), Y(s.y), 3, '#ffd34d');
   circ(g, X(S.me.x), Y(S.me.y), 5.5, '#1c1410'); circ(g, X(S.me.x), Y(S.me.y), 4, '#fff');
 }
 
@@ -712,7 +718,7 @@ function drawWorld(g, W, H, dpr, now, ui) {
   drawCars(g, x0, y0, x1, y1, now);
   for (const e of rest) if (/inserter/.test(e.type)) drawArm(g, e);
   if (S.wreck) drawWreck(g, now);
-  drawFoes(g, x0, y0, x1, y1, now);
+  drawClouds(g, false, x0, y0, x1, y1, now); drawFoes(g, x0, y0, x1, y1, now); drawClouds(g, true, x0, y0, x1, y1, now);
   const my = Math.floor(S.me.y);
   for (let y = Math.floor(y0) - 1; y <= y1 + 1; y++) {
    if (y === my && !leaving() && !S.ride && !S.drive) drawMe(g, S.me, now, ui.mine);
@@ -721,7 +727,7 @@ function drawWorld(g, W, H, dpr, now, ui) {
   for (const e of rest) if (KD(e.type) === 'pole') g.drawImage(entSprite(e.type, 0), e.x - .5, e.y - .5, e.w + 1, e.h + 1);
   g.lineWidth = .05; g.strokeStyle = '#c4622a';
   for (const [a, b] of S.wires) { if (a.dead || b.dead) continue; const ax = a.x + a.w / 2, ay = a.y - .28, bx = b.x + b.w / 2, by = b.y - .28; g.beginPath(); g.moveTo(ax, ay); g.quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 + .3 + Math.hypot(ax - bx, ay - by) * .04, bx, by); g.stroke(); }
-  drawBots(g, x0, y0, x1, y1, now);
+  drawBots(g, x0, y0, x1, y1, now); drawPets(g, now); drawShots(g, now);
   drawFx(g, now, vis);
   if (ui.span && ui.ghost) { const e = ui.span.e, q = ui.ghost, w = BUILD[ui.build || e.type].w, ax = e.x + e.w / 2, ay = e.y - .28, bx = q.x + w / 2, by = q.y - .28; g.lineWidth = .07; g.strokeStyle = ui.span.far ? '#ff5a40' : '#ffd34d'; g.beginPath(); g.moveTo(ax, ay); g.quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 + .3 + Math.hypot(ax - bx, ay - by) * .04, bx, by); g.stroke(); }
   if (flight) drawFlight(g, now);
@@ -744,7 +750,7 @@ function insideOf(e) {
   if (k === 'furnace') { const i = e.out && e.out.n ? e.out.i : e.cur ? SMELT[e.cur].out : null, l = i ? [[i, e.out ? e.out.n : 0]] : []; if (e.in && e.in.n) l.push([e.in.i, e.in.n]); return l; }
   if (isAsm(e.type) && e.type !== 'silo') return e.rec ? [[RECIPES[e.rec].fout ? Object.keys(RECIPES[e.rec].fout)[0] : e.rec, e.out ? e.out.n : 0], ...(e.out2 && e.out2.n ? [[e.out2.i, e.out2.n]] : [])] : [];
   if (e.type === 'reactor') { const l = e.cell ? [[e.cell.i, e.cell.n]] : []; if (e.out && e.out.n) l.push([e.out.i, e.out.n]); return l; } if (e.type === 'silo') return [...(e.sat ? [['satellite', 0]] : []), ...(e.out && e.out.n ? [[e.out.i, e.out.n]] : [])];
-  if (e.type === 'pumpjack') return [['crude', 0]]; if (e.type === 'turret') return e.ammo && e.ammo.n ? [[e.ammo.i, e.ammo.n]] : [];
+  if (e.type === 'pumpjack') return [['crude', 0]]; if (e.type === 'turret' || e.type === 'arty') return e.ammo && e.ammo.n ? [[e.ammo.i, e.ammo.n]] : [];
   if (e.type === 'tank') { const n = e.nodes && e.nodes.p.net; return n && !n.water && n.vol > .01 ? [[n.liq, 0]] : []; }
   return [];
 }
@@ -778,11 +784,12 @@ function drawOverlay(g, vis, now, ui) {
   if (type && (KD(type) === 'pole' || BUILD[type].electric || /^(engine|turbine|solar|accumulator)$/.test(type))) { g.fillStyle = 'rgba(70,150,255,.2)'; for (const e of vis) if (KD(e.type) === 'pole') { const [a, b, s] = coverOf(e.type, e.x, e.y); g.fillRect(a, b, s, s); } }
   if (Math.floor(now / 600) % 2) for (const e of vis) if (e.stat === 'power') {
     const x = e.x + e.w / 2, y = e.y + e.h / 2, r = Math.min(.42, e.w * .3); circ(g, x, y, r * 1.15, '#fff'); circ(g, x, y, r, '#d8351c');
-    if (e.type === 'turret') { g.fillStyle = '#fff'; for (const o of [-.4, 0, .4]) { rr(g, x + (o - .12) * r, y - .35 * r, .24 * r, .9 * r, .02, '#fff'); circ(g, x + o * r, y - .4 * r, .12 * r, '#fff'); } }
+    if (e.type === 'turret' || e.type === 'arty') { g.fillStyle = '#fff'; for (const o of [-.4, 0, .4]) { rr(g, x + (o - .12) * r, y - .35 * r, .24 * r, .9 * r, .02, '#fff'); circ(g, x + o * r, y - .4 * r, .12 * r, '#fff'); } }
     else if (BUILD[e.type].electric) { g.fillStyle = '#fff'; g.beginPath(); for (const [a, b] of [[.15, -.75], [-.45, .12], [-.05, .12], [-.15, .75], [.45, -.12], [.05, -.12]]) g.lineTo(x + a * r, y + b * r); g.fill(); }
     else { g.fillStyle = '#fff'; g.beginPath(); g.moveTo(x, y - r * .75); g.bezierCurveTo(x + r * .8, y, x + r * .55, y + r * .7, x, y + r * .7); g.bezierCurveTo(x - r * .55, y + r * .7, x - r * .8, y, x, y - r * .75); g.fill(); }
   }
   if (!S.creative && (type || ui.remove || ui.paste || ui.print || ui.frame === 'raze')) { g.setLineDash([.4, .3]); g.lineWidth = .07; g.strokeStyle = 'rgba(255,255,255,.5)'; circ(g, S.me.x, S.me.y, REACH); g.stroke(); g.setLineDash([]); }
+  if (type === 'flame_turret') for (const e of [...vis.filter(e => e.type === type), ui.ghost].filter(Boolean)) { const [w, h] = dims(type, e.d ?? ui.dir), a = ((e.d ?? ui.dir) - 1) * Math.PI / 2, x = e.x + w / 2, y = e.y + h / 2; g.fillStyle = 'rgba(255,150,60,.13)'; g.lineWidth = .07; g.strokeStyle = 'rgba(255,150,90,.8)'; g.beginPath(); g.arc(x, y, 30, a - Math.PI / 3, a + Math.PI / 3); g.arc(x, y, 6, a + Math.PI / 3, a - Math.PI / 3, true); g.closePath(); g.fill(); g.stroke(); }
   if (type === 'laser') { g.lineWidth = .07; g.strokeStyle = 'rgba(255,120,90,.8)'; for (const e of [...vis.filter(e => e.type === 'laser'), ui.ghost].filter(Boolean)) { circ(g, e.x + 1, e.y + 1, 24); g.stroke(); } }
   if (type === 'turret') { g.lineWidth = .07; g.strokeStyle = 'rgba(255,120,90,.8)'; for (const e of [...vis.filter(e => e.type === 'turret'), ui.ghost].filter(Boolean)) { circ(g, e.x + 1, e.y + 1, 18); g.stroke(); } }
   if (ui.paste) { g.lineWidth = .1; for (const e of vis) if (canMake(e.type, ui.paste)) { g.strokeStyle = e.rec === ui.paste ? '#7fd67f' : '#f3a33c'; rr(g, e.x + .05, e.y + .05, e.w - .1, e.h - .1, .15); g.stroke(); } }

@@ -4,7 +4,7 @@
 // Поезд едет по списку участков tr от хвоста к голове; s — сколько клеток от начала списка до носа поезда.
 const CELLW = 2, CARLEN = 3.2, CAROFF = 1.6, VMAX = 20, BRAKE = 7;
 const WAITS = [['idle', '5 секунд без погрузки'], ['full', 'Пока не заполнится'], ['empty', 'Пока не опустеет'], ['time', '30 секунд']];
-const isCar = t => t === 'loco' || t === 'wagon' || t === 'tanker', opp = d => (d + 2) % 4;
+const isCar = t => t === 'loco' || t === 'wagon' || t === 'tanker' || t === 'arty_wagon', opp = d => (d + 2) % 4;
 let docked = new Map(), dockT = true;      // клетка -> вагон стоящего поезда
 const railAt = (x, y) => { const e = entAt(x, y); return e && e.type === 'rail' ? e : null; };
 const railNext = (e, d) => railAt(e.x + DX[d] * 2, e.y + DY[d] * 2);
@@ -151,7 +151,7 @@ function depart(t, st) {
   t.go = st.no; t.say = ''; dockT = true; const p = carPos(t, 0); events.sfx('horn', p.x, p.y); return true;
 }
 const cargo = t => t.cars.reduce((a, c) => { a += c.vol || 0; for (const i in c.inv || {}) a += c.inv[i]; return a; }, 0);
-const packed = t => t.cars.every(c => c.type === 'tanker' ? c.vol > TANKER - 1 : c.type !== 'wagon' || Object.keys(c.inv).reduce((a, i) => a + Math.ceil(c.inv[i] / ITEMS[i].stack), 0) >= BUILD.wagon.slots);
+const packed = t => t.cars.every(c => c.type === 'tanker' ? c.vol > TANKER - 1 : c.type === 'arty_wagon' ? c.inv.arty_shell >= 100 : c.type !== 'wagon' || Object.keys(c.inv).reduce((a, i) => a + Math.ceil(c.inv[i] / ITEMS[i].stack), 0) >= BUILD.wagon.slots);
 function ready(t, how) {         // пора ли ехать дальше
   const n = cargo(t); if (n !== t.had) { t.had = n; t.idle = 0; } else t.idle = (t.idle || 0) + DT;
   t.wait += DT; return how === 'full' ? packed(t) : how === 'empty' ? !n : how === 'time' ? t.wait >= 30 : t.idle >= 5;
@@ -201,5 +201,5 @@ function getOff() { S.ride = 0; Object.assign(S.me, freeSpot(S.me.x, S.me.y + 1.
 function carryMe() { const t = rideTrain(); if (!t) { S.ride = 0; return; } const p = carPos(t, headLoco(t)); S.me.x = p.x; S.me.y = p.y; S.me.fx = Math.cos(p.a); S.me.fy = Math.sin(p.a); S.me.go = false; }
 function sendTo(t, no) { t.auto = true; t.once = true; t.plan2 = null; t.here = undefined; t.try = 0; if (!depart(t, stationNo(no))) { t.auto = t.once = false; return t.say; } return null; }
 
-const trainSave = () => ({ride: S.ride || 0, trains: S.trains.map(t => ({id: t.id, tr: t.tr, s: Math.round(t.s * 1e3) / 1e3, v: Math.round(t.v * 100) / 100, plan: t.plan, at: t.at, auto: t.auto, once: t.once, go: t.go, res: t.res, here: t.here, wait: Math.round(t.wait), cars: t.cars.map(c => c.type === 'loco' ? {type: 'loco', fuel: c.fuel, burn: Math.round(c.burn)} : c.type === 'tanker' ? {type: 'tanker', liq: c.liq, vol: Math.round(c.vol)} : {type: 'wagon', inv: c.inv})}))});
+const trainSave = () => ({ride: S.ride || 0, trains: S.trains.map(t => ({id: t.id, tr: t.tr, s: Math.round(t.s * 1e3) / 1e3, v: Math.round(t.v * 100) / 100, plan: t.plan, at: t.at, auto: t.auto, once: t.once, go: t.go, res: t.res, here: t.here, wait: Math.round(t.wait), cars: t.cars.map(c => c.type === 'loco' ? {type: 'loco', fuel: c.fuel, burn: Math.round(c.burn)} : c.type === 'tanker' ? {type: 'tanker', liq: c.liq, vol: Math.round(c.vol)} : {type: c.type, inv: c.inv})}))});
 function trainInit(o) { S.trains = o.trains || []; S.ride = o.ride || 0; docked = new Map(); dockT = true; }

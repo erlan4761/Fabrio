@@ -35,4 +35,4 @@ fresh();{const b=P('boiler',0,0,0);const cells=[];rebuild();ok(topPower({type:'t
 // радар
 fresh();{const e=P('radar',0,0),n=S.seen.size;powered(1);const n1=S.seen.size;ok(n1-n>=30,'сразу открыл '+(n1-n));powered(100);ok(S.seen.size-n1===3,'за 100 с ещё '+(S.seen.size-n1))}
 `;
-globalThis.process=process;vm.runInThisContext(['data','sim','floor','oil','rocket','war','edit','train','robot','atom','car','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);
+globalThis.process=process;vm.runInThisContext(['data','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);

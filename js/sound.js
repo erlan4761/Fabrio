@@ -22,6 +22,11 @@ const SOUNDS = {          // [что, параметры]: noise — шум че
   blast: [['noise', {f: [1800, 180], q: .5, d: .2, v: .8}], ['tone', {f: [220, 60], d: .14, v: .4, w: 'square'}]],
   cannon: [['noise', {f: [900, 90], q: .5, d: .35, v: 1}], ['tone', {f: [150, 40], d: .28, v: .6}]],
   nade: [['noise', {f: [600, 1500], q: 2, d: .2, v: .25}]],
+  launch: [['noise', {f: [500, 2600], q: 1, d: .4, v: .7}], ['tone', {f: [160, 90], d: .2, v: .4, w: 'sawtooth'}]],
+  flame: [['noise', {f: [700, 420], q: .8, d: .28, v: .4}]],
+  hiss: [['noise', {f: [3600, 2400], q: 1.5, d: .9, v: .35}]],
+  spark: [['noise', {f: [5200, 2600], q: 4, d: .08, v: .4}], ['tone', {f: [900, 1700], d: .07, v: .12, w: 'square'}]],
+  nuke: [['noise', {f: [900, 50], q: .4, d: 2.6, v: 1}], ['tone', {f: [110, 28], d: 2.2, v: .9}], ['noise', {t: .35, f: [260, 40], q: .5, d: 3, v: .9}]],
   boom: [['noise', {f: [1500, 120], q: .5, d: .75, v: 1}], ['tone', {f: [190, 45], d: .5, v: .7}]],
   goo: [['noise', {f: [1300, 260], q: 3, d: .2, v: .6}], ['tone', {f: [300, 120], d: .15, v: .25, w: 'sawtooth'}]],
   hit: [['noise', {f: [1700, 600], q: 3, d: .1, v: .5}], ['tone', {f: [520, 430], d: .12, v: .15, w: 'square'}]],
@@ -29,7 +34,7 @@ const SOUNDS = {          // [что, параметры]: noise — шум че
   alarm: [0, .22, .44].map(t => ['tone', {t, f: [880, 660], d: .17, v: .22, w: 'square'}]),
   dead: [440, 349, 262, 175].map((f, i) => ['tone', {t: i * .2, f: [f, f * .97], d: .4, v: .3, w: 'triangle'}]),
 };
-const PAUSE = {gun: .06, laser: .07, hit: .15, goo: .05, acid: .12, boom: .08, craft: .12, tap: .03, place: .04, remove: .04, no: .3, alarm: 9, ouch: .15};      // не чаще, секунды
+const PAUSE = {gun: .06, laser: .07, hit: .15, goo: .05, acid: .12, boom: .08, craft: .12, tap: .03, place: .04, remove: .04, no: .3, alarm: 9, ouch: .15, flame: .16, spark: .08, launch: .1};      // не чаще, секунды
 const VOL = [0, .25, .6, 1], VOLN = ['Выкл', 'Тихо', 'Средне', 'Громко'];
 const snd = {ac: null, out: null, noise: null, loops: {}, last: {}, live: 0, vol: 2};
 try { const v = localStorage.getItem('fabrio-sound'); if (v !== null && VOL[+v] !== undefined) snd.vol = +v; } catch {}

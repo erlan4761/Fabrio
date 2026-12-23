@@ -13,7 +13,7 @@ const GUNS = {smg: {rate: 10, range: 18}, combat_shotgun: {rate: 2, range: 15, s
 const gain = (k, l) => l.reduce((a, v, i) => a + (S.tech[k + (i + 1)] ? v : 0), 1), dmgUp = () => gain('damage', [.1, .1, .2, .2, .2, .4]) + .4 * levelOf('damage_inf'), rateUp = () => gain('rate', [.1, .2, .2, .3, .3, .4]);
 const ARMOR = {heavy_armor: [6, .3], light_armor: [3, .2]};
 const POLLUTE = {burner_drill: 12, drill: 10, furnace: 2, steel_furnace: 4, boiler: 30, assembler: 4, assembler2: 3, pumpjack: 10, refinery: 6, chem: 4, electric_furnace: 1, assembler3: 2, centrifuge: 4};   // в минуту
-const MAXHP = {burner_drill: 150, drill: 300, furnace: 200, steel_furnace: 300, assembler: 300, assembler2: 350, chest: 100, iron_chest: 200, steel_chest: 350, boiler: 200, engine: 400, turret: 400, laser: 1000, wall: 350, splitter: 170, fast_splitter: 180, big_pole: 150, lab: 150, pump: 150, inserter: 150, pumpjack: 200, refinery: 350, chem: 300, tank: 500, electric_furnace: 350, assembler3: 400, silo: 5000, station: 250, roboport: 500, reactor: 500, beacon: 200, radar: 250, centrifuge: 350, heat_pipe: 200, exchanger: 200, turbine: 300, provider: 350, storage: 350, requester: 350, active: 350, buffer: 350, gate: 350, substation: 200, express_splitter: 190, bulk_inserter: 160, solar: 200, accumulator: 150};
+const MAXHP = {burner_drill: 150, drill: 300, furnace: 200, steel_furnace: 300, assembler: 300, assembler2: 350, chest: 100, iron_chest: 200, steel_chest: 350, boiler: 200, engine: 400, turret: 400, laser: 1000, flame_turret: 1400, arty: 2000, arty_wagon: 600, landmine: 100, wall: 350, splitter: 170, fast_splitter: 180, big_pole: 150, lab: 150, pump: 150, inserter: 150, pumpjack: 200, refinery: 350, chem: 300, tank: 500, electric_furnace: 350, assembler3: 400, silo: 5000, station: 250, roboport: 500, reactor: 500, beacon: 200, radar: 250, centrifuge: 350, heat_pipe: 200, exchanger: 200, turbine: 300, provider: 350, storage: 350, requester: 350, active: 350, buffer: 350, gate: 350, substation: 200, express_splitter: 190, bulk_inserter: 160, solar: 200, accumulator: 150};
 const maxHp = e => MAXHP[e.type] || 100, HP = 250, SAFE = 130, NCELL = 64;
 Object.assign(events, {shot() {}, boom() {}, lost() {}, hurt() {}, died() {}, found() {}});
 let nestGrid = new Map(), alive = [];
@@ -153,7 +153,7 @@ function hitFoe(o, d, raw) {
   if (nest) { S.nests.splice(S.nests.indexOf(o), 1); nestTiles(o, false); if (o.k === 'hive') { evolve(.002); S.hives++; } } else S.kills++;
 }
 function hitEnt(e, d) {
-  if (e.dead) return; e.hp = (e.hp ?? maxHp(e)) - d; events.hurt(e);
+  if (e.dead) return; if (e.pet) { if ((e.hp -= d) <= 0) e.dead = true; return; } e.hp = (e.hp ?? maxHp(e)) - d; events.hurt(e);
   if (e.hp > 0) return;
   detach(e); S.ents.splice(S.ents.indexOf(e), 1); e.dead = true; if (S.tech.construction && covered(...midE(e))) addGhost(pick(e, e.x, e.y)); events.boom(e.x + e.w / 2, e.y + e.h / 2, e.w * .6, 'fire'); events.lost(e);
 }
@@ -163,7 +163,7 @@ function hitMe(d, acid) {
   if (S.hp > 0) return;
   while (S.queue.length) cancelCraft(0);
   const inv = {}; for (const i in S.inv) if (S.inv[i] > 0) inv[i] = S.inv[i];
-  if (S.mag) { inv[S.mag.i] = (inv[S.mag.i] || 0); S.mag = null; } S.shell = null;
+  if (S.mag) { inv[S.mag.i] = (inv[S.mag.i] || 0); S.mag = null; } S.shell = S.rkt = S.flame = null;
   S.corpses.push({x: S.me.x, y: S.me.y, inv}); S.inv = {pistol: 1, mag: 10}; S.hp = HP;
   Object.assign(S.me, freeSpot(.5, .5)); for (const f of S.foes) { f.tg = null; f.mad = 0; } events.died();
 }
@@ -174,7 +174,9 @@ function nearestFoe(x, y, r) {
   return b;
 }
 // Оружие: выбранное игроком, а если к нему нет патронов, то первое, к которому они есть
-const loads = g => GUNS[g].shot ? SHELLS : AMMO, slotFor = g => GUNS[g].shot ? 'shell' : 'mag', ammoFor = g => Object.keys(loads(g)).find(i => S.inv[i] > 0) || (S[slotFor(g)]?.n ? S[slotFor(g)].i : null);
+const loads = g => GUNS[g].set || (GUNS[g].shot ? SHELLS : AMMO), slotFor = g => GUNS[g].slot || (GUNS[g].shot ? 'shell' : 'mag');
+// Выбранный игроком патрон, а без выбора первый по силе. Атомная бомба летит, только если её выбрали
+const ammoFor = g => { const p = S.pick[g], s = S[slotFor(g)]; return p && S.inv[p] > 0 ? p : Object.keys(loads(g)).find(i => S.inv[i] > 0 && i !== 'nuke') || (s && s.n ? s.i : null); };
 const guns = () => Object.keys(GUNS).filter(i => S.inv[i] > 0);
 function gun() { const l = guns(), a = l.includes(S.gun) ? S.gun : l[0]; return a && !ammoFor(a) && l.find(ammoFor) || a; }
 function nextGun() { const l = guns(); if (l.length) S.gun = l[(l.indexOf(gun()) + 1) % l.length]; return S.gun; }
@@ -182,12 +184,12 @@ let gunCd = 0;
 function shoot(dt) {             // вызывается, пока нажата кнопка огня
   if (driven()) return carShoot(dt);
   gunCd -= dt; const g = gun(); if (!g) return 'Нет оружия'; const G = GUNS[g], m = slotFor(g);
-  const t = nearestFoe(S.me.x, S.me.y, G.range); if (!t) return 'Рядом нет врагов';
+  const bomb = g === 'launcher' && ammoFor(g) === 'nuke', t = bomb ? nukeTarget() : nearestFoe(S.me.x, S.me.y, G.range); if (!t) return bomb ? 'Бомбе нужно гнездо в 36–54 клетках от вас' : 'Рядом нет врагов';
   const [x, y] = mid(t), l = Math.hypot(x - S.me.x, y - S.me.y) || 1; S.me.fx = (x - S.me.x) / l; S.me.fy = (y - S.me.y) / l;
   if (gunCd > 0) return null;
-  if (!S[m] || !S[m].n) { const i = Object.keys(loads(g)).find(i => S.inv[i] > 0); if (!i) return 'Кончились патроны'; S.inv[i]--; S[m] = {i, n: MAGSIZE}; }
+  if (!S[m] || !S[m].n) { const i = ammoFor(g); if (!i || !(S.inv[i] > 0)) return G.set === ROCKETS && S.inv.nuke > 0 ? 'Остались только атомные бомбы: выберите их в инвентаре' : 'Кончились патроны'; S.inv[i]--; S[m] = {i, n: G.clip || MAGSIZE}; }
   S[m].n--; gunCd = Math.max(gunCd, -dt) + 1 / G.rate / rateUp();
-  if (G.shot) scatter(Math.atan2(y - S.me.y, x - S.me.x), G, SHELLS[S[m].i]); else { events.shot(S.me.x + S.me.fx * .5, S.me.y - .45, x, y, 'gun'); hitFoe(t, AMMO[S[m].i] * dmgUp()); } return null;
+  if (G.set) fireSpecial(g, t, S[m].i); else if (G.shot) scatter(Math.atan2(y - S.me.y, x - S.me.x), G, SHELLS[S[m].i]); else { events.shot(S.me.x + S.me.fx * .5, S.me.y - .45, x, y, 'gun'); hitFoe(t, AMMO[S[m].i] * dmgUp()); } return null;
 }
 function scatter(a, G, [n, dmg]) {      // каждая дробина летит по своему лучу до первого врага
   const {x, y} = S.me, d = dmg * G.shot * dmgUp(); events.sfx('blast');
@@ -200,7 +202,7 @@ function scatter(a, G, [n, dmg]) {      // каждая дробина лети�
 function grenade() {
   const t = nearestFoe(S.me.x, S.me.y, 15); if (!(S.inv.grenade > 0)) return 'Нет гранат'; if (!t) return 'Рядом нет врагов';
   const [x, y] = mid(t); S.inv.grenade--; events.shot(S.me.x, S.me.y - .4, x, y, 'nade'); events.boom(x, y, 4, 'fire');
-  for (const o of [...S.foes, ...S.nests]) { const [p, q] = mid(o); if (Math.hypot(p - x, q - y) < 6.5) hitFoe(o, 35, true); } return null;
+  for (const o of [...S.foes, ...S.nests]) { const [p, q] = mid(o); if (Math.hypot(p - x, q - y) < 6.5) hitFoe(o, 35 * boomUp(), true); } return null;
 }
 function tickTurret(e) {
   e.cd = (e.cd || 0) - DT; e.stat = '';
@@ -214,19 +216,20 @@ function tickLaser(e) {      // 800 кДж на выстрел, без цели 
   if ((S.t + e.x) % 6 === 0 || (e.tg && e.tg.dead)) e.tg = nearestFoe(e.x + 1, e.y + 1, 24);
   const aim = e.tg && !e.tg.dead, v = e.net ? e.net.sat : 0; e.use = (aim ? 1200 : 24) * DT; e.on = v > 0; e.stat = v ? '' : 'power'; e.cd = Math.max(0, (e.cd || 0) - DT * v); if (!v || !aim) return;
   const [x, y] = mid(e.tg); e.aim = Math.atan2(y - e.y - 1, x - e.x - 1);
-  if (e.cd <= 0) { e.cd = 1 / 1.5; events.shot(e.x + 1 + Math.cos(e.aim) * .7, e.y + .7 + Math.sin(e.aim) * .7, x, y, 'laser'); hitFoe(e.tg, 20, true); }
+  if (e.cd <= 0) { e.cd = 1 / 1.5 / laserRate(); events.shot(e.x + 1 + Math.cos(e.aim) * .7, e.y + .7 + Math.sin(e.aim) * .7, x, y, 'laser'); hitFoe(e.tg, 20 * laserUp(), true); }
 }
 
 // ---------- жуки ----------
 const distEnt = (f, e) => Math.hypot(Math.max(e.x - f.x, 0, f.x - e.x - e.w), Math.max(e.y - f.y, 0, f.y - e.y - e.h));
 function think(f) {              // выбор цели, несколько раз в секунду
+  const lure = S.pets.length ? lureFor(f) : null; if (lure) { f.tg = lure; return; }
   const m = Math.hypot(S.me.x - f.x, S.me.y - f.y), home = Math.hypot(S.me.x - f.hx, S.me.y - f.hy);
   if (m < (f.mad > 0 ? 40 : 14) && (f.m !== 'i' || home < 45)) { f.tg = S.me; return; }
   if (f.tg === S.me) f.tg = null;
   if (f.m !== 'a') return;
   if (f.tg && !f.tg.dead) return; f.tg = null;
   let b = null, bd = f.path && f.path.length > 1 ? 14 : 30;
-  for (const e of S.ents) { if (e.type === 'rail') continue; const mil = /^(turret|laser)$/.test(e.type); if (!mil && f.path && f.path.length > 1) continue; const d = distEnt(f, e) - (mil ? 10 : POLLUTE[e.type] ? 5 : 0); if (d < bd) { bd = d; b = e; } }
+  for (const e of S.ents) { if (e.type === 'rail' || e.type === 'landmine') continue; const mil = /^(turret|laser|flame_turret|arty)$/.test(e.type); if (!mil && f.path && f.path.length > 1) continue; const d = distEnt(f, e) - (mil ? 10 : POLLUTE[e.type] ? 5 : 0); if (d < bd) { bd = d; b = e; } }
   f.tg = b;
   if (!b && !(f.path && f.path.length)) f.idle = (f.idle || 0) + 1;      // цель пропала: ищем новую или уходим
   if (f.idle > 3) { f.idle = 0; let t = null, d0 = 200; for (const e of S.ents) if (POLLUTE[e.type]) { const d = distEnt(f, e); if (d < d0) { d0 = d; t = e; } } f.path = t && landPath(f.x, f.y, t.x, t.y); if (!f.path) f.dead = true; }
@@ -246,7 +249,7 @@ function tickFoe(f) {
   } else if (f.path && f.path.length) { [gx, gy] = f.path[0]; if (Math.hypot(gx - f.x, gy - f.y) < 1.5) { f.path = f.path.slice(1); return; } }
   else if (f.m === 'e') return foundNest(f);
   else if (f.m === 'i' && Math.hypot(f.hx - f.x, f.hy - f.y) > 7) { gx = f.hx; gy = f.hy; } else { f.go = false; return; }
-  const a = Math.atan2(gy - f.y, gx - f.x), st = F.v * DT; f.go = true; f.side = f.side || (Math.random() < .5 ? 1 : -1);
+  const a = Math.atan2(gy - f.y, gx - f.x), st = F.v * DT * (f.slow > 0 ? .25 : 1); f.go = true; f.side = f.side || (Math.random() < .5 ? 1 : -1);
   for (const o of [0, .6, 1.2, 1.7, -.6, -1.2, -1.7, 2.4]) {
     const b = a + o * f.side, x = f.x + Math.cos(b) * st, y = f.y + Math.sin(b) * st, p = Math.floor(x + Math.cos(b) * F.r), q = Math.floor(y + Math.sin(b) * F.r);
     if (tile(p, q).water && !tile(Math.floor(f.x), Math.floor(f.y)).water) continue;
@@ -262,7 +265,7 @@ function tickNests() {
     if (n.hp < NEST[n.k].hp) n.hp = Math.min(NEST[n.k].hp, n.hp + 1.2 / 5);
     if (n.k !== 'hive') {
       n.cd = (n.cd || 0) - .2; if (n.cd > 0) continue; let t = d < NEST[n.k].range ? S.me : null;
-      if (!t) for (const e of S.ents) if (e.type !== 'rail' && distEnt({x, y}, e) < NEST[n.k].range) { t = e; break; }
+      if (!t) for (const e of S.ents) if (e.type !== 'rail' && e.type !== 'landmine' && distEnt({x, y}, e) < NEST[n.k].range) { t = e; break; }
       if (t) { const p = t === S.me ? t.x : t.x + t.w / 2, q = t === S.me ? t.y : t.y + t.h / 2; n.a = Math.atan2(q - y, p - x); n.cd = 2; events.shot(x, y - .8, p, q, 'acid'); if (t === S.me) hitMe(NEST[n.k].dmg, true); else hitEnt(t, NEST[n.k].dmg); }
     } else if (d < 50) {
       n.cd = (n.cd ?? 1) - .2; if (n.cd > 0) continue; n.cd = 6 - 3.5 * S.evo;

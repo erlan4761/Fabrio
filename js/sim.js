@@ -246,7 +246,7 @@ function rotateEnt(e) {
 // ---------- персонаж ----------
 // Через мелочь (ленты, трубы, столбы, манипуляторы) можно перешагнуть, крупное обходим
 let REACH = 10;                   // в творческом режиме руки достают куда угодно
-const WALK = 6.5, DIG = 3, STEP_OVER = /belt|under|splitter|pipe|^pole|^medium|inserter|lamp|rail|gate|signal/, R = .24;
+const WALK = 6.5, DIG = 3, STEP_OVER = /belt|under|splitter|pipe|^pole|^medium|inserter|lamp|rail|gate|signal|landmine/, R = .24;
 function solid(x, y) {
   const a = Math.floor(x), b = Math.floor(y), t = tile(a, b), e = entAt(a, b);
   return !!t.water || inWreck(a, b) || nestGrid.has(K(a, b)) || (e && !STEP_OVER.test(e.type)) || (t.tree > 0 && Math.hypot(x - a - .5, y - b - .5) < .38);
@@ -288,7 +288,7 @@ function findPath(near) {
 const FUEL = i => ITEMS[i].fuel;
 const slotRoom = (s, i, max) => !s || s.n === 0 ? max : s.i === i ? Math.max(0, max - s.n) : 0;
 function room(e, i, hand) {      // сколько предмета i примет постройка; hand — руками или прямо из бура, до полной стопки
-  const b = BUILD[e.type]; if (e.type === 'inf_chest') return LOTS;
+  const b = BUILD[e.type]; if (e.type === 'inf_chest') return LOTS; if (e.type === 'arty_wagon' && i !== 'arty_shell') return 0;
   if (KD(e.type) === 'chest') {
     let used = 0; for (const q in e.inv) used += Math.ceil(e.inv[q] / ITEMS[q].stack);
     const st = ITEMS[i].stack, n = e.inv[i] || 0;
@@ -298,6 +298,7 @@ function room(e, i, hand) {      // сколько предмета i приме
   if (b.burner && FUEL(i)) r = slotRoom(e.fuel, i, hand ? 50 : 5);
   if (KD(e.type) === 'furnace' && SMELT[i] && (!SMELT[i].tech || S.tech[SMELT[i].tech])) r = slotRoom(e.in, i, hand ? 50 : Math.max(6, SMELT[i].need * 2));
   if (e.type === 'turret' && AMMO[i]) r = slotRoom(e.ammo, i, hand ? 100 : 10);
+  if (e.type === 'arty' && i === 'arty_shell') r = slotRoom(e.ammo, i, hand ? 100 : 5);
   if (e.type === 'roboport') r = BOTS.includes(i) ? Math.max(0, (hand ? 350 : 50) - (e.bag[i] || 0)) : i === 'repair' ? Math.max(0, (hand ? 200 : 20) - (e.bag.repair || 0)) : 0;
   if (e.type === 'lab' && PACKS.includes(i)) r = Math.max(0, (hand ? 200 : 4) - (e.inp[i] || 0));
   if (isAsm(e.type) && e.rec && RECIPES[e.rec].in[i]) r = Math.max(0, RECIPES[e.rec].in[i] * (hand ? 20 : RECIPES[e.rec].in[i] >= 40 ? 2 : 3) - (e.inp[i] || 0));
@@ -310,7 +311,7 @@ function put(e, i, n) {
   else if (e.bag) e.bag[i] = (e.bag[i] || 0) + n;
   else if (e.type === 'silo' && i === 'satellite') e.sat = 1;
   else if (e.inp) e.inp[i] = (e.inp[i] || 0) + n;
-  else { const s = e.type === 'turret' ? 'ammo' : e.type === 'reactor' ? 'cell' : BUILD[e.type].burner && FUEL(i) ? 'fuel' : 'in'; if (e[s] && e[s].n) e[s].n += n; else e[s] = {i, n}; }
+  else { const s = e.type === 'turret' || e.type === 'arty' ? 'ammo' : e.type === 'reactor' ? 'cell' : BUILD[e.type].burner && FUEL(i) ? 'fuel' : 'in'; if (e[s] && e[s].n) e[s].n += n; else e[s] = {i, n}; }
 }
 function takeOne(e, ok, x, y) {
   if (isLane(e)) {
@@ -682,7 +683,7 @@ function tick() {
   }
   tickPower();
   tickTrains(); tickBots();
-  tickWar();
+  tickWar(); tickArms();
   if (flight) tickFlight();
   const q = S.queue[0];
   if (q && (q.left -= DT) <= 0) { S.queue.shift(); for (const i in q.get) give(i, q.get[i]); for (const i in q.mk) made(i, q.mk[i]); events.sfx('craft'); }
@@ -694,7 +695,7 @@ function tick() {
 function resetWorld() { grid = new Map(); chunks = new Map(); cells = new Map(); nets = new Map(); steamNets = null; heatNets = []; flight = null; dirty = true; start = startPatches(); }
 function newGame(seed, creative) {
   S = {seed: seed ?? Math.floor(Math.random() * 1e9), t: 0, ents: [], wires: [], inv: {burner_drill: 1, furnace: 1, iron_plate: 8, wood: 2}, made: {}, auto: {}, queue: [], mined: new Map(), wells: new Map(), goal: 0, tech: {}, rq: [], rp: {}, mode: S?.mode || 1, wreck: true, lv: {}, cam: {x: 0, y: 0, z: 34}, creative: creative ? 1 : 0};
-  nestGrid = new Map(); floorInit({}); resetWorld(); warInit({}); trainInit({}); robotInit({}); carInit({}); S.ground = new Map(); if (creative) S.war = false; creativeInit(); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
+  nestGrid = new Map(); floorInit({}); resetWorld(); warInit({}); armsInit({}); trainInit({}); robotInit({}); carInit({}); S.ground = new Map(); if (creative) S.war = false; creativeInit(); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
 }
 const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt', 'hp', 'ammo', 'rounds', 'rk', 'fl', 'mods', 'bonus', 'parts', 'charge', 'con', 'no', 'bag', 'req', 'mark', 'out2', 'cell', 'sat', 'auto', 'temp', 'near', 'po', 'pi', 'flt', 'lim', 'many', 'only', 'not'];
 function packEnt(e) {
@@ -712,12 +713,12 @@ function saveData() {
   if (steamNets) for (const n of steamNets) for (const e of n.members) e.st = Math.round(n.pool / n.members.length);
   const ents = S.ents.map(packEnt);
   const {seed, t, made, auto, queue, goal, cam, mode, me, wreck, tech, rq, rp, wins, wonAt, sats} = S;
-  return JSON.stringify({lv: S.lv, ground: [...S.ground], ...warSave(), ...trainSave(), ...carSave(), ...floorSave(), ...robotSave(), v: 1, at: Date.now(), seed, t, inv: S.creative ? {} : S.inv, creative: S.creative ? 1 : undefined, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, wins, wonAt, sats, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], wells: [...S.wells], ents});
+  return JSON.stringify({lv: S.lv, ground: [...S.ground], ...warSave(), ...armsSave(), ...trainSave(), ...carSave(), ...floorSave(), ...robotSave(), v: 1, at: Date.now(), seed, t, inv: S.creative ? {} : S.inv, creative: S.creative ? 1 : undefined, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, wins, wonAt, sats, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], wells: [...S.wells], ents});
 }
 function loadData(str) {
   const o = JSON.parse(str); if (o.v !== 1) throw new Error('version');
   S = {...o, wires: [], mined: new Map(o.mined), wells: new Map(o.wells || []), ents: []};
-  S.lv = o.lv || {}; floorInit(o); resetWorld(); warInit(o); trainInit(o); robotInit(o); carInit(o); S.ground = new Map(o.ground || []);
+  S.lv = o.lv || {}; floorInit(o); resetWorld(); warInit(o); armsInit(o); trainInit(o); robotInit(o); carInit(o); S.ground = new Map(o.ground || []);
   for (const s of o.ents) {
     if (!BUILD[s.type]) continue;
     const e = unpackEnt(s);
