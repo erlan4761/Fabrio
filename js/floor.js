@@ -10,7 +10,8 @@ function floorWhy(type, x, y) {
   if (type === 'landfill') return !wet ? 'Насыпь кладут на воду' : e ? 'Здесь стоит насос' : null;
   return wet ? 'На воде нужна насыпь' : inWreck(x, y) ? 'Здесь лежат обломки модуля' : nestGrid.has(K(x, y)) ? 'Здесь гнездо жуков' : floorAt(x, y) === type ? 'Здесь это уже лежит' : null;
 }
-function redraw(x, y) { const l = new Set(); for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) l.add(tile(x + i, y + j).c); for (const c of l) { c.map = c.nt = undefined; events.chunk(c); } }
+// Насыпь сглаживает берег на несколько клеток вокруг, поэтому перерисовываются и соседние куски карты
+function redraw(x, y) { const l = new Set(); for (let j = -4; j < 5; j += 4) for (let i = -4; i < 5; i += 4) l.add(tile(x + i, y + j).c); for (const c of l) { c.map = c.nt = undefined; events.chunk(c); } }
 function wetTile(x, y, on) { const t = tile(x, y); t.c.water[t.n] = on ? 1 : 0; if (on) S.fill.delete(K(x, y)); else S.fill.add(K(x, y)); redraw(x, y); }
 function putFloor(type, x, y) {
   const why = floorWhy(type, x, y); if (why) return why; if (!(S.inv[type] > 0)) return 'Закончилось: ' + ITEMS[type].n.toLowerCase();
