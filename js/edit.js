@@ -34,7 +34,7 @@ function doRotate(e) {
 }
 function doRecipe(e, r) {
   if (e.rec === r) return false;
-  note({k: 'recipe', type: e.type, x: e.x, y: e.y, rec: e.rec}); setRecipe(e, r); events.sfx('set', ...midOf(e)); return true;
+  note({k: 'recipe', type: e.type, x: e.x, y: e.y, rec: e.rec}); delete e.will; setRecipe(e, r); events.sfx('set', ...midOf(e)); return true;
 }
 
 // ---------- копирование рецепта ----------

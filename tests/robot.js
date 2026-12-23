@@ -31,4 +31,4 @@ delete q.inv.iron_plate;const t1=all();run(3);removeEnt(p);run(1);ok(!S.bots.len
 {base();P('roboport',50,0);P('requester',55,3);run(.1);ok(botNets.length===1&&botNets[0].ports.length===2&&botNets[0].chests.length===3,'две станции в одной сети')}
 {fresh();const o=JSON.parse(saveData());for(const k of ['prints','ghosts','bots','trains'])delete o[k];loadData(JSON.stringify(o));run(1);ok(S.ghosts.size===0&&!S.bots.length,'старое сохранение открывается')}
 `;
-globalThis.process=process;vm.runInThisContext(['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','pack','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);
+globalThis.process=process;vm.runInThisContext(['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','pack','creative','bookdata','book'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);

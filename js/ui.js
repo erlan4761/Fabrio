@@ -130,11 +130,11 @@ function upHTML() {
   return `<p class="dim2">Выберите, чем заменить старое. Крестик оставляет как есть.</p>${rows || '<p>Пока открыт только первый уровень построек. Следующие даёт наука.</p>'}<div class="row">${rows ? '<button data-a="up" class="go">Обвести участок</button>' : ''}<button data-page="">Назад</button></div><p class="dim2">Рядом с вами постройки меняются сразу, с тем же содержимым и настройками. Дальние отмечаются, их заменят роботы.</p>`;
 }
 function plansHTML() {
-  if (ui.page === 'ask') return askHTML(S.wants); if (ui.page === 'up') return upHTML();
+  if (ui.page in BOOKPAGES) return bookHTML(); if (ui.page === 'ask') return askHTML(S.wants); if (ui.page === 'up') return upHTML();
   const m = {}; for (const g of S.ghosts.values()) m[g.type] = (m[g.type] || 0) + 1;
-  return `<div class="mlist"><button data-a="grab" class="go">Скопировать участок</button><button data-page="up">Улучшить участок</button><button data-a="raze">Снести участок</button></div>
+  return `<div class="mlist"><button data-page="book" class="go">Книга чертежей: весь завод до ракеты</button><button data-page="imp">Вставить чертёж из Factorio</button><button data-a="grab">Скопировать участок</button><button data-page="up">Улучшить участок</button><button data-a="raze">Снести участок</button></div>
   ${S.ghosts.size ? `<h3>Ждут постройки: ${S.ghosts.size}</h3>${partsOf(m)}<p class="dim2">Красным отмечено то, чего не хватает в инвентаре.</p><div class="row"><button data-a="noghost">Убрать призраков</button></div>` : ''}
-  <h3>Сохранённые чертежи</h3>${S.prints.map((p, k) => `<div class="rec"><button class="pic" data-pu="${k}" aria-label="Поставить чертёж ${k + 1}">${picOf(p)}</button><div class="t"><strong>Чертёж ${k + 1}, ${p.w} на ${p.h}</strong>${partsOf(needs(p))}</div><button data-pd="${k}" class="ic" aria-label="Удалить чертёж ${k + 1}">${CROSS}</button></div>`).join('') || '<p class="dim2">Скопируйте участок и нажмите «Сохранить», чтобы чертёж остался здесь.</p>'}
+  <h3>Сохранённые чертежи</h3>${S.prints.map((p, k) => `<div class="rec"><button class="pic" data-pu="${k}" aria-label="Поставить чертёж ${k + 1}">${picOf(p)}</button><div class="t"><strong>${p.name ? safe(p.name) : `Чертёж ${k + 1}, ${p.w} на ${p.h}`}</strong>${partsOf(needs(p))}</div><button data-pd="${k}" class="ic" aria-label="Удалить чертёж ${k + 1}">${CROSS}</button></div>`).join('') || '<p class="dim2">Скопируйте участок и нажмите «Сохранить», чтобы чертёж остался здесь.</p>'}
   ${S.tech.logistic_bots ? `<h3>Роботы приносят мне</h3><p class="dim2">Работает в оранжевой зоне дронстанции, вещи берутся из сундуков снабжения и хранилищ.</p>${wantHTML(S.wants)}` : ''}`;
 }
 function portHTML(e) {
@@ -244,7 +244,7 @@ cv.addEventListener('wheel', e => { e.preventDefault(); if (playing) zoomAt(px(e
 for (const t of ['gesturestart', 'dblclick']) document.addEventListener(t, e => e.preventDefault());
 document.addEventListener('touchmove', e => { if (!e.target.closest('.scroll')) e.preventDefault(); }, {passive: false});
 const keys = new Set(); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
-addEventListener('keydown', e => { if (!playing) return; if (e.target.id === 'say') { if (e.key === 'Enter') { logicClick('y', ui.sel); drawSheet(true); } return; } if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); undoLast(); return; } keys.add(e.code); if (e.key === 'Alt') { e.preventDefault(); if (!e.repeat) flipInfo(true); } if (e.code === 'KeyR') turn(); if (e.code === 'Escape' || e.code === 'KeyQ') { setBuild(null); closeSheet(); } if (e.code === 'KeyE') openSheet('craft'); if (e.code === 'KeyM') openSheet('map'); if (e.code === 'KeyB') openSheet('plans'); if (e.code === 'KeyP') openSheet('stat'); if (e.code === 'Space') e.preventDefault(); });
+addEventListener('keydown', e => { if (!playing || e.target.tagName === 'TEXTAREA') return; if (e.target.id === 'say') { if (e.key === 'Enter') { logicClick('y', ui.sel); drawSheet(true); } return; } if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); undoLast(); return; } keys.add(e.code); if (e.key === 'Alt') { e.preventDefault(); if (!e.repeat) flipInfo(true); } if (e.code === 'KeyR') turn(); if (e.code === 'Escape' || e.code === 'KeyQ') { setBuild(null); closeSheet(); } if (e.code === 'KeyE') openSheet('craft'); if (e.code === 'KeyM') openSheet('map'); if (e.code === 'KeyB') openSheet('plans'); if (e.code === 'KeyP') openSheet('stat'); if (e.code === 'Space') e.preventDefault(); });
 function scrapWreck() { if (!bagFits(SCRAP)) return refuse(FULLBAG); breakWreck(); play('remove'); toast('Обломки разобраны, материалы в инвентаре'); }
 function digging(dt) {
   if (S.drive) { ui.mine = null; if (g1 && g1.dig) { g1.dig = null; g1.moved = true; } return; }      // из машины не копают
@@ -645,7 +645,7 @@ function drawSheet(force) {
   } else if (ui.sheet === 'sci') {
     t = 'Исследования'; h = sciHTML();
   } else if (ui.sheet === 'plans') {
-    t = ui.page === 'up' ? 'Улучшение' : ui.page ? 'Что приносить' : 'Чертежи'; h = plansHTML();
+    t = ui.page in BOOKPAGES ? BOOKPAGES[ui.page] || PAGES[ui.bp][0] : ui.page === 'up' ? 'Улучшение' : ui.page ? 'Что приносить' : 'Чертежи'; h = plansHTML();
   } else if (ui.sheet === 'map') {
     t = 'Карта'; h = `<canvas id="map"></canvas><div class="row"><button data-z=".7">Дальше</button><button data-z="1.45">Ближе</button>${S.inv.arty_remote > 0 && (has('arty') || S.trains.some(t => t.cars.some(c => c.type === 'arty_wagon'))) ? `<button data-a="aim" class="${ui.aim === true ? 'on' : ''}">Прицел</button>${S.aims.length ? `<button data-a="unaim">Отменить цели: ${S.aims.length}</button>` : ''}` : ''}${S.inv.spider_remote > 0 ? spiders().map((c, k, l) => `<button data-spi="${c.id}" class="${ui.aim === c.id ? 'on' : ''}">Паукотрон${l.length > 1 ? ' ' + (k + 1) : ''}</button>`).join('') : ''}</div><p class="legend"><span><i style="background:#fff"></i>вы</span><span><i style="background:#f0562e"></i>обломки</span><span><i style="background:#ff2f5e"></i>гнёзда и жуки</span><span><i style="background:#d82814aa"></i>дым завода</span><span><i style="background:#6eff3c"></i>уран</span><span><i style="background:#1a0f1f;box-shadow:0 0 0 2px #c79be0"></i>нефть</span></p><p class="dim2">${S.war ? `Дым притягивает жуков. Развитие жуков: ${Math.round(S.evo * 100)}%, убито ${S.kills}, гнёзд уничтожено ${S.hives}.` : 'Враги выключены в меню.'}</p>`;
   } else if (ui.sheet === 'car') {
@@ -715,6 +715,7 @@ addEventListener('pointermove', e => { if (grHeld || (e.pointerType === 'mouse' 
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { grHeld = false; });
 $('body').addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b) return; const q = b.dataset, e = ui.sel; held = false;
+  if (q.bk || q.bi || q.ba) return bookClick(q);
   if (q.lg && e) { logicClick(q.lg, e); bar(); drawSheet(true); return; }
   if (ui.sheet === 'car') { carClick(q); bar(); if (ui.sheet) drawSheet(true); return; }
   if (ui.sheet === 'suit') { suitClick(q); bar(); if (ui.sheet) drawSheet(true); return; }
