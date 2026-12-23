@@ -92,7 +92,7 @@ def layout(name):
 def shoot_sheet(name, out):
     w, h, cols, F, sx, sy, TW, TH, flat = layout(name); reset(3)
     for i, f in enumerate(F): random.seed(3); W.put(f, (i % cols + .5) * sx - TW / 2, TH / 2 - (i // cols + .5) * sy)
-    shoot(f'{out}/{name}.png', TW, TH, px=SCALE.get(name, C), pad=0, up=0, samples=16, shadow=not flat)
+    shoot(f'{out}/{name}.png', TW, TH, px=SCALE.get(name, C), pad=0, up=0, samples=16, shadow=not flat and name not in ('bots', 'rocket'))
 
 
 def pack(out):

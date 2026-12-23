@@ -224,7 +224,7 @@ function tickLaser(e) {      // 800 кДж на выстрел, без цели 
   if ((S.t + e.x) % 6 === 0 || (e.tg && e.tg.dead)) e.tg = nearestFoe(e.x + 1, e.y + 1, 24);
   const aim = e.tg && !e.tg.dead, v = e.net ? e.net.sat : 0; e.use = (aim ? 1200 : 24) * DT; e.on = v > 0; e.stat = v ? '' : 'power'; e.cd = Math.max(0, (e.cd || 0) - DT * v); if (!v || !aim) return;
   const [x, y] = mid(e.tg); e.aim = Math.atan2(y - e.y - 1, x - e.x - 1);
-  if (e.cd <= 0) { e.cd = 1 / 1.5 / laserRate(); events.shot(e.x + 1 + Math.cos(e.aim) * .7, e.y + .7 + Math.sin(e.aim) * .7, x, y, 'laser'); hitFoe(e.tg, 20 * laserUp(), true); }
+  if (e.cd <= 0) { e.cd = 1 / 1.5 / laserRate(); events.shot(e.x + 1 + Math.cos(e.aim) * 1.13, e.y + .2 + Math.sin(e.aim) * 1.13, x, y, 'laser'); hitFoe(e.tg, 20 * laserUp(), true); }
 }
 
 // ---------- жуки ----------

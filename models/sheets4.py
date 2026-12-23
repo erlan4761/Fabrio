@@ -14,7 +14,7 @@ def add(S, TOP, SCALE):
     def new(n, w, h, cols, L, top=0, c=96): S[n] = (w, h, cols, L); TOP[n] = top; SCALE[n] = c
     new('silo', 9, 9, 4, [lambda: Z.silo(0, None)] + [lambda k=k: Z.silo(0, k / ARMS) for k in range(ARMS)], 2.8, 72)
     new('rocket', 3, 3, 1, [lambda: Z.rocket(.2)], 4.2, 72)
-    new('station', 2, 2, 1, [Z.booth], .5); new('beam', 6.4, 6.4, 2, [lambda d=d: Z.beam(d) for d in range(4)], 1, 80); new('slab', 2, 2, 2, [Z.slab, lambda: Z.slab(True)])
+    new('station', 2, 2, 1, [Z.booth], .5); new('beam', 6.4, 6.4, 2, [lambda d=d: Z.beam(d) for d in range(4)], 1.9, 80); new('slab', 2, 2, 2, [Z.slab, lambda: Z.slab(True)])
     new('signals', 1, 1, 2, [lambda c=c: Z.signal(c, -1) for c in (False, True)], 1); new('laser_base', 2, 2, 1, [Z.laser_base]); new('laser_head', 2, 2, 6, [lambda k=k: Z.laser_head(k / 24 * math.tau) for k in range(24)], .3)
     new('bots', 1.2, 1.2, 8, [lambda n=n, t=t, d=d: stand(f'{n}{t}', lambda: Z.bot(n, t * .5), face(d, 8)) for n in ('log', 'con') for t in range(2) for d in range(8)], .2)
     new('roboport', 4, 4, 3, [lambda k=k: Z.roboport(k / 4 * 1.1, False) for k in range(5)], .3, 88)

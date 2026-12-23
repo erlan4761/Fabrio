@@ -200,7 +200,7 @@ function drawPlan(g, l, ox, oy, alpha = .55) {
 }
 function planPic(p) { const n = 120, c = canvas(n, n), g = c.getContext('2d'), z = Math.min(n / (p.w + .4), n / (p.h + .4), 40); g.setTransform(z, 0, 0, z, (n - p.w * z) / 2, (n - p.h * z) / 2); drawPlan(g, p.l, 0, 0, .95); return c.toDataURL(); }
 function drawBots(g, x0, y0, x1, y1, now) {
-  for (const b of S.bots) { if (b.x < x0 - 1 || b.x > x1 + 1 || b.y < y0 - 1 || b.y > y1 + 2) continue; const y = b.y - .8 + Math.sin(now / 160 + b.far) * .04; g.fillStyle = 'rgba(20,14,8,.28)'; g.beginPath(); g.ellipse(b.x + .15, b.y + .1, .26, .13, 0, 0, TAU); g.fill(); for (const i in b.hold) { g.drawImage(itemIcon(i), b.x - .2, y + .12, .4, .4); break; } g.drawImage(itemIcon(b.k), b.x - .42, y - .42, .84, .84); }
+  for (const b of S.bots) { if (b.x < x0 - 1 || b.x > x1 + 1 || b.y < y0 - 1 || b.y > y1 + 2) continue; const y = b.y - .8 + Math.sin(now / 160 + b.far) * .04; g.fillStyle = 'rgba(20,14,8,.28)'; g.beginPath(); g.ellipse(b.x + .15, b.y + .1, .26, .13, 0, 0, TAU); g.fill(); for (const i in b.hold) { g.drawImage(itemIcon(i), b.x - .2, y + .12, .4, .4); break; } if (!MODELS.bot?.(g, b, now, y)) g.drawImage(itemIcon(b.k), b.x - .42, y - .42, .84, .84); }
 }
 // Зоны дронстанций: строительная зелёная, логистическая оранжевая
 function drawZones(g, l) { for (const [q, c] of [[CONS, '90,220,120'], [LOGI, '255,160,60']]) { g.fillStyle = `rgba(${c},.1)`; g.strokeStyle = `rgba(${c},.7)`; g.lineWidth = .1; for (const p of l) { g.fillRect(p.x + 2 - q, p.y + 2 - q, q * 2, q * 2); g.strokeRect(p.x + 2 - q, p.y + 2 - q, q * 2, q * 2); } } }
@@ -541,7 +541,7 @@ function drawFlight(g, now) {
   for (let k = 0; k < 26; k++) { const q = (t * .7 + k / 26) % 1, a = k * 2.4; if (t < q) continue; g.globalAlpha = (1 - q) * .55 * Math.max(0, 1 - (t - 6) / 4); circ(g, e.x + 4.5 + Math.cos(a) * q * 6, e.y + 6 + Math.sin(a) * q * 2.6, .5 + q * 1.5, k % 3 ? '#e6e0d4' : '#b8ada0'); }
   g.globalAlpha = 1; g.save(); g.translate(x, y);
   if (t > .8) { const f = Math.min(1, t - .8) * (.85 + .15 * Math.sin(now / 30)); for (const [w, h, c] of [[.8, 4, '#ff6a21'], [.55, 2.9, '#ffb03a'], [.3, 1.8, '#fff3c0']]) { g.fillStyle = c; g.beginPath(); g.moveTo(-w, -.1); g.quadraticCurveTo(-w, h * f * .6, 0, h * f); g.quadraticCurveTo(w, h * f * .6, w, -.1); g.fill(); } }
-  rocketShape(g); g.restore();
+  MODELS.rocket?.(g) || rocketShape(g); g.restore();
 }
 // ---------- персонаж: скафандр и рюкзак ----------
 const wreckSprite = () => sprite('wreck', WRECK.w, WRECK.h, g => {
@@ -571,6 +571,7 @@ const lerp = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
 events.chunk = c => { c.painted = false; };
 
 // ---------- жуки, гнёзда, выстрелы ----------
+const gateMask = e => (e.open ? 1 : 0) + ([0, 2].some(q => /^(wall|gate)$/.test(entAt(e.x, e.y + DY[q])?.type)) && ![1, 3].some(q => /^(wall|gate)$/.test(entAt(e.x + DX[q], e.y)?.type)) ? 2 : 0);      // открыты ли ворота и вверх ли идёт стена
 const wallMask = e => { let m = 0; for (let q = 0; q < 4; q++) { const o = entAt(e.x + DX[q], e.y + DY[q]); if (o && (o.type === 'wall' || o.type === 'gate')) m |= 1 << q; } return m; };
 const bar2 = (g, x, y, w, q) => { rr(g, x - .04, y - .04, w + .08, .2, .05, '#1c1410'); rr(g, x, y, Math.max(.02, w * q), .12, .03, q > .5 ? '#8fd66a' : q > .25 ? '#ffd34d' : '#f0562e'); };
 function drawFoes(g, x0, y0, x1, y1, now) {
@@ -717,7 +718,7 @@ function drawWorld(g, W, H, dpr, now, ui) {
   for (const e of vis) if (e.type === 'rail') g.drawImage(entSprite('rail', 0, e.lk ?? links(e)), e.x - .5, e.y - .5, 3, 3);
   if (S.ground.size) for (const [k, i] of S.ground) { const [x, y] = unK(k); if (x > x0 - 1 && x < x1 && y > y0 - 1 && y < y1) g.drawImage(itemIcon(i), x + .2, y + .2, .6, .6); }
   const far = k < 48 ? 2 : 1;
-  const belts = vis.filter(isLane), rest = vis.filter(e => !isLane(e) && e.type !== 'rail').sort((a, b) => a.y + a.h - b.y - b.h), phase = v => Math.floor(S.t * DT * v * 16) % 8;
+  const belts = vis.filter(isLane), rest = vis.filter(e => !isLane(e) && e.type !== 'rail').sort((a, b) => a.y + a.h - b.y - b.h || a.x - b.x), phase = v => Math.floor(S.t * DT * v * 16) % 8;
   const tilesOf = e => e.sub ? e.sub.map((s, i) => { const [a, b] = rot(e.type, i, 0, e.d); return [s, e.x + a, e.y + b]; }) : [[e, e.x, e.y]];
   for (const e of belts) for (const [, x, y] of tilesOf(e)) drawBelt(g, e.d, e.from ?? e.d, phase(BUILD[e.type].v), tierOf(e.type), x, y, 1.01);
   for (const e of belts) for (const [seg, x, y] of tilesOf(e)) for (let s = 0; s < 2; s++) for (const o of seg.l[s]) {
@@ -727,7 +728,7 @@ function drawWorld(g, W, H, dpr, now, ui) {
   }
   atStop(e => stationMark(g, 0, 0, e.d, e.any));
   for (const e of belts) if (e.io || e.sub) { g.drawImage(entSprite(e.type, e.d, e.io || 0), e.x - .5, e.y - .5, e.w + 1, e.h + 1); if (e.sub) drawMarks(g, e); }
-  for (const e of rest) if (KD(e.type) !== 'pole') { g.drawImage(half(entSprite(e.type, BUILD[e.type].dir ? e.d : 0, /^(heat_)?pipe$|^pipe_inf$/.test(e.type) ? e.mask || 0 : e.ura ? 1 : e.type === 'station' && e.rail ? 'on' : e.type === 'wall' ? wallMask(e) : e.type === 'gate' ? (e.open ? 1 : 0) + ([0, 2].some(q => /^(wall|gate)$/.test(entAt(e.x, e.y + DY[q])?.type)) && ![1, 3].some(q => /^(wall|gate)$/.test(entAt(e.x + DX[q], e.y)?.type)) ? 2 : 0) : 0), far), e.x - .5, e.y - .5, e.w + 1, e.h + 1); drawMoving(g, e, now); }
+  for (const e of rest) if (KD(e.type) !== 'pole') { g.drawImage(half(entSprite(e.type, BUILD[e.type].dir ? e.d : 0, /^(heat_)?pipe$|^pipe_inf$/.test(e.type) ? e.mask || 0 : e.ura ? 1 : e.type === 'station' && e.rail ? 'on' : e.type === 'wall' ? wallMask(e) : e.type === 'gate' ? gateMask(e) : 0), far), e.x - .5, e.y - .5, e.w + 1, e.h + 1); drawMoving(g, e, now); }
   drawTrains(g, x0, y0, x1, y1, now, ui); atStop(e => LOOK.stop.gate(g, e.d, e.no));
   drawCars(g, x0, y0, x1, y1, now);
   for (const e of rest) if (/inserter/.test(e.type)) drawArm(g, e);
