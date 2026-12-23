@@ -184,16 +184,33 @@ function drawBots(g, x0, y0, x1, y1, now) {
 }
 // Зоны дронстанций: строительная зелёная, логистическая оранжевая
 function drawZones(g, l) { for (const [q, c] of [[CONS, '90,220,120'], [LOGI, '255,160,60']]) { g.fillStyle = `rgba(${c},.1)`; g.strokeStyle = `rgba(${c},.7)`; g.lineWidth = .1; for (const p of l) { g.fillRect(p.x + 2 - q, p.y + 2 - q, q * 2, q * 2); g.strokeRect(p.x + 2 - q, p.y + 2 - q, q * 2, q * 2); } } }
-function drawTrains(g, x0, y0, x1, y1, now) {
+// Галочка на рельсах: куда едет поезд. Угол 0 — вправо
+function chevron(g, x, y, a, s, col) { g.save(); g.translate(x, y); g.rotate(a); g.lineCap = g.lineJoin = 'round'; for (const [w, c] of [[.3, '#1c1a17'], [.16, col]]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(-s * .6, -s); g.lineTo(s * .4, 0); g.lineTo(-s * .6, s); g.stroke(); } g.restore(); }
+// Знаки станции на пути: стрелки по ходу поезда и полоса, у которой встаёт нос. x, y — угол станции
+function stationMark(g, x, y, d, any, off) {
+  if (off) return; g.save(); g.translate(x + 1, y + 1); g.rotate(d * Math.PI / 2);
+  for (const q of any ? [-1, 1] : [-1]) { rr(g, -2.8, q * .84 - .11, 1.6, .22, .05, '#1c1a17'); for (let i = 0; i < 5; i++) rr(g, -2.75 + i * .3, q * .84 - .06, .3, .12, 0, i % 2 ? '#f3efe3' : '#f0562e'); }
+  if (any) { chevron(g, -2, -.3, -Math.PI / 2, .3, '#ffd34d'); chevron(g, -2, .3, Math.PI / 2, .3, '#ffd34d'); } else for (const q of [-.2, .4]) chevron(g, -2, q, -Math.PI / 2, .34, '#ffd34d');
+  g.restore();
+}
+// Путь перед носом: у едущего поезда бегущие стрелки, у стоящего одна; у выбранного видна вся дорога
+function drawWay(g, t, ui, now) {
+  const mine = ui.sheet === 'train' && ui.train === t.id, end = t.tr.length * 2 - t.s;
+  if (t.v > .3 || (mine && t.go)) { const far = Math.min(mine ? 200 : 9, end), o = t.v > .3 ? now / 260 % 1 * 1.5 : 0; for (let q = .7 + o; q < far; q += 1.5) { const [x, y] = railPos(t, t.s + q), [a, b] = railPos(t, t.s + q - .2); if (x === a && y === b) break; g.globalAlpha = mine ? .95 : Math.min(1, (far - q) / 3 + .15); chevron(g, x, y, Math.atan2(y - b, x - a), .34, '#5cf07a'); } g.globalAlpha = 1; return; }
+  for (const k of new Set([0, t.cars.length - 1])) { const c = t.cars[k]; if (c.type !== 'loco' || (k ? !c.back : c.back && t.cars.length > 1)) continue; const p = carPos(t, k), a = p.a + (c.back ? Math.PI : 0); chevron(g, p.x + Math.cos(a) * 2.15, p.y + Math.sin(a) * 2.15, a, .34, '#5cf07a'); }
+}
+function drawTrains(g, x0, y0, x1, y1, now, ui) {
+  for (const t of S.trains) drawWay(g, t, ui, now);
   for (const t of S.trains) for (let k = t.cars.length - 1; k >= 0; k--) {
     const p = carPos(t, k), c = t.cars[k]; if (p.x < x0 - 3 || p.x > x1 + 3 || p.y < y0 - 3 || p.y > y1 + 3) continue;
     if (k) { const [a, b] = railPos(t, t.s - CARLEN * k + .3), [q, w] = railPos(t, t.s - CARLEN * k - .4); g.strokeStyle = '#1c1410'; g.lineWidth = .2; g.beginPath(); g.moveTo(a, b); g.lineTo(q, w); g.stroke(); }
-    g.save(); g.translate(p.x, p.y); g.rotate(p.a + (c.type === 'loco' && k && !t.cars.slice(0, k).some(q => q.type === 'loco') ? Math.PI : 0)); g.drawImage(carSprite(c.type), -2, -1.5, 4, 3); g.restore();
+    g.save(); g.translate(p.x, p.y); g.rotate(p.a + (c.back ? Math.PI : 0)); g.drawImage(carSprite(c.type), -2, -1.5, 4, 3); g.restore();
     if (c.type === 'wagon') { const l = Object.keys(c.inv).slice(0, 2), u = Math.cos(p.a), v = Math.sin(p.a); l.forEach((i, n) => { for (const e of l.length > 1 ? [0] : [-.62, .62]) { const o = l.length > 1 ? (n ? .62 : -.62) : e; g.drawImage(itemIcon(i), p.x + u * o - .42, p.y + v * o - .42, .84, .84); } }); }
     else if (c.type === 'arty_wagon') LOOK.gunOf(g, c, p.x, p.y, c.aim ?? p.a);
     else if (c.type === 'tanker') { if (c.liq) for (const o of [-.95, 0, .95]) { circ(g, p.x + Math.cos(p.a) * o, p.y + Math.sin(p.a) * o - .06, .13, FLUIDS[c.liq].c); } }
-    else if (t.v > .5) for (let n = 0; n < 4; n++) { const q = (now / 1100 + n / 4) % 1; g.globalAlpha = (1 - q) * .4; circ(g, p.x + Math.cos(p.a) * (.9 - q * 2.2), p.y + Math.sin(p.a) * (.9 - q * 2.2) - q * 1.3, .2 + q * .45, '#efe7da'); g.globalAlpha = 1; }
+    else if (t.v > .5) for (let n = 0; n < 4; n++) { const q = (now / 1100 + n / 4) % 1; g.globalAlpha = (1 - q) * .4; { const o = (c.back ? -.9 : .9) - q * 2.2; circ(g, p.x + Math.cos(p.a) * o, p.y + Math.sin(p.a) * o - q * 1.3, .2 + q * .45, '#efe7da'); } g.globalAlpha = 1; }
   }
+  if (Math.floor(now / 600) % 2) for (const t of S.trains) if (t.auto && !t.v && t.lost) { const p = carPos(t, headLoco(t)); circ(g, p.x, p.y, .62, '#fff'); circ(g, p.x, p.y, .53, '#d8351c'); rr(g, p.x - .08, p.y - .34, .16, .4, .04, '#fff'); circ(g, p.x, p.y + .24, .1, '#fff'); }      // поезд не может ехать: причина в его окне
 }
 // Машина и танк смотрят вправо, центр в нуле; aim — поворот оружия относительно корпуса
 function drawAuto(g, k, aim, me) {
@@ -587,7 +604,7 @@ function drawMap(cv, z, ox, oy) {      // ox, oy: сдвиг карты паль
   for (const c of S.corpses) { g.strokeStyle = '#fff'; g.lineWidth = 2; const x = X(c.x), y = Y(c.y); g.beginPath(); g.moveTo(x - 4, y - 4); g.lineTo(x + 4, y + 4); g.moveTo(x + 4, y - 4); g.lineTo(x - 4, y + 4); g.stroke(); }
   for (const e of S.ghosts.values()) if (on(e.x, e.y, 9)) { const [w, h] = dims(e.type, e.d); g.fillStyle = '#5aa8ff'; g.fillRect(X(e.x), Y(e.y), Math.max(1.4, w * z), Math.max(1.4, h * z)); }
   if (S.wreck) { circ(g, X(0), Y(0), 4, '#f0562e'); }
-  for (const t of S.trains) { const p = carPos(t, 0); if (on(p.x, p.y, 5)) { circ(g, X(p.x), Y(p.y), 5, '#1c1410'); circ(g, X(p.x), Y(p.y), 3.6, '#4fd0b8'); } }
+  for (const t of S.trains) { const k = headLoco(t), p = carPos(t, k); if (on(p.x, p.y, 8)) { g.save(); g.translate(X(p.x), Y(p.y)); g.rotate(p.a + (t.cars[k].back ? -1 : 1) * Math.PI / 2); arrow(g, 0, 0, 9, '#1c1410'); arrow(g, 0, .3, 6, '#4fd0b8'); g.restore(); } }
   for (const c of S.cars) { if (c.go) { g.strokeStyle = '#ff8a2b'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(c.x), Y(c.y)); g.lineTo(X(c.go[0]), Y(c.go[1])); g.stroke(); } circ(g, X(c.x), Y(c.y), 5, '#1c1410'); circ(g, X(c.x), Y(c.y), 3.6, '#ff8a2b'); }
   for (const [x, y] of S.aims) { g.strokeStyle = '#ffd34d'; g.lineWidth = 2; g.beginPath(); g.arc(X(x), Y(y), 6, 0, TAU); g.moveTo(X(x) - 9, Y(y)); g.lineTo(X(x) + 9, Y(y)); g.moveTo(X(x), Y(y) - 9); g.lineTo(X(x), Y(y) + 9); g.stroke(); }
   for (const s of S.shots) circ(g, X(s.x), Y(s.y), 3, '#ffd34d');
@@ -639,7 +656,7 @@ function drawWorld(g, W, H, dpr, now, ui) {
   }
   for (const e of belts) if (e.io || e.sub) { g.drawImage(entSprite(e.type, e.d, e.io || 0), e.x - .5, e.y - .5, e.w + 1, e.h + 1); if (e.sub) drawMarks(g, e); }
   for (const e of rest) if (KD(e.type) !== 'pole') { g.drawImage(entSprite(e.type, BUILD[e.type].dir ? e.d : 0, /^(heat_)?pipe$|^pipe_inf$/.test(e.type) ? e.mask || 0 : e.ura ? 1 : e.type === 'wall' ? wallMask(e) : e.type === 'gate' ? (e.open ? 1 : 0) + ([0, 2].some(q => /^(wall|gate)$/.test(entAt(e.x, e.y + DY[q])?.type)) && ![1, 3].some(q => /^(wall|gate)$/.test(entAt(e.x + DX[q], e.y)?.type)) ? 2 : 0) : 0), e.x - .5, e.y - .5, e.w + 1, e.h + 1); drawMoving(g, e, now); }
-  drawTrains(g, x0, y0, x1, y1, now);
+  drawTrains(g, x0, y0, x1, y1, now, ui);
   drawCars(g, x0, y0, x1, y1, now);
   for (const e of rest) if (/inserter/.test(e.type)) drawArm(g, e);
   if (S.wreck) drawWreck(g, now);
@@ -731,6 +748,7 @@ function drawOverlay(g, vis, now, ui) {
     if (type === 'drill') { g.fillStyle = 'rgba(255,255,255,.15)'; g.fillRect(x - 1, y - 1, 5, 5); }
     g.globalAlpha = .75; if (KD(type) === 'belt') g.drawImage(beltSprite(d, d, 0, tierOf(type)), 32, 32, 64, 64, x, y, 1, 1); else g.drawImage(entSprite(type, BUILD[type].dir ? d : 0, /^(heat_)?pipe$|^pipe_inf$/.test(type) ? 15 : KD(type) === 'under' ? ui.ghost.io || 'in' : 0), x - .5, y - .5, w + 1, h + 1);
     if (/inserter/.test(type)) drawArm(g, {type, x, y, d, a: 1});
+    if (type === 'station' && ui.ghost.at) { g.globalAlpha = 1; stationMark(g, x, y, d); } if (type === 'loco' && !why) { g.globalAlpha = 1; chevron(g, x + 1 + DX[d] * 1.6, y + 1 + DY[d] * 1.6, (d - 1) * Math.PI / 2, .4, '#5cf07a'); }
     g.globalAlpha = .35; g.fillStyle = why ? '#e0301a' : '#3fbf4a'; g.fillRect(x, y, w, h); g.globalAlpha = 1;
     g.strokeStyle = why ? '#ff5a40' : '#d8ffd8'; g.lineWidth = .06; g.strokeRect(x, y, w, h);
     if (/drill/.test(type)) markOut(g, type, x, y, d); drawPorts(g, type, x, y, d);

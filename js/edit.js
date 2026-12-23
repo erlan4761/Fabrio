@@ -13,7 +13,7 @@ const at = (x, y) => [x + .5, y + .5], midOf = e => [e.x + e.w / 2, e.y + e.h / 
 function doPlace(type, x, y, d) {
   if (isFloor(type)) { let ok = 0, why = null; for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) { const w = putFloor(type, x + i, y + j); if (!w) ok++; else if (!i && !j) why = w; else if (/^Законч/.test(w)) why = why || w; } if (ok) events.sfx('place', x + 1, y + 1, 1); return ok ? null : why || 'Здесь не положить'; }
   if (isAuto(type)) { const why = putCar(type, x, y); if (!why) events.sfx('place', x + 1, y + 1, 3); return why; }
-  if (isCar(type)) { const why = addCar(type, x, y); if (!why) events.sfx('place', x + 1, y + 1, 3); return why; }
+  if (isCar(type)) { const why = addCar(type, x, y, d); if (!why) events.sfx('place', x + 1, y + 1, 3); return why; }
   const old = entAt(x, y), was = old && {type: old.type, d: old.d}, why = place(type, x, y, d); if (why) return why;
   const e = entAt(x, y);
   if (old === e) { if (was.d !== e.d) { note({k: 'turn', type, x, y, d: was.d}); events.sfx('turn', ...at(x, y)); } return null; }
@@ -61,7 +61,7 @@ function undoOne(r) {
   if (r.k === 'link') return undoLink(r);
   if (r.k === 'remove') { const why = restore(r.s); if (!why && r.links && r.links.length) { S.wish.push(...r.links); dirty = true; } return why; }
   if (r.k === 'ghost') { const g = S.ghosts.get(K(r.x, r.y)); if (g && g.type === r.type && !g.bot) S.ghosts.delete(K(r.x, r.y)); return null; }
-  if (r.k === 'car') { const t = S.trains.find(q => q.id === r.id); if (t && t.v) return 'Поезд уже едет'; if (t) { const k = r.type === 'loco' ? 0 : t.cars.map(c => c.type).lastIndexOf(r.type); if (k >= 0) dropCar(t, k); } return null; }
+  if (r.k === 'car') { const t = S.trains.find(q => q.id === r.id); if (t && t.v) return 'Поезд уже едет'; if (t) { const k = t.cars.indexOf(r.car); if (k >= 0) dropCar(t, k); } return null; }
   const e = entAt(r.x, r.y); if (!e || e.type !== r.type || e.x !== r.x || e.y !== r.y) return null;      // этой постройки уже нет
   if (r.k === 'recipe') setRecipe(e, r.rec);
   else if (r.k === 'con') { if (taken(e.x, e.y)) return 'По этим рельсам идёт поезд'; e.con = r.con; dirty = true; }

@@ -161,15 +161,15 @@ function hitEnt(e, d) {
   if (e.hp > 0) return;
   detach(e); S.ents.splice(S.ents.indexOf(e), 1); e.dead = true; if (S.tech.construction && covered(...midE(e))) addGhost(pick(e, e.x, e.y)); events.boom(e.x + e.w / 2, e.y + e.h / 2, e.w * .6, 'fire'); events.lost(e);
 }
-function hitMe(d, acid) {
+function hitMe(d, acid, by) {
   if ((S.creative && !S.frail) || leaving() || hitDriver(d, acid)) return;
   const a = worn(), A = a && ARMOR[a]; S.hp -= absorb(mySuit(), A ? soak(d, acid && A[2] ? [0, A[2]] : A) : d); S.calm = 0; events.sfx('ouch');
-  if (S.hp > 0) return; if (S.creative) { S.hp = HP; Object.assign(S.me, freeSpot(.5, .5)); for (const f of S.foes) { f.tg = null; f.mad = 0; } return events.died(); }
+  if (S.hp > 0) return; if (S.creative) { S.hp = HP; Object.assign(S.me, freeSpot(.5, .5)); for (const f of S.foes) { f.tg = null; f.mad = 0; } return events.died(by); }
   while (S.queue.length) cancelCraft(0);
   const inv = {}; for (const i in S.inv) if (S.inv[i] > 0) inv[i] = S.inv[i];
   if (S.mag) { inv[S.mag.i] = (inv[S.mag.i] || 0); S.mag = null; } S.shell = S.rkt = S.flame = null;
   S.corpses.push({x: S.me.x, y: S.me.y, inv}); S.inv = {pistol: 1, mag: 10}; S.hp = HP;
-  Object.assign(S.me, freeSpot(.5, .5)); for (const f of S.foes) { f.tg = null; f.mad = 0; } events.died();
+  Object.assign(S.me, freeSpot(.5, .5)); for (const f of S.foes) { f.tg = null; f.mad = 0; } events.died(by);
 }
 // Ближайшая цель из жуков и гнёзд
 function nearestFoe(x, y, r) {

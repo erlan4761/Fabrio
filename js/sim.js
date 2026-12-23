@@ -3,7 +3,7 @@
 const CH = 32;
 let S;              // состояние игры
 let grid, chunks, cells, dirty, nets, steamNets, laneOrder = [];
-const events = {chunk() {}, toast() {}, gain() {}, tech() {}, sfx() {}};
+const events = {chunk() {}, toast() {}, gain() {}, tech() {}, sfx() {}, coupled() {}, spared() {}};
 
 const K = (x, y) => (x + 1e6) * 4194304 + (y + 1e6);
 const mod = (a, n) => ((a % n) + n) % n;
@@ -231,7 +231,7 @@ function findPair(type, x, y, d) {
 function takeDown(e) { detach(e); S.ents.splice(S.ents.indexOf(e), 1); e.dead = true; const c = contents(e); c[e.type] = (c[e.type] || 0) + 1; return c; }
 function removeEnt(e) { const c = takeDown(e); for (const i in c) give(i, c[i]); }
 function rotateEnt(e) {
-  if (!BUILD[e.type].dir) return null;
+  if (!BUILD[e.type].dir) return null; if (e.type === 'station') return turnStation(e);
   const n = e.w === e.h ? 1 : 2;
   if (KD(e.type) === 'under') {      // пара разворачивается целиком, одиночный конец поворачивается
     const a = [e, e.pair].filter(Boolean);
@@ -709,7 +709,7 @@ function newGame(seed, creative) {
   S = {seed: seed ?? Math.floor(Math.random() * 1e9), t: 0, ents: [], wires: [], inv: {burner_drill: 1, furnace: 1, iron_plate: 8, wood: 2}, made: {}, auto: {}, queue: [], mined: new Map(), wells: new Map(), goal: 0, tech: {}, rq: [], rp: {}, mode: S?.mode || 1, wreck: true, lv: {}, cam: {x: 0, y: 0, z: 34}, creative: creative ? 1 : 0};
   nestGrid = new Map(); statInit({}); floorInit({}); resetWorld(); warInit({}); armsInit({}); trainInit({}); robotInit({}); carInit({}); logicInit({}); packInit({}); S.ground = new Map(); if (creative) S.war = false; creativeInit(); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
 }
-const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt', 'hp', 'ammo', 'rounds', 'rk', 'fl', 'mods', 'bonus', 'parts', 'charge', 'con', 'no', 'bag', 'req', 'mark', 'out2', 'cell', 'sat', 'auto', 'temp', 'near', 'po', 'pi', 'flt', 'lim', 'many', 'only', 'not', 'cc', 'sout', 'pw'];
+const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt', 'hp', 'ammo', 'rounds', 'rk', 'fl', 'mods', 'bonus', 'parts', 'charge', 'con', 'no', 'bag', 'req', 'mark', 'out2', 'cell', 'sat', 'auto', 'temp', 'near', 'po', 'pi', 'flt', 'lim', 'many', 'only', 'not', 'cc', 'sout', 'pw', 'any'];
 function packEnt(e) {
   const o = {}; for (const k of KEEP) if (e[k] !== undefined && e[k] !== null) o[k] = typeof e[k] === 'number' ? Math.round(e[k] * 1e3) / 1e3 : e[k];
   const ls = segsOf(e).flatMap(s => s.l); if (ls.some(l => l.length)) o.l = ls.map(l => l.map(q => [q.i, Math.round(q.p * 1e3) / 1e3]));
