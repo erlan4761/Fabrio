@@ -3,7 +3,7 @@
 const CH = 32;
 let S;              // состояние игры
 let grid, chunks, cells, dirty, nets, steamNets, laneOrder = [];
-const events = {chunk() {}, toast() {}, gain() {}, tech() {}, sfx() {}};
+const events = {chunk() {}, toast() {}, gain() {}, tech() {}, sfx() {}, bug() {}};
 
 const K = (x, y) => (x + 1e6) * 4194304 + (y + 1e6);
 const mod = (a, n) => ((a % n) + n) % n;

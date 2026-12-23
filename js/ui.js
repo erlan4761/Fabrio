@@ -313,7 +313,7 @@ function moveMe(dt) {
     if (!p) { ui.path = null; const f = ui.then; ui.then = null; f?.(); }
     else { const dx = p[0] - m.x, dy = p[1] - m.y, d = Math.hypot(dx, dy); if (d < .15) ui.path.shift(); else { const v = Math.min(1, d / (WALK * dt)); vx = dx / d * v; vy = dy / d * v; } if (d === ui.lastD) { if (++ui.jam > 20) { ui.path = null; ui.then = null; } } else ui.jam = 0; ui.lastD = d; }
   }
-  walk(dt, vx, vy); if (g1 && g1.mode === 'pole' && g1.from && m.go) dragPoles(g1.lx, g1.ly);
+  walk(dt, vx, vy); footsteps(); if (g1 && g1.mode === 'pole' && g1.from && m.go) dragPoles(g1.lx, g1.ly);
   const f = m.go ? Math.exp(-5 * dt) : 1, c = v => Math.max(-30, Math.min(30, v * f));   // при ходьбе камера возвращается к персонажу
   S.cam.x = m.x + c(lx); S.cam.y = m.y + c(ly);
   if (ui.mine && !m.go) { const dx = ui.mine.x + .5 - m.x, dy = ui.mine.y + .5 - m.y, l = Math.hypot(dx, dy) || 1; m.fx = dx / l; m.fy = dy / l; }
@@ -894,6 +894,6 @@ function frame(now) {
   if (playing) { moveMe(dt); digging(dt); combat(dt, now); }
   if (dirty) rebuild();
   drawWorld(G, W, H, dpr, now, ui); if (playing) guideFrame(G, now);
-  if (playing && now - uiT > 200) { uiT = now; hud(now); showMini(now); hum(true); speakers(now); bar(); try { drawSheet(); } catch (e) { console.error(e); closeSheet(); if (now - oops > 5000) { oops = now; toast('Окно не открылось из-за ошибки в игре. Остальное работает'); } } }
+  if (playing && now - uiT > 200) { uiT = now; hud(now); showMini(now); hum(true); bugTalk(); speakers(now); bar(); try { drawSheet(); } catch (e) { console.error(e); closeSheet(); if (now - oops > 5000) { oops = now; toast('Окно не открылось из-за ошибки в игре. Остальное работает'); } } }
 }
 requestAnimationFrame(frame);
