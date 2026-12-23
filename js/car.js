@@ -3,7 +3,7 @@
 // Рецепты, прочность, защита, багажник и пушки как в Factorio; скорость ниже, чтобы на телефоне успевать рулить.
 const CARS = {
   car: {hp: 450, v: 17, acc: 11, turn: 3, r: .8, kw: 150, slots: 80, ram: 7, phys: [0, 0], acid: [0, .2], range: 20},
-  tank_car: {hp: 2000, v: 10, acc: 6, turn: 2, r: 1.15, kw: 600, slots: 80, ram: 40, phys: [15, .6], acid: [0, .7], range: 30},
+  tank_car: {hp: 2000, v: 10, acc: 6, turn: 2, r: 1.15, kw: 600, slots: 80, ram: 40, phys: [15, .6], acid: [0, .7], hit: [50, .8], range: 30},
 };
 const CANNON = {ueshell: {dmg: 360, boom: 600, r: 6.5}, ucshell: {dmg: 2000, boom: 200, r: 2.5}, eshell: {dmg: 180, boom: 300, r: 4}, cshell: {dmg: 1000, boom: 100, r: 1.5}};
 const isAuto = t => !!CARS[t], driven = () => S.drive ? S.cars.find(c => c.id === S.drive) : null;
@@ -11,7 +11,7 @@ Object.assign(events, {wreck() {}});
 
 function carInit(o) { S.cars = (o.cars || []).map(c => ({...c, v: 0, ...(c.k === 'spidertron' ? {suit: c.suit || newSuit()} : {})}));      // после загрузки машины стоят
   S.drive = o.drive || 0; S.trip = o.trip || 0; }
-const carSave = () => ({drive: S.drive || 0, trip: Math.round(S.trip || 0), cars: S.cars.map(({id, k, x, y, a, hp, fuel, burn, hot, inv, mag, shell, tank, gun, suit, go, tail, mute}) => ({suit: suit && packSuit(suit), go, tail, mute, id, k, x: +x.toFixed(2), y: +y.toFixed(2), a: +a.toFixed(3), hp: Math.round(hp), fuel, burn: Math.round(burn), hot, inv, mag, shell, tank, gun}))});
+const carSave = () => ({frail: S.frail, boost: S.boost, drive: S.drive || 0, trip: Math.round(S.trip || 0), cars: S.cars.map(({id, k, x, y, a, hp, fuel, burn, hot, inv, mag, shell, tank, gun, suit, go, tail, mute}) => ({suit: suit && packSuit(suit), go, tail, mute, id, k, x: +x.toFixed(2), y: +y.toFixed(2), a: +a.toFixed(3), hp: Math.round(hp), fuel, burn: Math.round(burn), hot, inv, mag, shell, tank, gun}))});
 function putCar(k, x, y) {
   const why = cantPlace(k, x, y, 0); if (why) return why; if (!(S.inv[k] > 0)) return 'Нет в инвентаре';
   const {w, h} = BUILD[k], X = x + w / 2, Y = y + h / 2; if (S.cars.some(c => Math.hypot(c.x - X, c.y - Y) < 2)) return 'Место занято';
@@ -67,13 +67,14 @@ function drive(dt, vx, vy) {      // vx, vy — куда показывает д
 function ramFoes(c) {
   const v = Math.abs(c.v), C = CARS[c.k]; if (v < 3) return;
   for (const f of [...S.foes]) if (!f.dead && !(f.ram > S.t) && Math.hypot(f.x - c.x, f.y - c.y) < C.r + FOES[f.k].r) {
-    f.ram = S.t + 8; const h = f.hp; hitFoe(f, v * C.ram, true); f.mad = 300; c.v *= f.dead ? .95 : .5; events.sfx('hit', f.x, f.y); hurtCar(c, Math.min(h, v * C.ram) * (c.k === 'tank_car' ? .01 : .12)); if (c.dead) return;
+    f.ram = S.t + 8; const h = f.hp; hitFoe(f, v * C.ram, true); f.mad = 300; c.v *= f.dead ? .95 : .5; events.sfx('hit', f.x, f.y); hurtCar(c, C.hit ? soak(Math.min(h, v * C.ram), C.hit) : Math.min(h, v * C.ram) * .12);      // удар бьёт и по самому танку, его гасит защита от столкновений, как в Factorio
+    if (c.dead) return;
   }
 }
 
 // ---------- урон и оружие ----------
 function hurtCar(c, d) {
-  if (c.dead || (c.hp -= absorb(c.suit, d)) > 0) return; c.dead = true; S.cars.splice(S.cars.indexOf(c), 1); stripSpider(c);
+  if (c.dead || (S.creative && !S.frail && S.drive === c.id) || (c.hp -= absorb(c.suit, d)) > 0) return; c.dead = true; S.cars.splice(S.cars.indexOf(c), 1); stripSpider(c);
   const inv = {...c.inv}; if (c.fuel) inv[c.fuel.i] = (inv[c.fuel.i] || 0) + c.fuel.n; if (Object.keys(inv).length) S.corpses.push({x: c.x, y: c.y, inv});      // груз остаётся на месте
   events.boom(c.x, c.y, 2.2, 'fire'); events.sfx('boom', c.x, c.y); const mine = S.drive === c.id; if (mine) { S.drive = 0; Object.assign(S.me, freeSpot(c.x + 2, c.y + 1)); } events.wreck(c); if (mine) hitMe(60);
 }
@@ -84,17 +85,20 @@ const carStock = (c, set) => Object.keys(set).find(i => S.inv[i] > 0 || c.inv[i]
 function carTake(c, i) { if (S.inv[i] > 0) S.inv[i]--; else if (!--c.inv[i]) delete c.inv[i]; }
 const hasShell = c => !!(c.shell && c.shell.n) || !!carStock(c, CANNON);
 const fireOn = c => c.k === 'tank_car' && c.gun === 'fire' && !!((c.tank && c.tank.n) || carStock(c, FLAMES));      // огнемёт танка
-const cannonOn = c => c.k === 'tank_car' && (!c.gun || c.gun === 'cannon') && hasShell(c), carRange = c => c.k === 'spidertron' ? 36 : cannonOn(c) ? 30 : fireOn(c) ? 14 : 20;
+const cannonOn = c => c.k === 'tank_car' && (!c.gun || c.gun === 'cannon') && hasShell(c), carRange = c => c.k === 'spidertron' ? 36 : cannonOn(c) ? 30 : fireOn(c) ? 9 : 20;
+// У снарядов свои усиления: они начинаются только с пятого уровня науки, как в Factorio
+const shellUp = () => gain('damage', [0, 0, 0, 0, .9, 1.3]) + levelOf('damage_inf'), shellRate = () => gain('rate', [0, 0, 0, 0, .8, 1.5]);
 function carShoot(dt) {
-  const c = driven(); if (c.k === 'spidertron') return spiderFire(c); gunCd -= dt; const big = cannonOn(c), t = nearestFoe(c.x, c.y, carRange(c)); if (!t) return 'Рядом нет врагов';
-  const [x, y] = mid(t), a = c.aim = Math.atan2(y - c.y, x - c.x); if (gunCd > 0) return null; const jet = fireOn(c), slot = big ? 'shell' : jet ? 'tank' : 'mag', set = big ? CANNON : jet ? FLAMES : AMMO;
-  if (!c[slot] || !c[slot].n) { const i = carStock(c, set); if (!i) return 'Кончились патроны'; carTake(c, i); c[slot] = {i, n: big ? 1 : jet ? 50 : MAGSIZE}; }
-  const i = c[slot].i; c[slot].n--; gunCd = Math.max(gunCd, -dt) + 1 / ((big ? .67 : jet ? 10 : 15) * rateUp());
+  const c = driven(); if (c.k === 'spidertron') return spiderFire(c, true); gunCd -= dt; const big = cannonOn(c), t = nearestFoe(c.x, c.y, carRange(c)), ahead = big ? 22 : fireOn(c) ? 9 : 16;      // врагов нет: выстрел вперёд, куда смотрит нос
+  const [x, y] = t ? mid(t) : [c.x + Math.cos(c.a) * ahead, c.y + Math.sin(c.a) * ahead], a = c.aim = Math.atan2(y - c.y, x - c.x); if (gunCd > 0) return null; const jet = fireOn(c), slot = big ? 'shell' : jet ? 'tank' : 'mag', set = big ? CANNON : jet ? FLAMES : AMMO;
+  if (!c[slot] || !c[slot].n) { const i = carStock(c, set); if (!i) return c.k === 'tank_car' ? 'Стрелять нечем: положите снаряды или магазины в танк' : 'Стрелять нечем: положите магазины в машину'; carTake(c, i); c[slot] = {i, n: big ? 1 : jet ? 50 : MAGSIZE}; }
+  const i = c[slot].i; c[slot].n--; gunCd = Math.max(gunCd, -dt) + 1 / (big ? .67 * shellRate() : jet ? 10 : 15 * rateUp());
+  if (jet && !t) { events.shot(c.x + Math.cos(a) * 1.4, c.y - .3 + Math.sin(a) * 1.4, x, y, 'flame'); return null; }
   if (jet) { spray(c.x + Math.cos(a) * 1.4, c.y - .3 + Math.sin(a) * 1.4, t, FLAMES[i] * flameUp()); return null; }
-  if (!big) { events.shot(c.x + Math.cos(a), c.y - .3 + Math.sin(a), x, y, 'gun'); hitFoe(t, AMMO[i] * dmgUp()); return null; }
+  if (!big) { events.shot(c.x + Math.cos(a), c.y - .3 + Math.sin(a), x, y, 'gun'); if (t) hitFoe(t, AMMO[i] * dmgUp()); return null; }
   // Снаряд пробивает врагов на прямой, пока не потратит весь урон, и взрывается на последнем
   const G = CANNON[i], u = Math.cos(a), v = Math.sin(a), far = Math.hypot(x - c.x, y - c.y), row = [...S.foes, ...S.nests].map(o => { const [p, q] = mid(o); return [o, (p - c.x) * u + (q - c.y) * v, Math.abs((p - c.x) * v - (q - c.y) * u), p, q]; }).filter(([o, l, w]) => l > 0 && l < 31 && w < (o.k in NEST ? NEST[o.k].size / 2 : FOES[o.k].r) + .3).sort((p, q) => p[1] - q[1]);
-  let left = G.dmg * dmgUp(), ex = x, ey = y; for (const [o, l, , p, q] of row) { if (/eshell$/.test(i) && l > far + .5) break; const h = o.hp; hitFoe(o, left); ex = p; ey = q; if ((left -= h) <= 0 || /eshell$/.test(i)) break; }
+  let left = G.dmg * shellUp(), ex = x, ey = y; for (const [o, l, , p, q] of row) { if (/eshell$/.test(i) && l > far + .5) break; const h = o.hp; hitFoe(o, left); ex = p; ey = q; if ((left -= h) <= 0 || /eshell$/.test(i)) break; }
   events.shot(c.x + u * 1.8, c.y - .3 + v * 1.8, ex, ey, 'cannon'); events.boom(ex, ey, G.r * .7, 'fire'); events.sfx('boom', ex, ey);
-  for (const o of [...S.foes, ...S.nests]) { const [p, q] = mid(o); if (Math.hypot(p - ex, q - ey) < G.r + (o.k in NEST ? 1 : FOES[o.k].r)) hitFoe(o, G.boom * boomUp(), true); } return null;
+  for (const o of [...S.foes, ...S.nests]) { const [p, q] = mid(o); if (Math.hypot(p - ex, q - ey) < G.r + (o.k in NEST ? 1 : FOES[o.k].r)) hitFoe(o, G.boom * shellUp(), true); } return null;
 }

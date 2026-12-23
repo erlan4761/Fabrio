@@ -10,7 +10,8 @@ const FOES = [
 const NEST = {hive: {hp: 350, size: 3, arm: [2, .15]}, worm: {hp: 200, size: 2, arm: [0, 0], range: 16, dmg: 20}, worm2: {hp: 500, size: 2, arm: [5, 0], range: 19, dmg: 28}, worm3: {hp: 1500, size: 2, arm: [10, 0], range: 24, dmg: 42}, worm4: {hp: 3000, size: 2, arm: [10, 0], range: 30, dmg: 56}};
 const AMMO = {umag: 24, pmag: 8, mag: 5}, SHELLS = {pshell: [18, 12], shell: [12, 8]}, MAGSIZE = 10;      // дробь: сколько дробин и урон каждой
 const GUNS = {smg: {rate: 10, range: 18}, combat_shotgun: {rate: 2, range: 15, shot: 1.5}, shotgun: {rate: 1.5, range: 15, shot: 1}, pistol: {rate: 4, range: 15}};
-const gain = (k, l) => l.reduce((a, v, i) => a + (S.tech[k + (i + 1)] ? v : 0), 1), dmgUp = () => gain('damage', [.1, .1, .2, .2, .2, .4]) + .4 * levelOf('damage_inf'), rateUp = () => gain('rate', [.1, .2, .2, .3, .3, .4]);
+// В творческом мире открыта вся наука, поэтому усиления оружия там задаёт S.boost: сколько первых уровней считать
+const gain = (k, l) => l.reduce((a, v, i) => a + ((S.creative ? i < (S.boost || 0) : S.tech[k + (i + 1)]) ? v : 0), 1), dmgUp = () => gain('damage', [.1, .1, .2, .2, .2, .4]) + .4 * levelOf('damage_inf'), rateUp = () => gain('rate', [.1, .2, .2, .3, .3, .4]);
 const ARMOR = {power_armor2: [10, .4, .7], power_armor: [8, .3, .6], modular_armor: [6, .3, .5], heavy_armor: [6, .3], light_armor: [3, .2]};
 const POLLUTE = {burner_drill: 12, drill: 10, furnace: 2, steel_furnace: 4, boiler: 30, assembler: 4, assembler2: 3, pumpjack: 10, refinery: 6, chem: 4, electric_furnace: 1, assembler3: 2, centrifuge: 4};   // в минуту
 const MAXHP = {burner_drill: 150, drill: 300, furnace: 200, steel_furnace: 300, assembler: 300, assembler2: 350, chest: 100, iron_chest: 200, steel_chest: 350, boiler: 200, engine: 400, turret: 400, laser: 1000, flame_turret: 1400, arty: 2000, arty_wagon: 600, landmine: 100, wall: 350, splitter: 170, fast_splitter: 180, big_pole: 150, lab: 150, pump: 150, inserter: 150, pumpjack: 200, refinery: 350, chem: 300, tank: 500, electric_furnace: 350, assembler3: 400, silo: 5000, station: 250, roboport: 500, reactor: 500, beacon: 200, radar: 250, centrifuge: 350, heat_pipe: 200, exchanger: 200, turbine: 300, provider: 350, storage: 350, requester: 350, active: 350, buffer: 350, gate: 350, substation: 200, express_splitter: 190, bulk_inserter: 160, solar: 200, accumulator: 150, arith: 150, decider: 150, const_comb: 120, power_switch: 200, speaker: 150};
@@ -161,9 +162,9 @@ function hitEnt(e, d) {
   detach(e); S.ents.splice(S.ents.indexOf(e), 1); e.dead = true; if (S.tech.construction && covered(...midE(e))) addGhost(pick(e, e.x, e.y)); events.boom(e.x + e.w / 2, e.y + e.h / 2, e.w * .6, 'fire'); events.lost(e);
 }
 function hitMe(d, acid) {
-  if (S.creative || leaving() || hitDriver(d, acid)) return;
+  if ((S.creative && !S.frail) || leaving() || hitDriver(d, acid)) return;
   const a = worn(), A = a && ARMOR[a]; S.hp -= absorb(mySuit(), A ? soak(d, acid && A[2] ? [0, A[2]] : A) : d); S.calm = 0; events.sfx('ouch');
-  if (S.hp > 0) return;
+  if (S.hp > 0) return; if (S.creative) { S.hp = HP; Object.assign(S.me, freeSpot(.5, .5)); for (const f of S.foes) { f.tg = null; f.mad = 0; } return events.died(); }
   while (S.queue.length) cancelCraft(0);
   const inv = {}; for (const i in S.inv) if (S.inv[i] > 0) inv[i] = S.inv[i];
   if (S.mag) { inv[S.mag.i] = (inv[S.mag.i] || 0); S.mag = null; } S.shell = S.rkt = S.flame = null;
@@ -191,7 +192,7 @@ function shoot(dt) {             // вызывается, пока нажата 
   const [x, y] = mid(t), l = Math.hypot(x - S.me.x, y - S.me.y) || 1; S.me.fx = (x - S.me.x) / l; S.me.fy = (y - S.me.y) / l;
   if (gunCd > 0) return null;
   if (!S[m] || !S[m].n) { const i = ammoFor(g); if (!i || !(S.inv[i] > 0)) return G.set === ROCKETS && S.inv.nuke > 0 ? 'Остались только атомные бомбы: выберите их в инвентаре' : 'Кончились патроны'; S.inv[i]--; S[m] = {i, n: G.clip || MAGSIZE}; }
-  S[m].n--; gunCd = Math.max(gunCd, -dt) + 1 / G.rate / rateUp();
+  S[m].n--; gunCd = Math.max(gunCd, -dt) + 1 / G.rate / (g === 'flamer' ? 1 : rateUp());
   if (G.set) fireSpecial(g, t, S[m].i); else if (G.shot) scatter(Math.atan2(y - S.me.y, x - S.me.x), G, SHELLS[S[m].i]); else { events.shot(S.me.x + S.me.fx * .5, S.me.y - .45, x, y, 'gun'); hitFoe(t, AMMO[S[m].i] * dmgUp()); } return null;
 }
 function scatter(a, G, [n, dmg]) {      // каждая дробина летит по своему лучу до первого врага
