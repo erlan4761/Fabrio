@@ -24,8 +24,8 @@ def spun(f, turn, *a):
 def lit(on, f, *a): W.ON = on; f(*a); W.ON = True
 
 
-def lane(frm, d, ph, tier):
-    """Кусок ленты: от входа frm к выходу d, фаза ph 0..1 на полклетки. Верх ленты на уровне земли, концы продолжены за клетку."""
+def lane(frm, d, ph, tier, ext=.45):
+    """Кусок ленты: от входа frm к выходу d, фаза ph 0..1 на полклетки. Верх ленты на уровне земли, концы продолжены за клетку на ext."""
     D = [V((0, 1, 0)), V((1, 0, 0)), V((0, -1, 0)), V((-1, 0, 0))]; a, b = D[frm], D[d]
     if frm == d: at = lambda p, o: (b * (p - .5) + V((b.y, -b.x, 0)) * o, b)                 # o — вправо от хода
     else:
@@ -35,7 +35,7 @@ def lane(frm, d, ph, tier):
             if p > 1: return b * (p - .5) + V((b.y, -b.x, 0)) * o, b
             q = p * math.pi / 2; u = -b * math.cos(q) + a * math.sin(q); return c + u * (.5 - s * o), a * math.cos(q) + b * math.sin(q)
 
-    def strip(o0, o1, z, h, mat, p0=-.45, p1=1.45, bev=0., n=40, chev=0.):
+    def strip(o0, o1, z, h, mat, p0=-ext, p1=1 + ext, bev=0., n=40, chev=0.):
         """Полоса между смещениями o0..o1 вдоль пути; chev сдвигает края назад, получается шеврон."""
         P = [p0 + (p1 - p0) * i / n for i in range(n + 1)]; bm = bmesh.new(); R = []
         for p in P: R.append([bm.verts.new((*at(p, o)[0].xy, w)) for o, w in ((o0, z), (o1, z), (o1, z + h), (o0, z + h))])
@@ -45,10 +45,10 @@ def lane(frm, d, ph, tier):
     strip(-.5, .5, -.2, .1, plain((.02, .018, .016), .9)); st = STEEL()
     for k in range(-4, 11):
         p = (k + ph * 3) / 6
-        if -.44 < p < 1.4: strip(-.38, .38, -.04, .032, plain((.03, .028, .026), .7), p - .068, p + .068, .006, 6)
+        if -ext < p < 1 + ext - .04: strip(-.38, .38, -.04, .032, plain((.03, .028, .026), .7), p - .068, p + .068, .006, 6)
     for k in range(-1, 4):
         p = (k + ph) / 2 - .02
-        if not -.3 < p < 1.3: continue
+        if not .15 - ext < p < .85 + ext: continue
         pts = [at(p + dp, o)[0].xy for dp, o in [(.13, 0), (-.03, .25), (-.15, .25), (.01, 0), (-.15, -.25), (-.03, -.25)]]; poly([tuple(q) for q in pts], .006, plain(TIERS[tier], .7), -.006, 0)
     for e in (-1, 1):
         lo, hi = sorted((e * .39, e * .465)); strip(lo, hi, -.1, .145, st, bev=.018)
