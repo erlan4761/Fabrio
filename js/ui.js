@@ -1,7 +1,7 @@
 'use strict';
 // Управление, панели, сохранение и главный цикл.
 const $ = id => document.getElementById(id), cv = $('world'), G = cv.getContext('2d', {alpha: false});
-const ui = {build: null, dir: 0, ghost: null, sel: null, mine: null, remove: false, paste: null, brec: null, sheet: null, path: null, near: null, act: false, fire: false, tab: 'log', rec: null, item: null, tech: null, want: null, page: '', mapz: 1.4, mapx: 0, mapy: 0, alarm: null};
+const ui = {build: null, dir: 0, ghost: null, sel: null, mine: null, remove: false, paste: null, brec: null, sheet: null, path: null, near: null, act: false, fire: false, tab: 'log', rec: null, item: null, tech: null, want: null, page: '', map: null, mapz: 1.4, alarm: null};
 const FAR = 'Слишком далеко, подойдите ближе';
 const farEnt = e => distRect(e.x, e.y, e.w, e.h) > REACH, farPlace = (t, x, y, d) => distRect(x, y, ...dims(t, d)) > REACH;
 let W, H, dpr, playing = false; const wide = () => W > 700 && H < 520;
@@ -23,13 +23,30 @@ const num = n => n === LOTS ? '∞' : n >= 10000 ? Math.floor(n / 1000) + 'к' :
 let toastT;
 function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), 2600); }
 const gains = new Map();
-events.gain = (i, n) => { if (playing) gains.set(i, {n: (gains.get(i)?.n || 0) + n, t: performance.now()}); };
+// Полученное касанием всплывает у пальца, остальное (крафт, роботы) копится в списке слева
+let hand = null, catchBag = null, lastPop = null;      // hand: где палец в этом событии; между событиями и в кадре его нет
+for (const t of ['pointerdown', 'pointermove', 'pointerup', 'click']) addEventListener(t, e => { hand = e.isTrusted && (t !== 'click' || e.detail) ? [px(e), py(e)] : null; }, true);
+events.gain = (i, n) => {
+  if (!playing) return;
+  if (!hand) { if (!S.creative) gains.set(i, {n: (gains.get(i)?.n || 0) + n, t: performance.now()}); return; }
+  if (!catchBag) { const at = hand; catchBag = new Map(); queueMicrotask(() => { const m = catchBag; catchBag = null; popGain(m, ...at); }); }
+  catchBag.set(i, (catchBag.get(i) || 0) + n);
+};
+function popGain(m, x, y) {
+  const now = performance.now(), one = m.size === 1 && [...m.keys()][0];
+  if (lastPop && one && lastPop.one === one && now - lastPop.t < 200) { m.set(one, m.get(one) + lastPop.m.get(one)); lastPop.el.remove(); }      // быстрый снос подряд складывается
+  const el = document.createElement('div'), l = [...m], more = l.length - 5; el.className = 'pop';
+  el.innerHTML = l.slice(0, 5).map(([i, n]) => `<div>${img(i)}+${num(n)} <i>(${num(S.inv[i] || 0)})</i></div>`).join('') + (more > 0 ? `<div><i>и ещё ${more}</i></div>` : '');
+  el.onanimationend = () => el.remove(); $('pops').append(el); while ($('pops').children.length > 12) $('pops').firstChild.remove();
+  const w = el.offsetWidth / 2 + 6, h = el.offsetHeight; el.style.left = Math.max(w, Math.min(W - w, x)) + 'px'; el.style.top = Math.max(84, y - 40 - h) + 'px';      // выше пальца, но не за краем экрана
+  lastPop = {one, m, el, t: now};
+}
 const setHTML = (el, h) => { if (el._h !== h) { el._h = h; el.innerHTML = h; } };
 
 // ---------- касания: один палец действует, два двигают и масштабируют ----------
 const ptr = new Map(); let g1 = null, pinch = null;
 const toTile = (x, y) => [S.cam.x + (x - W / 2) / S.cam.z, S.cam.y + (y - H / 2) / S.cam.z];
-const clampZ = z => Math.max(11, Math.min(90, z));
+const clampZ = z => ui.map ? Math.max(FARZ, Math.min(NEARZ, z)) : Math.max(11, Math.min(90, z));
 function zoomAt(x, y, z) { const [a, b] = toTile(x, y); S.cam.z = clampZ(z); S.cam.x = a - (x - W / 2) / S.cam.z; S.cam.y = b - (y - H / 2) / S.cam.z; }
 const onRails = b => b === 'rail' || b === 'station' || isCar(b), railCell = (x, y) => toTile(x, y).map(v => Math.floor(v / 2) * 2);
 // Прокладка рельсов пальцем: участок за участком, по возможности прямо
@@ -112,8 +129,9 @@ function boxDone(q) {
   const p = capture(...q); if (!p) return refuse('Здесь нет построек. Обведите кусок завода');
   usePrint(p); play('set'); toast('Скопировано. Теперь нажмите, где поставить');
 }
-function usePrint(p) { setBuild(null); closeSheet(); ui.print = p; bar(); }
+function usePrint(p) { setBuild(null); closeSheet(); ui.print = p; if (ui.map) fitPrint(p); bar(); }
 function printDown(x, y) {
+  if (ui.map && !seenAt(x + ui.print.w / 2, y + ui.print.h / 2)) return refuse('Эта местность ещё не открыта');
   const {n, no} = layPrint(ui.print, x, y); if (!n) return refuse(no ? 'Здесь мешают другие постройки' : 'Здесь уже всё построено'); buzz(); play('place');
   const near = buildNear().n, left = n - near; toast((left ? `Призраков: ${left}. ` + (selfCovers(x, y) ? 'Личные роботы построят, если вещи есть в инвентаре' : covered(x, y) ? 'Роботы построят, если вещи есть в сундуках' : 'Подойдите ближе и нажмите «Построить»') : 'Построено') + (no ? `. Не поместилось: ${no}` : ''));
 }
@@ -165,7 +183,7 @@ cv.addEventListener('pointerdown', ev => {
   const x = px(ev), y = py(ev), [tx, ty] = toTile(x, y).map(Math.floor);
   g1 = {wired: !!ui.wire, x, y, lx: x, ly: y, moved: false, at: performance.now(), mode: ev.button > 0 ? 'pan' : ui.wire ? wirePlug(x, y) ? 'wire' : 'pan' : ui.frame ? 'frame' : ui.print ? 'print' : ui.remove ? 'remove' : ui.paste ? 'paste' : ui.build ? (ui.build === 'rail' ? 'rail' : KD(ui.build) === 'pole' ? 'pole' : BUILD[ui.build].line ? 'line' : 'place') : 'pan', last: [tx, ty], rail: railCell(x, y), drawn: false}; if (g1.mode === 'pole') g1.first = anchor(x, y); ui.span = null;
   newStep(); if (/place|line|rail|pole/.test(g1.mode)) setGhost(x, y); if (g1.mode === 'print') ui.sp = printAt(x, y); if (g1.mode === 'frame') ui.box = boxTo(x, y);
-  if (g1.mode === 'pan' && ev.button === 0 && !ui.wire) { const t = tile(tx, ty); if (!entAt(tx, ty) && (handOre(t) || t.tree || inWreck(tx, ty) || fishAt(tx, ty, t))) g1.dig = [tx, ty]; }
+  if (g1.mode === 'pan' && ev.button === 0 && !ui.wire && !ui.map) { const t = tile(tx, ty); if (!entAt(tx, ty) && (handOre(t) || t.tree || inWreck(tx, ty) || fishAt(tx, ty, t))) g1.dig = [tx, ty]; }
   if (g1.mode !== 'remove') ui.then = null;
 });
 cv.addEventListener('pointermove', ev => {
@@ -229,6 +247,7 @@ function up(ev) {
   else if (g.mode === 'frame') { const q = ui.box; ui.box = null; if (q) boxDone(q); }
   else if (g.mode === 'remove' && !g.moved) removeAt(px(ev), py(ev), true);
   else if (g.mode === 'paste' && !g.moved) pasteAt(px(ev), py(ev), true);
+  else if (g.mode === 'pan' && !g.moved && ui.map) { tapMap(px(ev), py(ev)); return; }
   else if (g.mode === 'pan' && !g.moved && !dug) {
     const e = entAt(tx, ty), t = tile(tx, ty);
     const gh = !e && ghostAt(tx, ty); if (gh) { tapGhost(gh); bar(); return; }
@@ -253,7 +272,7 @@ cv.addEventListener('wheel', e => { e.preventDefault(); if (playing) zoomAt(px(e
 for (const t of ['gesturestart', 'dblclick']) document.addEventListener(t, e => e.preventDefault());
 document.addEventListener('touchmove', e => { if (!e.target.closest('.scroll')) e.preventDefault(); }, {passive: false});
 const keys = new Set(); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
-addEventListener('keydown', e => { if (!playing || e.target.tagName === 'TEXTAREA' || e.target.id === 'seed') return; if (e.target.id === 'say') { if (e.key === 'Enter') { logicClick('y', ui.sel); drawSheet(true); } return; } if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); undoLast(); return; } keys.add(e.code); if (e.key === 'Alt') { e.preventDefault(); if (!e.repeat) flipInfo(true); } if (e.code === 'KeyR') turn(); if (e.code === 'Escape' || e.code === 'KeyQ') { setBuild(null); closeSheet(); } if (e.code === 'KeyE') openSheet('craft'); if (e.code === 'KeyM') openSheet('map'); if (e.code === 'KeyB') openSheet('plans'); if (e.code === 'KeyP') openSheet('stat'); if (e.code === 'Space') e.preventDefault(); });
+addEventListener('keydown', e => { if (!playing || e.target.tagName === 'TEXTAREA' || e.target.id === 'seed') return; if (e.target.id === 'say') { if (e.key === 'Enter') { logicClick('y', ui.sel); drawSheet(true); } return; } if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); undoLast(); return; } keys.add(e.code); if (e.key === 'Alt') { e.preventDefault(); if (!e.repeat) flipInfo(true); } if (e.code === 'KeyR') turn(); if (e.code === 'Escape' || e.code === 'KeyQ') { if (ui.map && !ui.sheet && !ui.print && !ui.frame) closeMap(); setBuild(null); closeSheet(); } if (e.code === 'KeyE') openSheet('craft'); if (e.code === 'KeyM') { if (ui.map) closeMap(); else openMap(); } if (e.code === 'KeyB') openSheet('plans'); if (e.code === 'KeyP') openSheet('stat'); if (e.code === 'Space') e.preventDefault(); });
 function scrapWreck() { if (!bagFits(SCRAP)) return refuse(FULLBAG); breakWreck(); play('remove'); toast('Обломки разобраны, материалы в инвентаре'); }
 function digging(dt) {
   if (S.drive) { ui.mine = null; if (g1 && g1.dig) { g1.dig = null; g1.moved = true; } return; }      // из машины не копают
@@ -275,7 +294,7 @@ function digging(dt) {
   const t = tile(x, y); const scrap = inWreck(x, y); const fish = fishAt(x, y, t); if (!handOre(t) && !t.tree && !scrap && !fish) { ui.mine = null; if (g1) g1.dig = null; return; }
   if (!scrap && !(bagRoom(fish ? 'fish' : t.tree ? isRock(t.tree) ? 'stone' : 'wood' : ORES[t.ore]) > 0)) { complain(FULLBAG); ui.mine = null; if (g1) { g1.dig = null; g1.moved = true; } ui.act = false; return; }
   if ((ui.mine.s = (ui.mine.s || 0) - dt) <= 0) { ui.mine.s = .3; play(t.tree && !isRock(t.tree) && !scrap ? 'chop' : 'pick', x, y); }
-  if ((ui.mine.q += dt * (S.tech.axe ? 2 : 1) / (scrap ? 3 : t.tree ? isRock(t.tree) ? 1.6 : .5 : .65)) >= 1) { ui.mine.q = 0; if (scrap) scrapWreck(); else if (fish) catchFish(x, y); else if (t.tree) { const l = chop(x, y); for (const i in l) made(i, l[i]); } else { const i = mineTile(x, y); give(i, 1); made(i, 1); } play('got'); buzz(); }
+  if ((ui.mine.q += dt * (S.tech.axe ? 2 : 1) / (scrap ? 3 : t.tree ? isRock(t.tree) ? 1.6 : .5 : .65)) >= 1) { ui.mine.q = 0; hand = !ui.act && ptr.size ? [...ptr.values()][0] : [(x + .5 - S.cam.x) * S.cam.z + W / 2, (y - S.cam.y) * S.cam.z + H / 2 + 20]; if (scrap) scrapWreck(); else if (fish) catchFish(x, y); else if (t.tree) { const l = chop(x, y); for (const i in l) made(i, l[i]); } else { const i = mineTile(x, y); give(i, 1); made(i, 1); } hand = null; play('got'); buzz(); }
 }
 
 // ---------- персонаж: джойстик, кнопка действия, камера ----------
@@ -340,30 +359,18 @@ $('nade').onclick = () => { if (!capLong) complain(throwCap()); capLong = false;
 const tankGun = c => cannonOn(c) ? 'Пушка' : fireOn(c) ? 'Огнемёт' : 'Пулемёт';
 const carLoad = c => { const s = cannonOn(c) ? ['shell', CANNON] : fireOn(c) ? ['tank', FLAMES] : ['mag', AMMO], q = c[s[0]]; return q && q.n ? q.i : carStock(c, s[1]); };
 $('swap').onclick = () => { const c = driven(); if (c) { const was = tankGun(c); for (let k = 0; k < 3; k++) { nextTankGun(c); if (tankGun(c) !== was) break; } toast(tankGun(c) === was ? 'Для другого оружия нет снарядов' : 'Оружие танка: ' + tankGun(c).toLowerCase()); return; } const g = nextGun(); toast('В руках: ' + ITEMS[g].n.toLowerCase()); };
-$('alarm').onclick = () => { if (ui.alarm) { S.cam.x = ui.alarm.x; S.cam.y = ui.alarm.y; if (Math.hypot(ui.alarm.x - S.me.x, ui.alarm.y - S.me.y) > 30) openSheet('map'); } };
-$('mapb').onclick = () => { if (ui.sheet === 'map') closeSheet(); else { ui.mapx = ui.mapy = 0; openSheet('map'); } };
-$('mini').onclick = () => $('mapb').click();
+$('alarm').onclick = () => { const a = ui.alarm; if (!a) return; if (ui.map || Math.hypot(a.x - S.me.x, a.y - S.me.y) > 30) openMap(a.x, a.y); else { S.cam.x = a.x; S.cam.y = a.y; } };
+$('mapb').onclick = $('mini').onclick = () => openMap();
 // Мини-карту можно убрать в настройках, выбор хранится на устройстве
 ui.mini = true; try { ui.mini = localStorage.getItem('fabrio-mini') !== '0'; } catch {}
 function setMini(on) { ui.mini = on; try { localStorage.setItem('fabrio-mini', on ? '1' : '0'); } catch {} showMini(performance.now()); }
-function showMini(now) { const on = ui.mini && ui.sheet !== 'map'; $('mini').hidden = !on; document.documentElement.classList.toggle('mini', ui.mini); if (on) drawMini($('minicv'), W / S.cam.z, H / S.cam.z, ui.alarm, now); }
-let mapFrom = null;
-$('body').addEventListener('pointerdown', e => { if (e.target.id === 'map') mapFrom = [px(e), py(e)]; });
-// Прицел артиллерии: касание карты без сдвига пальца
-let mapTap = null;
-$('body').addEventListener('pointerdown', e => { mapTap = e.target.id === 'map' && ui.aim ? [px(e), py(e)] : null; });
-$('body').addEventListener('pointerup', e => {
-  if (!mapTap || Math.hypot(px(e) - mapTap[0], py(e) - mapTap[1]) > 9) return; mapTap = null; const m = $('map'), r = m.getBoundingClientRect(), u = px(e) - (turned90 ? r.top : r.left), v = py(e) - (turned90 ? innerWidth - r.right : r.top);
-  const mx = S.me.x + ui.mapx + (u - m.clientWidth / 2) / ui.mapz, my = S.me.y + ui.mapy + (v - m.clientHeight / 2) / ui.mapz, why = ui.aim === true ? aimAt(mx, my) : sendSpider(ui.aim, mx, my); if (why) refuse(why); else { play('set'); buzz(); drawSheet(true); }
-});
-addEventListener('pointermove', e => { if (!mapFrom) return; ui.mapx -= (px(e) - mapFrom[0]) / ui.mapz; ui.mapy -= (py(e) - mapFrom[1]) / ui.mapz; mapFrom = [px(e), py(e)]; if (ui.sheet === 'map') drawMap($('map'), ui.mapz, ui.mapx, ui.mapy); });
-for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { mapFrom = null; });
+function showMini(now) { const on = ui.mini && !ui.map; $('mini').hidden = !on; document.documentElement.classList.toggle('mini', ui.mini); if (on) drawMini($('minicv'), W / S.cam.z, H / S.cam.z, ui.alarm, now); }
 events.hurt = e => { play('hit', e.x, e.y); if (playing && !ui.alarm) play('alarm'); ui.alarm = {x: e.x, y: e.y, t: performance.now()}; };
 events.lost = e => { if (ui.sel === e) closeSheet(); if (playing) toast('Жуки уничтожили: ' + ITEMS[e.type].n.toLowerCase()); };
-events.died = by => { play('dead'); ui.path = null; ui.mine = null; closeSheet(); setBuild(null); S.cam.x = S.me.x; S.cam.y = S.me.y; toast(S.creative ? (by === 'train' ? 'Вас сбил поезд' : 'Вас съели') + '. Вы очнулись в центре карты' : (by === 'train' ? 'Вас сбил поезд. Вы' : 'Вы погибли и') + ' очнулись на месте крушения. Вещи остались на месте гибели, оно отмечено крестом на карте'); };
+events.died = by => { closeMap(); play('dead'); ui.path = null; ui.mine = null; closeSheet(); setBuild(null); S.cam.x = S.me.x; S.cam.y = S.me.y; toast(S.creative ? (by === 'train' ? 'Вас сбил поезд' : 'Вас съели') + '. Вы очнулись в центре карты' : (by === 'train' ? 'Вас сбил поезд. Вы' : 'Вы погибли и') + ' очнулись на месте крушения. Вещи остались на месте гибели, оно отмечено крестом на карте'); };
 events.wreck = c => { if (ui.sheet === 'car') closeSheet(); if (playing) toast((c.k === 'car' ? 'Машина разбита' : c.k === 'spidertron' ? 'Паукотрон уничтожен' : 'Танк уничтожен') + (Object.keys(c.inv).length ? '. Груз остался на месте, оно отмечено крестом на карте' : '')); };
 events.orbit = () => { if (playing) { play('win'); toast('Спутник на орбите: в шахте 1000 космических колб'); } };
-events.win = () => { if (playing) { play('win'); save(); S.cam.x = S.me.x; S.cam.y = S.me.y; openSheet('win'); } };
+events.win = () => { if (playing) { closeMap(); play('win'); save(); S.cam.x = S.me.x; S.cam.y = S.me.y; openSheet('win'); } };
 events.found = () => { if (playing) toast('Вы вернули свои вещи'); };
 function combat(dt, now) {
   if (ui.fire || keys.has('Space')) complain(shoot(dt)); else gunCd = Math.max(0, gunCd - dt);
@@ -410,7 +417,7 @@ $('close').onclick = () => closeSheet();
 let held = false;
 $('sheet').addEventListener('pointerdown', () => { held = true; });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => setTimeout(() => { held = false; }, 60));
-function openSheet(k, e) { ui.sheet = k; ui.page = ''; ui.aim = false; ui.sel = e || null; ui.picking = false; ui.remove = false; ui.paste = ui.frame = ui.print = ui.wire = ui.from = null; if (k !== 'ent') ui.build = null; $('body').scrollTop = 0; $('sheet').hidden = false; bar(); drawSheet(true); $('body').scrollTop = 0; }
+function openSheet(k, e) { if (k === 'map') return openMap(); ui.sheet = k; ui.page = ''; ui.aim = false; ui.sel = e || null; ui.picking = false; ui.remove = false; ui.paste = ui.frame = ui.print = ui.wire = ui.from = null; if (k !== 'ent') ui.build = null; $('body').scrollTop = 0; $('sheet').hidden = false; bar(); drawSheet(true); $('body').scrollTop = 0; }
 function openTrain(t) { const p = carPos(t, headLoco(t)); if (S.ride !== t.id && !t.cars.some((c, k) => { const q = carPos(t, k); return Math.hypot(q.x - S.me.x, q.y - S.me.y) < REACH; })) return refuse(FAR); ui.train = t.id; openSheet('train'); }
 function openCar(c) { if (Math.hypot(c.x - S.me.x, c.y - S.me.y) > REACH) return refuse(FAR); ui.car = c.id; openSheet('car'); }
 function closeSheet() { ui.sheet = null; ui.sel = null; $('sheet').hidden = true; }
@@ -576,7 +583,7 @@ function devHTML() {
 function menuHTML() {
   const p = ui.page, back = '<div class="row"><button data-page="">Назад</button></div>';
   if (p === 'set') return `<h3>Звук</h3><div class="vol">${VOLN.map((n, i) => `<button data-v="${i}" class="${snd.vol === i ? 'on' : ''}" aria-pressed="${snd.vol === i}">${n}</button>`).join('')}</div><p class="dim2">На iPhone звук молчит, если включён беззвучный режим.</p><h3>Управление</h3><div class="modes">${[1, 2, 3].map(i => `<button data-m="${i}" class="${S.mode === i ? 'on' : ''}" aria-pressed="${S.mode === i}"><strong>${MODES[i][0]}</strong><span>${MODES[i][1]}</span></button>`).join('')}</div><h3>Мини-карта</h3><div class="amt even">${[[1, 'Показывать'], [0, 'Скрыть']].map(([v, n]) => `<button data-mini="${v}" class="${+ui.mini === v ? 'on' : ''}" aria-pressed="${+ui.mini === v}">${n}</button>`).join('')}</div><h3>Враги</h3><p>${S.war ? 'Жуки нападают, когда до их гнёзд доходит дым завода.' : 'Мирный режим: жуки не нападают.'}</p><button data-a="war">${S.war ? 'Включить мирный режим' : 'Включить врагов'}</button>` + back;
-  if (p === 'help') return '<ul><li>Проведите пальцем по карте, чтобы осмотреться. Два пальца меняют масштаб.</li><li>Строить можно в пределах 10 клеток от персонажа, копать в пределах 3.</li><li>Удерживайте палец на руде или дереве, чтобы добывать.</li><li>Нажмите на постройку, чтобы открыть её. Ряд «Сколько» задаёт, по сколько предметов класть и забирать за одно нажатие. Кнопка с буквой i под меню показывает значками, что лежит внутри всех построек, на клавиатуре это Alt.</li><li>Красный и зелёный провод берутся в руку, как постройка: нажмите одну машину, потом другую. После этого в окне машины появятся условия сети.</li><li>Бур кладёт руду туда, куда смотрит стрелка: на землю, конвейер, в сундук, печь или другой бур. С земли руда подбирается, когда вы подходите или нажимаете на неё.</li><li>Корабль у места крушения можно разобрать на материалы: удерживайте на нём палец.</li><li>Когда выбрана постройка, один палец строит, а ходить можно джойстиком.</li><li>Столбы тоже можно вести пальцем: следующий встаёт сам на длину провода и соединяется с прежним. Чтобы тянуть линию далеко, держите палец на карте и идите джойстиком.</li><li>Рядом с врагами появляются кнопки. Красная стреляет. Круглая с капсулой бросает её, а долгое нажатие меняет капсулу. Кнопка над ними меняет оружие. Патроны выбирают в инвентаре.</li><li>Артиллерия сама бьёт по гнёздам, которые уже видны на карте. С пультом откройте карту, нажмите «Прицел» и укажите точку.</li><li>Рельсы ведите пальцем. Поставьте паровоз и вагоны на путь, станции рядом с ним, потом нажмите на поезд и составьте расписание. Поезд сам ждёт, пока путь освободится, и умеет ехать задним ходом.</li><li>Сутки длятся 7 минут. Ночью солнечные панели не работают, а лампы светят.</li><li>Кнопка с корзиной включает снос, а кнопка со стрелкой отменяет последнее действие, до 50 подряд.</li><li>В окне машины «Копировать рецепт» переносит рецепт на другие машины.</li><li>Кнопка с квадратами открывает чертежи: обведите кусок завода и поставьте его копию. Сначала появятся синие призраки. Их строите вы сами, когда подойдёте с нужными вещами, или роботы.</li><li>Роботы живут в дронстанции. Они берут вещи из красных и жёлтых сундуков, строят призраков, чинят, сносят и носят грузы.</li><li>Конвейер и трубы ведите пальцем, линия поворачивает сама.</li></ul>' + back;
+  if (p === 'help') return '<ul><li>Проведите пальцем по карте, чтобы осмотреться. Два пальца меняют масштаб.</li><li>Строить можно в пределах 10 клеток от персонажа, копать в пределах 3.</li><li>Удерживайте палец на руде или дереве, чтобы добывать.</li><li>Нажмите на постройку, чтобы открыть её. Ряд «Сколько» задаёт, по сколько предметов класть и забирать за одно нажатие. Кнопка с буквой i под меню показывает значками, что лежит внутри всех построек, на клавиатуре это Alt.</li><li>Красный и зелёный провод берутся в руку, как постройка: нажмите одну машину, потом другую. После этого в окне машины появятся условия сети.</li><li>Бур кладёт руду туда, куда смотрит стрелка: на землю, конвейер, в сундук, печь или другой бур. С земли руда подбирается, когда вы подходите или нажимаете на неё.</li><li>Корабль у места крушения можно разобрать на материалы: удерживайте на нём палец.</li><li>Нажмите на мини-карту, и карта откроется на весь экран: один палец двигает, два меняют масштаб, вблизи видно сам завод. Чертёж можно поставить, скопировать или снести прямо на карте.</li><li>Когда выбрана постройка, один палец строит, а ходить можно джойстиком.</li><li>Столбы тоже можно вести пальцем: следующий встаёт сам на длину провода и соединяется с прежним. Чтобы тянуть линию далеко, держите палец на карте и идите джойстиком.</li><li>Рядом с врагами появляются кнопки. Красная стреляет. Круглая с капсулой бросает её, а долгое нажатие меняет капсулу. Кнопка над ними меняет оружие. Патроны выбирают в инвентаре.</li><li>Артиллерия сама бьёт по гнёздам, которые уже видны на карте. С пультом откройте карту, нажмите «Прицел» и укажите точку.</li><li>Рельсы ведите пальцем. Поставьте паровоз и вагоны на путь, станции рядом с ним, потом нажмите на поезд и составьте расписание. Поезд сам ждёт, пока путь освободится, и умеет ехать задним ходом.</li><li>Сутки длятся 7 минут. Ночью солнечные панели не работают, а лампы светят.</li><li>Кнопка с корзиной включает снос, а кнопка со стрелкой отменяет последнее действие, до 50 подряд.</li><li>В окне машины «Копировать рецепт» переносит рецепт на другие машины.</li><li>Кнопка с квадратами открывает чертежи: обведите кусок завода и поставьте его копию. Сначала появятся синие призраки. Их строите вы сами, когда подойдёте с нужными вещами, или роботы.</li><li>Роботы живут в дронстанции. Они берут вещи из красных и жёлтых сундуков, строят призраков, чинят, сносят и носят грузы.</li><li>Конвейер и трубы ведите пальцем, линия поворачивает сама.</li></ul>' + back;
   if (p === 'dev') return devHTML(); if (p === 'make') return `<div class="mlist">${makeHTML()}</div><div class="row"><button data-page="">Оставить завод</button></div>`;
   if (p === 'new') return S.creative ? '<p>Творческий мир будет удалён, вместо него появится пустой. Обычный завод не изменится. Продолжить?</p><div class="row"><button data-page="">Оставить мир</button><button data-page="make" class="danger">Да, начать заново</button></div>' : '<p>Текущий завод будет удалён без возможности вернуть. Точно начать заново?</p><div class="row"><button data-page="">Оставить завод</button><button data-page="make" class="danger">Да, начать заново</button></div>';
   return `<div class="mlist"><button data-a="go" class="go">Продолжить игру</button>${S.creative ? '<button data-page="dev">Инструменты</button><button data-a="home">Вернуться на обычный завод</button>' : '<button data-a="lab">Творческий режим</button>'}<button data-a="stat">Графики производства</button><button data-a="save">Сохранить игру</button>${tall() ? `<button data-a="flip">${flipText()}</button>` : ''}<button data-page="set">Настройки</button><button data-page="help">Как играть</button><button data-a="story">История</button><button data-page="new">Новая карта</button></div><p class="dim2">${saveNote()}</p>`;
@@ -668,8 +675,6 @@ function drawSheet(force) {
     t = 'Исследования'; h = sciHTML();
   } else if (ui.sheet === 'plans') {
     t = ui.page === 'razer' ? 'План сноса' : ui.page in BOOKPAGES ? BOOKPAGES[ui.page] || PAGES[ui.bp][0] : ui.page === 'up' ? 'Улучшение' : ui.page ? 'Что приносить' : 'Чертежи'; h = plansHTML();
-  } else if (ui.sheet === 'map') {
-    t = 'Карта'; h = `<canvas id="map"></canvas><div class="row"><button data-z=".7">Дальше</button><button data-z="1.45">Ближе</button>${S.inv.arty_remote > 0 && (has('arty') || S.trains.some(t => t.cars.some(c => c.type === 'arty_wagon'))) ? `<button data-a="aim" class="${ui.aim === true ? 'on' : ''}">Прицел</button>${S.aims.length ? `<button data-a="unaim">Отменить цели: ${S.aims.length}</button>` : ''}` : ''}${S.inv.spider_remote > 0 ? spiders().map((c, k, l) => `<button data-spi="${c.id}" class="${ui.aim === c.id ? 'on' : ''}">Паукотрон${l.length > 1 ? ' ' + (k + 1) : ''}</button>`).join('') : ''}</div><p class="legend"><span><i style="background:#fff"></i>вы</span><span><i style="background:#f0562e"></i>обломки</span><span><i style="background:#ff2f5e"></i>гнёзда и жуки</span><span><i style="background:#d82814aa"></i>дым завода</span><span><i style="background:#6eff3c"></i>уран</span><span><i style="background:#1a0f1f;box-shadow:0 0 0 2px #c79be0"></i>нефть</span></p><p class="dim2">${S.war ? `Дым притягивает жуков. Развитие жуков: ${Math.round(S.evo * 100)}%, убито ${S.kills}, гнёзд уничтожено ${S.hives}.` : 'Враги выключены в меню.'}</p>`;
   } else if (ui.sheet === 'car') {
     const c = S.cars.find(o => o.id === ui.car); if (!c || Math.hypot(c.x - S.me.x, c.y - S.me.y) > REACH + 2) return closeSheet(); t = ITEMS[c.k].n; h = c.k === 'spidertron' ? spiderHTML(c) : carHTML(c);
   } else if (ui.sheet === 'suit') {
@@ -730,7 +735,7 @@ function drawSheet(force) {
       h += '<div class="row">' + (e.out && e.out.n ? '<button data-a="take" class="go">Забрать готовое</button>' : '') + (e.type === 'lab' ? `<button data-a="sci" class="${S.rq.length ? '' : 'go'}">${S.rq.length ? 'Изучается: ' + TECH[S.rq[0]].n.toLowerCase() : 'Выбрать исследование'}</button>` : '') + (/^pipe|^tank/.test(e.type) && (e.nodes?.p.net.mix || e.nodes?.p.net.vol > .01) ? '<button data-a="flush">Слить линию</button>' : '') + (e.type === 'silo' && e.parts >= PARTS ? `<button data-a="fly" class="go">${e.sat ? 'Запустить спутник' : 'Улететь с планеты'}</button>` : '') + (e.sat && e.launch === undefined ? '<button data-a="unsat">Достать спутник</button>' : '') + (e.type === 'silo' && (e.sat || S.sats) ? `<button data-a="auto" class="${e.auto ? 'on' : ''}">Спутники запускать сразу: ${e.auto ? 'да' : 'нет'}</button>` : '') + (isAsm(e.type) && e.type !== 'silo' ? `<button data-a="pick" class="${e.rec ? '' : 'go'}">${e.rec ? 'Сменить рецепт' : 'Выбрать рецепт'}</button>` : '') + (e.hp < maxHp(e) ? `<button data-a="fix" ${S.inv.repair > 0 ? '' : 'disabled'}>Починить${S.inv.repair > 0 ? '' : ': нужен ремкомплект'}</button>` : '') + (b.dir ? '<button data-a="rot">Повернуть</button>' : '') + (e.rec && e.type !== 'silo' ? '<button data-a="copy">Копировать рецепт</button>' : '') + (S.inv[e.type] > 0 ? '<button data-a="same">Ещё такой же</button>' : '') + '<button data-a="del">Снести</button></div>' + `<p class="dim2">${b.d}</p>`;
     }
   }
-  $('title').textContent = t; setHTML($('body'), h); if ($('peek')) drawPeek(); if (ui.sheet === 'map') drawMap($('map'), ui.mapz, ui.mapx, ui.mapy); else if (ui.sheet === 'stat') drawGraph();
+  $('title').textContent = t; setHTML($('body'), h); if ($('peek')) drawPeek(); if (ui.sheet === 'stat') drawGraph();
 }
 let grHeld = false;      // палец на графике показывает числа под ним
 function grMove(e) { const m = $('graph'); if (!m) return; const r = m.getBoundingClientRect(); gr.at = px(e) - (turned90 ? r.top : r.left); drawGraph(); }
@@ -783,13 +788,10 @@ $('body').addEventListener('click', ev => {
   else if (q.a === 'flip') { flipScreen(); closeSheet(); }
   else if (q.a === 'scrap') { scrapWreck(); closeSheet(); }
   else if (q.a === 'go') closeSheet();
-  else if (q.z) ui.mapz = Math.max(.35, Math.min(4, ui.mapz * q.z));
   else if (q.a === 'war') setWar(!S.war); else if (q.a === 'frail') { if (b.classList.contains('on')) return; S.frail = S.frail ? 0 : 1; if (S.hp > HP) S.hp = HP; toast(S.frail ? 'Теперь жуки и поезда ранят вас и машину' : 'Вы снова неуязвимы'); }
   else if (q.a === 'gun') { const g = nextGun(); toast('В руках: ' + ITEMS[g].n.toLowerCase()); }
   else if (q.a === 'suit') { ui.suit = null; ui.eq = null; return openSheet('suit'); } else if (q.a === 'eat') { const why = eatFish(); if (why) refuse(why); else play('got'); }
-  else if (q.spi) { const id = +q.spi; ui.aim = ui.aim === id ? false : id; if (ui.aim) toast('Нажмите на карту, куда идти'); }
   else if (q.a === 'ammo') nextAmmo(); else if (q.a === 'cap') nextCap();
-  else if (q.a === 'aim') { ui.aim = ui.aim !== true; if (ui.aim) toast('Нажмите на карту, куда стрелять'); } else if (q.a === 'unaim') S.aims = [];
   else if (q.po) { const k = q.po, v = q.v2; if (v === '') delete e[k]; else e[k] = +v; }
   else if (q.fl !== undefined) { if (q.fl) e.flt = q.fl; else delete e.flt; ui.page = ''; if (e.type === 'pipe_inf' && e.nodes) flushNet(e.nodes.p.net); }
   else if (q.oi) { const l = e.only || []; e.only = l.includes(q.oi) ? l.filter(i => i !== q.oi) : [...l, q.oi].slice(0, 5); if (!e.only.length) { delete e.only; delete e.not; } ui.page = ''; }
@@ -819,7 +821,7 @@ function hud(now) {
   if (r) { setHTML($('study'), `${img(techIcon(r))}<span>${TECH[r].n}</span><i></i>`); $('study').lastChild.style.width = studyPct(r) + '%'; }
   const rn = S.ghosts.size ? reachable() : 0; $('raise').hidden = !rn; if (rn) $('raise').textContent = `Построить: ${rn}`;
   for (const [i, g] of gains) if (now - g.t > 1800) gains.delete(i);
-  setHTML($('gains'), [...gains].slice(-4).map(([i, g]) => `<div>${img(i)}+${num(g.n)}</div>`).join(''));
+  setHTML($('gains'), [...gains].slice(-4).map(([i, g]) => `<div>${img(i)}+${num(g.n)} (${num(S.inv[i] || 0)})</div>`).join(''));
 }
 $('queue').onclick = () => { cancelCraft(S.queue.length - 1); toast('Последний крафт отменён'); };
 
@@ -870,7 +872,7 @@ $('play').onclick = () => shelf[KEY] ? enter(false) : askNew();
 $('dev').onclick = () => enter(true);
 // Начать показ загруженного или нового мира с чистого листа
 function settleIn() {
-  closeSheet(); setBuild(null); used = []; pace = 1; ptr.clear(); g1 = pinch = null; gains.clear(); maxMemo.clear();
+  closeMap(); closeSheet(); setBuild(null); used = []; pace = 1; ptr.clear(); g1 = pinch = null; gains.clear(); $('pops').innerHTML = ''; maxMemo.clear();
   Object.assign(ui, {path: null, mine: null, alarm: null, fire: false, item: null, tech: null, train: null, car: null, remove: false, paste: null, frame: null, print: null});
   S.cam.x = S.me.x; S.cam.y = S.me.y; $('craft').hidden = !!S.creative; bar();
 }
@@ -896,13 +898,14 @@ let last = performance.now(), acc = 0, uiT = 0;
 // Следующий кадр заказан заранее: если что-то упадёт, игра не застынет
 let oops = 0;
 function frame(now) {
+  hand = null;
   requestAnimationFrame(frame);
   const dt = Math.min(.25, (now - last) / 1000); last = now; const k = S.creative ? pace : 1, till = now + 40; acc += dt * k;
   for (let i = 0; acc >= DT && i < 8 * k && (i < 8 || performance.now() < till); i++) { tick(); acc -= DT; }
   if (acc > .25 * k) acc = .25 * k;
-  if (playing) { moveMe(dt); digging(dt); combat(dt, now); }
+  if (playing) { onHomeCam(() => moveMe(dt)); digging(dt); combat(dt, now); }
   if (dirty) rebuild();
-  drawWorld(G, W, H, dpr, now, ui); if (playing) guideFrame(G, now);
-  if (playing && now - uiT > 200) { uiT = now; hud(now); showMini(now); hum(true); bugTalk(); speakers(now); bar(); try { drawSheet(); } catch (e) { console.error(e); closeSheet(); if (now - oops > 5000) { oops = now; toast('Окно не открылось из-за ошибки в игре. Остальное работает'); } } }
+  if (ui.map) drawBigMap(G, now); else drawWorld(G, W, H, dpr, now, ui); if (playing) guideFrame(G, now);
+  if (playing && now - uiT > 200) { uiT = now; hud(now); showMini(now); if (ui.map) mapBar(); hum(true); bugTalk(); speakers(now); bar(); try { drawSheet(); } catch (e) { console.error(e); closeSheet(); if (now - oops > 5000) { oops = now; toast('Окно не открылось из-за ошибки в игре. Остальное работает'); } } }
 }
 requestAnimationFrame(frame);

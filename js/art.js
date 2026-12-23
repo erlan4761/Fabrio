@@ -595,14 +595,17 @@ const wellSprite = () => sprite('well', 1, 1, g => {
   g.translate(.5, .5); for (const [x, y, r, c] of [[.1, .1, .95, 'rgba(30,18,30,.35)'], [0, 0, .74, '#2a1c2e'], [-.55, .35, .34, '#2a1c2e'], [.55, -.4, .3, '#2a1c2e'], [0, 0, .6, '#43304a'], [0, .02, .46, '#17101a']]) circ(g, x * .75, y * .75, r * .8, c);
   circ(g, -.12, -.12, .1, '#c79be0'); circ(g, .16, .1, .05, '#c79be0aa');
 });
-function drawMap(cv, z, ox, oy) {      // ox, oy: сдвиг карты пальцем, в клетках
-  const mx = S.me.x + ox, my = S.me.y + oy;
+function drawMap(cv, z, mx, my) {      // mx, my: клетка в центре холста
   const w = cv.clientWidth, h = cv.clientHeight; if (!w) return; if (cv.width !== w * 2 || cv.height !== h * 2) { cv.width = w * 2; cv.height = h * 2; }
-  const g = cv.getContext('2d'); g.setTransform(2, 0, 0, 2, 0, 0); g.imageSmoothingEnabled = false; g.fillStyle = '#1d2521'; g.fillRect(0, 0, w, h); let budget = 10; const wells = [];
+  const g = cv.getContext('2d'); g.setTransform(2, 0, 0, 2, 0, 0); paintMap(g, w, h, z, mx, my, 4);
+}
+// Возвращает true, если за ms миллисекунд нарисовано не всё: новые участки готовятся постепенно
+function paintMap(g, w, h, z, mx, my, ms) {
+  const till = performance.now() + ms, wells = []; let more = false; g.imageSmoothingEnabled = false; g.fillStyle = '#1d2521'; g.fillRect(0, 0, w, h);
   const X = x => w / 2 + (x - mx) * z, Y = y => h / 2 + (y - my) * z, on = (x, y, m) => X(x) > -m && X(x) < w + m && Y(y) > -m && Y(y) < h + m;
   const part = [];      // открытые участки, попавшие в окно: вся карта может быть огромной
   for (let cy = Math.floor((my - h / 2 / z) / CH); cy * CH <= my + h / 2 / z; cy++) for (let cx = Math.floor((mx - w / 2 / z) / CH); cx * CH <= mx + w / 2 / z; cx++) if (S.seen.has(K(cx, cy))) part.push([cx, cy]);
-  for (const [cx, cy] of part) { const c = chunkAt(cx, cy); if (!c.map && budget-- <= 0) continue; g.drawImage(mapChunk(c), X(cx * CH), Y(cy * CH), CH * z + .6, CH * z + .6); for (const q of c.wells) wells.push(q); }
+  for (const [cx, cy] of part) { if (more) { const c = chunks.get(K(cx, cy)); if (!c || !c.map) continue; } const c = chunkAt(cx, cy); if (!c.map && performance.now() > till) { more = true; continue; } g.drawImage(mapChunk(c), X(cx * CH), Y(cy * CH), CH * z + .6, CH * z + .6); for (const q of c.wells) wells.push(q); }
   for (const q of wells) { circ(g, X(q.x + .5), Y(q.y + .5), Math.max(2.6, 1.3 * z), '#c79be0'); circ(g, X(q.x + .5), Y(q.y + .5), Math.max(1.8, z), '#1a0f1f'); }
   for (const [cx, cy] of part) { const v = S.pol.get(K(cx, cy)); if (!(v > .5)) continue; g.fillStyle = `rgba(216,40,20,${Math.min(.55, .06 + v / 200)})`; g.fillRect(X(cx * CH), Y(cy * CH), CH * z, CH * z); }
   for (const e of S.ents) if (on(e.x, e.y, 9)) { g.fillStyle = /^(turret|laser|flame_turret|arty)$/.test(e.type) ? '#7dff6a' : isLane(e) ? '#ffd34d' : '#f4f1e6'; g.fillRect(X(e.x), Y(e.y), Math.max(1.4, e.w * z), Math.max(1.4, e.h * z)); }
@@ -617,11 +620,12 @@ function drawMap(cv, z, ox, oy) {      // ox, oy: сдвиг карты паль
   for (const [x, y] of S.aims) { g.strokeStyle = '#ffd34d'; g.lineWidth = 2; g.beginPath(); g.arc(X(x), Y(y), 6, 0, TAU); g.moveTo(X(x) - 9, Y(y)); g.lineTo(X(x) + 9, Y(y)); g.moveTo(X(x), Y(y) - 9); g.lineTo(X(x), Y(y) + 9); g.stroke(); }
   for (const s of S.shots) circ(g, X(s.x), Y(s.y), 3, '#ffd34d');
   g.save(); g.translate(X(S.me.x), Y(S.me.y)); g.rotate(Math.atan2(S.me.fy, S.me.fx)); g.beginPath(); for (const [x, y] of [[8, 0], [-6, -6], [-3, 0], [-6, 6]]) g.lineTo(x, y); g.closePath(); g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = '#1c1410'; g.stroke(); g.fillStyle = '#fff'; g.fill(); g.restore();      // стрелка смотрит туда же, куда персонаж
+  return more;
 }
 // Мини-карта в углу: центр там же, где камера, рамка показывает видимую часть мира, красное кольцо - место атаки
 const MINIZ = .9;
 function drawMini(cv, vw, vh, alarm, now) {      // vw, vh: сколько клеток видно на экране
-  drawMap(cv, MINIZ, S.cam.x - S.me.x, S.cam.y - S.me.y); const g = cv.getContext('2d'), w = cv.clientWidth, h = cv.clientHeight; if (!w) return;
+  drawMap(cv, MINIZ, S.cam.x, S.cam.y); const g = cv.getContext('2d'), w = cv.clientWidth, h = cv.clientHeight; if (!w) return;
   g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,.55)'; g.strokeRect(w / 2 - vw * MINIZ / 2, h / 2 - vh * MINIZ / 2, vw * MINIZ, vh * MINIZ);
   if (alarm) { const lim = (v, m) => Math.max(8, Math.min(m - 8, v)), x = lim(w / 2 + (alarm.x - S.cam.x) * MINIZ, w), y = lim(h / 2 + (alarm.y - S.cam.y) * MINIZ, h); g.beginPath(); g.arc(x, y, 4 + now % 900 / 300, 0, TAU); g.lineWidth = 2.5; g.strokeStyle = '#ff3b2a'; g.stroke(); }
 }

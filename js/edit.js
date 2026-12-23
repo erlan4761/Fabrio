@@ -79,7 +79,7 @@ function undo(near) {
   const l = undoSteps(), g = l[l.length - 1]; let n = 0, why = null; newStep(); if (!g) return {n, why: 'Отменять нечего'};
   while (g.length) {
     const r = g[g.length - 1], [w, h] = dims(r.type, r.s ? r.s.d : r.d || 0);
-    if (near && !near(r.x, r.y, w, h)) { why = 'far'; break; }
+    if (near && r.k !== 'ghost' && !near(r.x, r.y, w, h)) { why = 'far'; break; }
     if ((why = undoOne(r))) break;
     g.pop(); n++;
   }

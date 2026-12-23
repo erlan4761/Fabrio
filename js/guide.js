@@ -10,7 +10,7 @@ const DIGNAME = {coal: ['уголь', 'угле'], iron_ore: ['железная 
 
 // ---------- куда показать ----------
 const vis = q => { const e = document.querySelector(q); return e && !e.disabled && e.getClientRects().length ? q : null; };
-const shut = () => ui.sheet ? {t: 'Закройте окно крестиком, дальше работа на карте.', el: '#close'} : null;
+const shut = () => ui.map ? {t: 'Закройте карту крестиком, дальше работа рядом с персонажем.', el: '#mapx'} : ui.sheet ? {t: 'Закройте окно крестиком, дальше работа на карте.', el: '#close'} : null;
 const free = () => shut() || (ui.build || ui.remove || ui.paste || ui.print || ui.frame || ui.wire ? {t: 'Уберите постройку из рук: кнопка с крестиком.', el: '#stop'} : null);
 // Видимая часть карты: между верхними плашками и нижней панелью
 const safeBox = () => { const s = H <= 480; return [16, Math.min(H * .42, Math.max(s ? 66 : 150, $('top').offsetTop + $('card').offsetHeight + 12)), W - 16, $('bottom').offsetTop - (s ? 8 : S.mode === 3 ? 20 : 30)]; };
@@ -238,7 +238,7 @@ function guideFrame(g, now) {
   miniAside(ui.tip);
   let e = markEl; if (e && !e.isConnected) e = markEl = ui.tip?.el ? document.querySelector(ui.tip.el) : null; const r = e && playing && e.getClientRects().length ? e.getBoundingClientRect() : null; mark.hidden = !r;
   if (r) { const [x, y, w, h] = boxOf(e); mark.style.transform = `translate(${x - 4}px,${y - 4}px)`; mark.style.width = w + 8 + 'px'; mark.style.height = h + 8 + 'px'; mark.className = y < 70 ? 'below' : ''; }
-  const T = ui.tip; if (!playing || !T || !T.at || ui.sheet) return; if (!T.walk) uncover(T.at); const z = S.cam.z, pulse = .5 + .5 * Math.sin(now / 260), [x, y, w, h] = T.at, [a, b] = toScreen(x + w / 2, y + h / 2), q = safeBox(), way = T.walk ? wayTo(T.at, now) : []; g.save(); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.lineJoin = g.lineCap = 'round';
+  const T = ui.tip; if (!playing || !T || !T.at || ui.sheet || ui.map) return; if (!T.walk) uncover(T.at); const z = S.cam.z, pulse = .5 + .5 * Math.sin(now / 260), [x, y, w, h] = T.at, [a, b] = toScreen(x + w / 2, y + h / 2), q = safeBox(), way = T.walk ? wayTo(T.at, now) : []; g.save(); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.lineJoin = g.lineCap = 'round';
   const arrow = (u, v, t, s) => { g.save(); g.translate(u, v); g.rotate(t); g.beginPath(); for (const [i, j] of [[0, 0], [-15, -15], [-15, -6], [-34, -6], [-34, 6], [-15, 6], [-15, 15]]) g.lineTo(i * s, j * s); g.closePath(); g.lineWidth = 7; g.strokeStyle = INK; g.stroke(); g.fillStyle = '#ffc23c'; g.fill(); g.restore(); };
   for (let i = 1; i < way.length; i += 2) { const [u, v] = toScreen(...way[i]); if (u < 0 || v < 0 || u > W || v > H) break; circ(g, u, v, 5, INK); circ(g, u, v, 3.2, '#ffd766'); }      // тропинка из точек
   if (a > q[0] && a < q[2] && b > q[1] && b < q[3]) {
