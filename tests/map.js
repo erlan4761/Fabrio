@@ -26,6 +26,7 @@ const {chromium} = require('playwright');
     const sv = await p.evaluate(() => JSON.parse(onHomeCam(saveData)).cam); ok(sv.z === s0.z, 'в сохранение попала камера карты');
     await p.evaluate(() => { S.cam.x = 32 * 9; S.cam.y = 0; }); const far = await p.evaluate(() => { usePrint({w: 1, h: 1, l: [{type: 'belt', x: 0, y: 0, d: 0}]}); printDown(32 * 9, 0); const n = S.ghosts.size; setBuild(null); return n; }); ok(far === 0, 'чертёж встал в неоткрытой местности');
     await p.tap('#mapx'); const s5 = await look(); ok(!s5.map && Math.abs(s5.x - s0.x) < 1 && s5.z === s0.z, 'камера игры не вернулась');
+    const found = await p.evaluate(() => { openSheet('plans'); ui.page = 'book'; bookClick({ba: 'find'}); bookClick({ba: 'show'}); const [x, y, w, h] = boxOnMap('gear'), r = ui.map && !ui.sheet && Math.hypot(S.cam.x - x - w / 2, S.cam.y - y - h / 2) < 1; closeMap(); return r; }); ok(found, 'книга не показала место завода на карте');
     ok(await p.evaluate(() => { openMap(); events.died(); return !ui.map && S.cam.z >= 11 && !document.documentElement.classList.contains('mapped'); }), 'после гибели карта осталась открытой');
   }));
   console.log(bad ? `есть ошибки: ${bad}` : 'ok   карта на весь экран'); await b.close(); process.exit(bad ? 1 : 0);

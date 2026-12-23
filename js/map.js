@@ -5,10 +5,10 @@
 const REALZ = 11, FARZ = .2, NEARZ = 60;
 const LEGEND = [['#fff', 'вы'], ['#f0562e', 'обломки'], ['#ff2f5e', 'гнёзда и жуки'], ['#d82814aa', 'дым'], ['#6eff3c', 'уран'], ['#c79be0', 'нефть'], ['#5aa8ff', 'чертёж']];
 const seenAt = (x, y) => S.seen.has(polKey(x, y));
-function openMap(x = S.me.x, y = S.me.y) {
-  if (leaving()) return; if (ui.map) { S.cam.x = x; S.cam.y = y; return; }
+function openMap(x = S.me.x, y = S.me.y, z) {      // z: масштаб, если нужен не прежний
+  if (leaving()) return; if (ui.map) { closeSheet(); Object.assign(S.cam, {x, y, z: z || S.cam.z}); return; }
   if (ui.build || ui.wire || ui.remove || ui.paste) setBuild(null); closeSheet(); ui.aim = false; ui.path = ui.mine = null; ui.fire = false; joy.x = joy.y = 0; ptr.clear(); g1 = pinch = null;
-  ui.map = {cam: S.cam, sig: ''}; S.cam = {x, y, z: ui.mapz}; if (ui.print) fitPrint(ui.print); showMap();
+  ui.map = {cam: S.cam, sig: ''}; S.cam = {x, y, z: z || ui.mapz}; if (ui.print) fitPrint(ui.print); showMap();
 }
 function closeMap() {
   if (!ui.map) return; if (S.cam.z < NEARZ) ui.mapz = S.cam.z; S.cam = ui.map.cam; ui.map = null; ui.aim = false; ptr.clear(); g1 = pinch = null; ui.ghost = ui.box = ui.sp = null; if (ui.sheet === 'plans') closeSheet(); showMap();
