@@ -157,8 +157,8 @@ function hitEnt(e, d) {
   if (e.hp > 0) return;
   detach(e); S.ents.splice(S.ents.indexOf(e), 1); e.dead = true; if (S.tech.construction && covered(...midE(e))) addGhost(pick(e, e.x, e.y)); events.boom(e.x + e.w / 2, e.y + e.h / 2, e.w * .6, 'fire'); events.lost(e);
 }
-function hitMe(d) {
-  if (leaving()) return;
+function hitMe(d, acid) {
+  if (leaving() || hitDriver(d, acid)) return;
   const a = Object.keys(ARMOR).find(i => S.inv[i] > 0); S.hp -= a ? soak(d, ARMOR[a]) : d; S.calm = 0; events.sfx('ouch');
   if (S.hp > 0) return;
   while (S.queue.length) cancelCraft(0);
@@ -180,6 +180,7 @@ function gun() { const l = guns(), a = l.includes(S.gun) ? S.gun : l[0]; return 
 function nextGun() { const l = guns(); if (l.length) S.gun = l[(l.indexOf(gun()) + 1) % l.length]; return S.gun; }
 let gunCd = 0;
 function shoot(dt) {             // вызывается, пока нажата кнопка огня
+  if (driven()) return carShoot(dt);
   gunCd -= dt; const g = gun(); if (!g) return 'Нет оружия'; const G = GUNS[g], m = slotFor(g);
   const t = nearestFoe(S.me.x, S.me.y, G.range); if (!t) return 'Рядом нет врагов';
   const [x, y] = mid(t), l = Math.hypot(x - S.me.x, y - S.me.y) || 1; S.me.fx = (x - S.me.x) / l; S.me.fy = (y - S.me.y) / l;
@@ -235,10 +236,10 @@ function tickFoe(f) {
   if ((S.t + Math.floor(f.hx + f.hp)) % 10 === 0) think(f);
   const t = f.tg, me = t === S.me; let gx, gy;
   if (t && !t.dead) {
-    const d = me ? Math.hypot(t.x - f.x, t.y - f.y) - .25 : distEnt(f, t);
+    const d = me ? Math.hypot(t.x - f.x, t.y - f.y) - .25 - meSize() : distEnt(f, t);
     if (d < (F.range || F.r + .45)) {
       f.go = false; const x = me ? t.x : t.x + t.w / 2, y = me ? t.y : t.y + t.h / 2; f.a = Math.atan2(y - f.y, x - f.x); f.jam = 0;
-      if (f.cd <= 0) { f.cd = F.range ? 1.6 : .6; f.bite = 6; if (F.range) events.shot(f.x, f.y, x, y, 'acid'); if (me) hitMe(F.dmg); else hitEnt(t, F.dmg); }
+      if (f.cd <= 0) { f.cd = F.range ? 1.6 : .6; f.bite = 6; if (F.range) events.shot(f.x, f.y, x, y, 'acid'); if (me) hitMe(F.dmg, !!F.range); else hitEnt(t, F.dmg); }
       return;
     }
     gx = me ? t.x : Math.max(t.x, Math.min(f.x, t.x + t.w)); gy = me ? t.y : Math.max(t.y, Math.min(f.y, t.y + t.h));
@@ -262,7 +263,7 @@ function tickNests() {
     if (n.k !== 'hive') {
       n.cd = (n.cd || 0) - .2; if (n.cd > 0) continue; let t = d < NEST[n.k].range ? S.me : null;
       if (!t) for (const e of S.ents) if (e.type !== 'rail' && distEnt({x, y}, e) < NEST[n.k].range) { t = e; break; }
-      if (t) { const p = t === S.me ? t.x : t.x + t.w / 2, q = t === S.me ? t.y : t.y + t.h / 2; n.a = Math.atan2(q - y, p - x); n.cd = 2; events.shot(x, y - .8, p, q, 'acid'); if (t === S.me) hitMe(NEST[n.k].dmg); else hitEnt(t, NEST[n.k].dmg); }
+      if (t) { const p = t === S.me ? t.x : t.x + t.w / 2, q = t === S.me ? t.y : t.y + t.h / 2; n.a = Math.atan2(q - y, p - x); n.cd = 2; events.shot(x, y - .8, p, q, 'acid'); if (t === S.me) hitMe(NEST[n.k].dmg, true); else hitEnt(t, NEST[n.k].dmg); }
     } else if (d < 50) {
       n.cd = (n.cd ?? 1) - .2; if (n.cd > 0) continue; n.cd = 6 - 3.5 * S.evo;
       if (S.foes.length < 120 && S.foes.filter(f => f.m === 'i' && f.hx === x && f.hy === y).length < 5) spawn(pickFoe(), n, 'i');

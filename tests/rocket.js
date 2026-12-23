@@ -24,6 +24,6 @@ fresh();{const L=P('lab',5,5);addMod(L,'prod_module');for(const p of PACKS)put(L
 fresh();{const e=P('silo',5,-5);ok(e.w===9&&e.rec==='rocket_part','silo');for(let k=0;k<100;k++){for(const i of['lds','proc_unit','rocket_fuel'])put(e,i,10)}ok(!blastOff(e),'not ready');trun(305);ok(e.parts===100&&e.stat==='ready','100 parts '+e.parts+' left '+e.inp.lds);const s=saveData();loadData(s);const q=entAt(O+5,-5);ok(q.parts===100,'saved');let win=0;events.win=()=>win++;ok(blastOff(q)&&!blastOff(q),'launch');trun(5);const mid=saveData();trun(6);ok(win===1&&S.wins===1&&q.parts===0&&!flight&&q.launch===undefined,'win');
 loadData(mid);ok(entAt(O+5,-5).parts===100&&!flight,'reload in flight keeps rocket');const r=entAt(O+5,-5),n=S.inv.lds;removeEnt(r);ok(S.inv.lds===n+1000,'taking down returns parts')}
 {const s=saveData(),o=JSON.parse(s);delete o.wins;loadData(JSON.stringify(o));trun(1);ok(!S.wins,'old save')}
-ok(GOALS.length===45,'goals '+GOALS.length);
+ok(GOALS.length===46,'goals '+GOALS.length);
 `;
-globalThis.process=process;vm.runInThisContext(['data','sim','oil','rocket','war','edit','train','robot','atom'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);
+globalThis.process=process;vm.runInThisContext(['data','sim','oil','rocket','war','edit','train','robot','atom','car'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);

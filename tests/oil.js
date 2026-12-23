@@ -36,4 +36,4 @@ fresh();{S.inv.engine_unit=0;ok(!planCraft('engine_unit',1)&&!planCraft('blue',1
 {fresh();S.tech={};S.rq=[];for(const t of['steel','green','automation2','engines','fluids','oil'])S.tech[t]=true;ok(!unlocked('refinery'),'refinery locked');made('crude',5);run(1);ok(S.tech.refining&&unlocked('plastic')===false,'refining by pumping')}
 for(const t in TECH)for(const i of TECH[t].open)if(!RECIPES[i]&&i!=='steel')ok(0,'open '+i);for(const i in RECIPES)if(!nameOf(i))ok(0,'name '+i);
 `;
-globalThis.process=process;vm.runInThisContext(['data','sim','oil','rocket','war','edit','train','robot','atom'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);
+globalThis.process=process;vm.runInThisContext(['data','sim','oil','rocket','war','edit','train','robot','atom','car'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);

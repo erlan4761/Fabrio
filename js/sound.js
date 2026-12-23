@@ -20,6 +20,7 @@ const SOUNDS = {          // [что, параметры]: noise — шум че
   acid: [['noise', {f: [700, 1900], q: 5, d: .26, v: .5}]],
   laser: [['tone', {f: [1500, 420], d: .13, v: .16, w: 'sawtooth'}]],
   blast: [['noise', {f: [1800, 180], q: .5, d: .2, v: .8}], ['tone', {f: [220, 60], d: .14, v: .4, w: 'square'}]],
+  cannon: [['noise', {f: [900, 90], q: .5, d: .35, v: 1}], ['tone', {f: [150, 40], d: .28, v: .6}]],
   nade: [['noise', {f: [600, 1500], q: 2, d: .2, v: .25}]],
   boom: [['noise', {f: [1500, 120], q: .5, d: .75, v: 1}], ['tone', {f: [190, 45], d: .5, v: .7}]],
   goo: [['noise', {f: [1300, 260], q: 3, d: .2, v: .6}], ['tone', {f: [300, 120], d: .15, v: .25, w: 'sawtooth'}]],
@@ -40,9 +41,10 @@ const LOOPS = {
   asm: (t, r) => (Math.sin(TAU2 * 220 * t) * .3 + Math.sin(TAU2 * 331 * t) * .2) * (.7 + .3 * Math.sin(TAU2 * 4 * t)) + beat(t, 4, 90) * r(.6) * .8,
   steam: (t, r) => (r(1) - r(.3)) * .5 * beat(t, 3, 9) + Math.sin(TAU2 * 120 * t) * .3 * beat(t, 3, 14),
   chem: (t, r) => Math.sin(TAU2 * 150 * t) * .22 + r(.03) * 1.4 + Math.sin(TAU2 * (380 * t + 9 * Math.sin(TAU2 * 2 * t))) * .22 * beat(t + .17, 2.5, 16),
+  motor: (t, r) => saw(t * 48) * .3 + saw(t * 96.5) * .18 + r(.08) * 1.6 + beat(t, 24, 40) * r(.5) * .5,
   rocket: (t, r) => r(.06) * 3 + r(.4) * .6,
 };
-const LOUD = {drill: .2, fire: .1, asm: .13, steam: .17, chem: .13, rocket: 1}, TAU2 = Math.PI * 2;
+const LOUD = {drill: .2, fire: .1, asm: .13, steam: .17, chem: .13, motor: .16, rocket: 1}, TAU2 = Math.PI * 2;
 const saw = x => 2 * (x - Math.floor(x)) - 1, beat = (t, hz, k) => Math.exp(-k * (t * hz - Math.floor(t * hz)) / hz);
 const loopOf = t => /drill/.test(t) || t === 'pumpjack' ? 'drill' : t === 'electric_furnace' ? 'asm' : /furnace/.test(t) ? 'fire' : /^assembler|^silo|^centrifuge/.test(t) ? 'asm' : /^(boiler|engine|turbine|exchanger|reactor)$/.test(t) ? 'steam' : t === 'chem' || t === 'refinery' ? 'chem' : null;
 function loopBuffer(ac, k) {
@@ -94,6 +96,7 @@ function humLevels() {
   const top = {}, sum = {}, R = earR(), z = zoomEar(); if (!z) return top;
   for (const e of S.ents) if (e.on || e.load > .02) { const k = loopOf(e.type); if (!k) continue; const v = heard(e.x + e.w / 2, e.y + e.h / 2, R + e.w / 2) * (e.load ?? 1); if (v) { top[k] = Math.max(top[k] || 0, v); sum[k] = (sum[k] || 0) + v; } }
   for (const t of S.trains) if (t.v > .5) { const [x, y] = railPos(t, t.s), v = heard(x, y, R + 4) * Math.min(1, .4 + t.v / 15); if (v) { top.steam = Math.max(top.steam || 0, v); sum.steam = Math.max(sum.steam || 0, v); } }
+  const c = driven(); if (c) { const v = c.burn > 0 || c.fuel ? .35 + .65 * Math.min(1, Math.abs(c.v) / CARS[c.k].v) : 0; if (v) top.motor = sum.motor = v; }
   for (const k in top) top[k] = z * Math.min(1, top[k] + (sum[k] - top[k]) * .06);
   return top;
 }

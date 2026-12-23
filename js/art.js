@@ -65,6 +65,8 @@ function itemIcon(i) {
       const c = i === 'umag' ? ['#c8ff8a', '#3f9c1c'] : i === 'mag' ? ['#ffd97a', '#b9851a'] : ['#ff8a72', '#a3301a']; rr(g, -.24, -.06, .48, .42, .06, '#2f3b36'); rr(g, -.24, -.1, .48, .4, .06, '#71857c');
       for (const x of [-.15, 0, .15]) { g.beginPath(); g.moveTo(x - .06, .08); g.lineTo(x - .06, -.24); g.quadraticCurveTo(x, -.44, x + .06, -.24); g.lineTo(x + .06, .08); g.fillStyle = grad(g, x - .06, 0, x + .06, 0, c[0], c[1]); g.fill(); } rr(g, -.24, .04, .48, .1, .02, '#f0562e'); return;
     }
+    if (i === 'explosives') { for (const x of [-.2, 0, .2]) { rr(g, x - .1, -.26, .2, .62, .04, '#5a1408'); rr(g, x - .085, -.25, .17, .58, .04, grad(g, x - .08, 0, x + .08, 0, '#ff8a72', '#b8321e')); } rr(g, -.32, -.02, .64, .12, .02, '#ffd97a'); g.strokeStyle = '#d9d2c0'; g.lineWidth = .04; g.beginPath(); g.moveTo(0, -.25); g.quadraticCurveTo(.05, -.44, .26, -.4); g.stroke(); circ(g, .27, -.4, .05, '#ffb03a'); return; }
+    if (i === 'cshell' || i === 'eshell') { g.rotate(.5); const c = i === 'cshell' ? ['#aab5b9', '#4e5d64'] : ['#ff8a72', '#b8321e']; rr(g, -.15, -.06, .3, .48, .03, '#7a5a08'); rr(g, -.13, -.05, .26, .44, .03, grad(g, -.13, 0, .13, 0, '#ffe08a', '#c9921c')); g.beginPath(); g.moveTo(-.14, -.05); g.lineTo(-.14, -.2); g.quadraticCurveTo(-.1, -.4, 0, -.47); g.quadraticCurveTo(.1, -.4, .14, -.2); g.lineTo(.14, -.05); g.closePath(); g.fillStyle = grad(g, -.13, 0, .13, 0, c[0], c[1]); g.fill(); return; }
     if (/^p?shell$/.test(i)) { const c = i === 'shell' ? ['#ff8a72', '#b8321e'] : ['#8fc4f0', '#2f6fb0']; for (const [x, y, a] of [[-.2, .06, -.25], [.02, -.04, 0], [.23, .08, .25]]) { g.save(); g.translate(x, y); g.rotate(a); rr(g, -.11, -.34, .22, .7, .04, '#22201c'); rr(g, -.09, -.33, .18, .5, .04, grad(g, -.09, 0, .09, 0, c[0], c[1])); rr(g, -.09, .14, .18, .2, .02, '#ffd97a'); g.restore(); } return; }
     if (/shotgun/.test(i)) { const m = i === 'shotgun' ? ['#a8703a', '#5b3517'] : ['#5e7a48', '#22301c']; g.rotate(-.45); rr(g, -.46, -.1, .34, .24, .07, m[1]); rr(g, -.44, -.09, .3, .18, .06, m[0]); rr(g, -.18, -.12, .62, .2, .03, '#22292c'); rr(g, -.16, -.11, .6, .07, .02, '#aab5b9'); rr(g, -.16, -.03, .6, .06, .02, '#6d7f88'); rr(g, .02, .04, .24, .12, .04, m[0]); return; }
     if (i === 'grenade') { circ(g, .02, .1, .28, '#22301c'); circ(g, 0, .07, .27, '#5e7a48'); g.strokeStyle = '#33472a'; g.lineWidth = .04; for (const y of [-.05, .1, .22]) { g.beginPath(); g.moveTo(-.25, y); g.lineTo(.25, y); g.stroke(); } rr(g, -.09, -.34, .18, .18, .03, '#c9d3cc'); g.strokeStyle = '#c9d3cc'; g.beginPath(); g.moveTo(.08, -.3); g.quadraticCurveTo(.32, -.26, .3, 0); g.stroke(); return; }
@@ -183,6 +185,27 @@ function drawTrains(g, x0, y0, x1, y1, now) {
     else if (t.v > .5) for (let n = 0; n < 4; n++) { const q = (now / 1100 + n / 4) % 1; g.globalAlpha = (1 - q) * .4; circ(g, p.x + Math.cos(p.a) * (.9 - q * 2.2), p.y + Math.sin(p.a) * (.9 - q * 2.2) - q * 1.3, .2 + q * .45, '#efe7da'); g.globalAlpha = 1; }
   }
 }
+// Машина и танк смотрят вправо, центр в нуле; aim — поворот оружия относительно корпуса
+function drawAuto(g, k, aim, me) {
+  if (k === 'car') {
+    rr(g, -1.02, -.56, 2.14, 1.26, .2, 'rgba(20,14,8,.35)'); for (const [x, y] of [[-.66, -.66], [.62, -.66], [-.66, .46], [.62, .46]]) { rr(g, x - .24, y, .5, .22, .06, '#15130f'); rr(g, x - .2, y + .03, .42, .07, .03, '#4a463e'); }
+    rr(g, -1.04, -.52, 2.1, 1.04, .22, '#4d1206'); rr(g, -1, -.49, 2.02, .94, .2, grad(g, 0, -.5, 0, .45, '#ff8a5a', '#b9391b')); rr(g, .3, -.4, .58, .78, .08, '#a3301a'); for (const y of [-.24, -.02, .2]) rr(g, .4, y - .04, .38, .07, .02, '#4d1206');
+    rr(g, -.62, -.4, .84, .78, .12, '#2b2118'); rr(g, .1, -.38, .13, .74, .04, '#9fd8e0'); rr(g, -.98, -.36, .28, .7, .05, '#6b3416'); for (const y of [-.38, .3]) { circ(g, 1.02, y + .03, .09, '#fff3b0'); rr(g, -1.05, y - .03, .07, .14, .02, '#ff3a2a'); }
+    if (me) { circ(g, -.2, 0, .25, '#3a4a4c'); circ(g, -.2, 0, .21, '#f4f1e6'); rr(g, -.12, -.12, .12, .24, .05, '#2f6f86'); }
+    g.save(); g.rotate(aim); rr(g, -.1, -.07, .95, .14, .04, '#1c2620'); rr(g, -.06, -.05, .88, .05, .02, '#8b9ba2'); g.restore(); circ(g, 0, 0, .11, '#2f3b36');
+  } else {
+    rr(g, -1.42, -1, 2.96, 2.16, .2, 'rgba(20,14,8,.35)'); for (const y of [-1.04, .58]) { rr(g, -1.42, y, 2.84, .46, .16, '#1c1a14'); for (let x = -1.3; x < 1.3; x += .26) rr(g, x, y + .05, .14, .36, .03, '#57523f'); }
+    rr(g, -1.36, -.74, 2.72, 1.48, .16, '#22301c'); rr(g, -1.32, -.71, 2.64, 1.36, .14, grad(g, 0, -.7, 0, .65, '#93a877', '#4f6238')); rr(g, -1.2, -.5, .42, .94, .06, '#33472a'); for (const y of [-.36, -.12, .12]) rr(g, -1.14, y, .3, .12, .03, '#1c2614'); for (const y of [-.52, .44]) circ(g, 1.22, y, .1, '#fff3b0');
+    g.save(); g.rotate(aim); rr(g, .3, -.15, 1.5, .3, .06, '#1c2614'); rr(g, .34, -.1, 1.42, .14, .04, '#8fa374'); rr(g, 1.62, -.19, .24, .38, .05, '#33472a'); circ(g, 0, 0, .66, '#1c2614'); circ(g, 0, -.03, .59, '#7d9462'); circ(g, -.12, -.08, .24, '#33472a'); if (me) { circ(g, -.12, -.1, .2, '#f4f1e6'); rr(g, -.05, -.2, .1, .2, .04, '#2f6f86'); } else circ(g, -.12, -.1, .18, '#5e7a48'); g.restore();
+  }
+}
+function drawCars(g, x0, y0, x1, y1, now) {
+  for (const c of S.cars) {
+    if (c.x < x0 - 3 || c.x > x1 + 3 || c.y < y0 - 3 || c.y > y1 + 3) continue; const on = S.drive === c.id;
+    if (on && Math.abs(c.v) > 1) for (let n = 0; n < 4; n++) { const q = (now / 500 + n / 4) % 1; g.globalAlpha = (1 - q) * .3; circ(g, c.x - Math.cos(c.a) * (1.1 + q * 1.6), c.y - Math.sin(c.a) * (1.1 + q * 1.6), .15 + q * .4, '#d8ccb4'); g.globalAlpha = 1; }
+    g.save(); g.translate(c.x, c.y); g.rotate(c.a); drawAuto(g, c.k, on && c.aim !== undefined && S.war && nearestFoe(c.x, c.y, carRange(c)) ? c.aim - c.a : 0, on); g.restore(); if (c.hp < CARS[c.k].hp) bar2(g, c.x - .7, c.y - 1.7, 1.4, c.hp / CARS[c.k].hp);
+  }
+}
 function laserHead(g, on) { rr(g, .2, -.16, .75, .32, .08, '#2a1618'); rr(g, .24, -.11, .68, .2, .05, '#8f3a34'); circ(g, .92, 0, .15, '#2a1618'); circ(g, .92, 0, .1, on ? '#ff5a4a' : '#6b4a48'); rr(g, -.52, -.44, .95, .88, .3, '#2a1618'); rr(g, -.47, -.41, .85, .76, .26, grad(g, 0, -.4, 0, .4, '#e6d8d4', '#9a7f7b')); circ(g, -.08, -.03, .2, '#2a1618'); circ(g, -.08, -.03, .13, on ? '#ff5a4a' : '#6b4a48'); }
 function entSprite(type, d, extra = 0) {
   const [W, H] = dims(type, d);
@@ -290,6 +313,7 @@ function entSprite(type, d, extra = 0) {
     if (type === 'lamp') { circ(g, .56, .62, .34, 'rgba(20,14,8,.3)'); circ(g, .5, .52, .36, '#2b3437'); circ(g, .5, .5, .3, '#8b989c'); circ(g, .5, .48, .22, '#e8ecdf'); circ(g, .44, .42, .07, '#fff'); }
     if (type === 'rail') drawTrack(g, extra);
     if (type === 'station') { body(g, .1, .5, 1.8, 1.4, .12, '#a9a493', '#6b6757', '#2f2c22'); bolts(g, .3, .72, 1.4, .92); rr(g, .93, -.2, .14, 1.4, .04, '#2a3349'); rr(g, .35, -.45, 1.3, .72, .1, '#14201d'); rr(g, .4, -.41, 1.2, .6, .08, '#d8351c'); }
+    if (isAuto(type)) { g.save(); g.translate(W / 2, H / 2); drawAuto(g, type, 0); g.restore(); }
     if (isCar(type)) { g.save(); g.scale(.66, .66); g.drawImage(carSprite(type), -.48, 0, 4, 3); g.restore(); }
     if (type === 'laser') { body(g, .1, .16, 1.8, 1.74, .4, '#b3a09c', '#6d5a57', '#2a1618'); bolts(g, .34, .4, 1.32, 1.2); circ(g, 1, 1, .62, '#2a1618'); }
     if (type === 'turret') { body(g, .1, .16, 1.8, 1.74, .3, '#9aa88f', '#5f6c57', '#2c3428'); bolts(g, .32, .38, 1.36, 1.24); circ(g, 1, 1, .62, '#2c3428'); }
@@ -543,12 +567,13 @@ function drawFoes(g, x0, y0, x1, y1, now) {
   }
 }
 const fx = [];
-events.shot = (a, b, c, d, k) => { if (fx.length < 200) fx.push({a, b, c, d, k, t: performance.now(), n: {gun: 90, pellet: 90, laser: 160, acid: 380, nade: 300}[k]}); };
+events.shot = (a, b, c, d, k) => { if (fx.length < 200) fx.push({a, b, c, d, k, t: performance.now(), n: {gun: 90, pellet: 90, laser: 160, cannon: 110, acid: 380, nade: 300}[k]}); };
 events.boom = (a, b, r, k) => { if (fx.length < 200) fx.push({a, b, r, k, t: performance.now(), n: k === 'goo' ? 700 : 520}); };
 function drawFx(g, now, vis) {
   for (let i = fx.length - 1; i >= 0; i--) {
     const f = fx[i], q = (now - f.t) / f.n; if (q >= 1) { fx.splice(i, 1); continue; } const p = Math.max(0, q);
     if (f.k === 'laser') { g.globalAlpha = 1 - p; for (const [w, c] of [[.26, '#ff3a2a66'], [.12, '#ff5a4a'], [.05, '#fff']]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(f.a, f.b); g.lineTo(f.c, f.d); g.stroke(); } circ(g, f.c, f.d, .22, '#ff8a7a'); }
+    else if (f.k === 'cannon') { const x = f.a + (f.c - f.a) * p, y = f.b + (f.d - f.b) * p; circ(g, f.a, f.b, .5 * (1 - p), '#ffe48a'); circ(g, x, y, .2, '#22301c'); circ(g, x, y, .12, '#ffd97a'); }
     else if (f.k === 'gun' || f.k === 'pellet') { g.globalAlpha = 1 - p; g.strokeStyle = '#ffe48a'; g.lineWidth = .07; g.beginPath(); g.moveTo(f.a + (f.c - f.a) * p * .6, f.b + (f.d - f.b) * p * .6); g.lineTo(f.c, f.d); g.stroke(); circ(g, f.a, f.b, .16 * (1 - p), '#fff3c0'); }
     else if (f.k === 'acid' || f.k === 'nade') { const x = f.a + (f.c - f.a) * p, y = f.b + (f.d - f.b) * p - Math.sin(p * Math.PI) * 1.4; circ(g, x, y, .2, f.k === 'acid' ? '#5f7a14' : '#22301c'); circ(g, x - .03, y - .04, .14, f.k === 'acid' ? '#d8f06a' : '#7d9a62'); }
     else if (f.k === 'goo') { g.globalAlpha = (1 - p) * .8; for (let j = 0; j < 7; j++) { const a = j * .9 + f.a, r = f.r * (1 + p * .8) * (.4 + (j % 3) * .3); circ(g, f.a + Math.cos(a) * r, f.b + Math.sin(a) * r, f.r * .28, j % 2 ? '#a5c23a' : '#7c9426'); } }
@@ -584,6 +609,7 @@ function drawMap(cv, z, ox, oy) {      // ox, oy: сдвиг карты паль
   for (const e of S.ghosts.values()) if (on(e.x, e.y, 9)) { const [w, h] = dims(e.type, e.d); g.fillStyle = '#5aa8ff'; g.fillRect(X(e.x), Y(e.y), Math.max(1.4, w * z), Math.max(1.4, h * z)); }
   if (S.wreck) { circ(g, X(0), Y(0), 4, '#f0562e'); }
   for (const t of S.trains) { const p = carPos(t, 0); if (on(p.x, p.y, 5)) { circ(g, X(p.x), Y(p.y), 5, '#1c1410'); circ(g, X(p.x), Y(p.y), 3.6, '#4fd0b8'); } }
+  for (const c of S.cars) { circ(g, X(c.x), Y(c.y), 5, '#1c1410'); circ(g, X(c.x), Y(c.y), 3.6, '#ff8a2b'); }
   circ(g, X(S.me.x), Y(S.me.y), 5.5, '#1c1410'); circ(g, X(S.me.x), Y(S.me.y), 4, '#fff');
 }
 
@@ -595,7 +621,7 @@ function drawNight(g, W, H, dpr, z, x0, y0) {
   const w = Math.ceil(W / 4), h = Math.ceil(H / 4); if (!dark || dark.width !== w || dark.height !== h) dark = canvas(w, h);
   const d = dark.getContext('2d'); d.globalCompositeOperation = 'source-over'; d.globalAlpha = 1; d.clearRect(0, 0, w, h); d.fillStyle = `rgba(9,13,38,${a})`; d.fillRect(0, 0, w, h); d.globalCompositeOperation = 'destination-out';
   const k = z / 4, hole = (x, y, r, v) => { const X = (x - x0) * k, Y = (y - y0) * k, R = r * k; if (X < -R || X > w + R || Y < -R || Y > h + R) return; d.globalAlpha = v; d.drawImage(glow, X - R, Y - R, R * 2, R * 2); };
-  hole(S.me.x, S.me.y - .4, 7.5, .85);
+  hole(S.me.x, S.me.y - .4, 7.5, .85); { const c = driven(); if (c) for (const [l, r] of [[5, 6], [10, 7]]) hole(c.x + Math.cos(c.a) * l, c.y + Math.sin(c.a) * l, r, .85); }
   for (const t of S.trains) { const p = carPos(t, 0); hole(p.x + Math.cos(p.a) * 4, p.y + Math.sin(p.a) * 4, 7, .9); }
   for (const e of S.ents) if (e.on) { if (e.type === 'lamp') hole(e.x + .5, e.y + .5, 10, e.lit); else if (KD(e.type) === 'furnace' || e.type === 'boiler') hole(e.x + e.w / 2, e.y + e.h / 2, 3.2, .7); else if (e.type === 'lab') hole(e.x + 1.5, e.y + 1.5, 3, .5); }
   for (const f of fx) if (f.k === 'fire') hole(f.a, f.b, f.r * 2.5, .8); else if (f.k === 'gun' || f.k === 'laser') hole(f.a, f.b, 2, .6);
@@ -631,12 +657,13 @@ function drawWorld(g, W, H, dpr, now, ui) {
   for (const e of belts) if (e.io || e.sub) { g.drawImage(entSprite(e.type, e.d, e.io || 0), e.x - .5, e.y - .5, e.w + 1, e.h + 1); if (e.sub) drawMarks(g, e); }
   for (const e of rest) if (KD(e.type) !== 'pole') { g.drawImage(entSprite(e.type, BUILD[e.type].dir ? e.d : 0, /^(heat_)?pipe$/.test(e.type) ? e.mask || 0 : e.ura ? 1 : e.type === 'wall' ? wallMask(e) : 0), e.x - .5, e.y - .5, e.w + 1, e.h + 1); drawMoving(g, e, now); }
   drawTrains(g, x0, y0, x1, y1, now);
+  drawCars(g, x0, y0, x1, y1, now);
   for (const e of rest) if (/inserter/.test(e.type)) drawArm(g, e);
   if (S.wreck) drawWreck(g, now);
   drawFoes(g, x0, y0, x1, y1, now);
   const my = Math.floor(S.me.y);
   for (let y = Math.floor(y0) - 1; y <= y1 + 1; y++) {
-   if (y === my && !leaving() && !S.ride) drawMe(g, S.me, now, ui.mine);
+   if (y === my && !leaving() && !S.ride && !S.drive) drawMe(g, S.me, now, ui.mine);
    for (let x = Math.floor(x0) - 1; x <= x1 + 1; x++) { const t = tile(x, y); if (t.tree) { const s = 1 + (hash(x, y, 44) - .5) * .4; g.drawImage(treeSprite(t.tree), x + .5 - 1.5 * s, y + .3 - 1.7 * s, 3 * s, 3 * s); } }
   }
   for (const e of rest) if (KD(e.type) === 'pole') g.drawImage(entSprite(e.type, 0), e.x - .5, e.y - .5, e.w + 1, e.h + 1);

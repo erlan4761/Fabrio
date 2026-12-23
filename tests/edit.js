@@ -29,4 +29,4 @@ const e=P('engine',20,0,0),d=e.d;newStep();doRotate(e);ok(e.d!==d&&!undo().why&&
 newStep();doPlace('belt',O,10,1);doPlace('belt',O+30,10,1);const r=undo((x)=>x<O+20);ok(r.why==='far'&&E(30,10),'далёкое не отменяется');ok(undo().n===2,'а вблизи отменяется всё');
 for(let i=0;i<80;i++){newStep();doPlace('belt',O+i%40,12+Math.floor(i/40),1)}ok(undoSteps().length===50,'помним 50 шагов');const s=saveData();loadData(s);ok(undoSteps().length===0,'после загрузки история пустая')}
 `;
-globalThis.process=process;vm.runInThisContext(['data','sim','oil','rocket','war','edit','train','robot','atom'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);
+globalThis.process=process;vm.runInThisContext(['data','sim','oil','rocket','war','edit','train','robot','atom','car'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);

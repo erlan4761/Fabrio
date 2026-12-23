@@ -11,6 +11,7 @@ function note(r) {
 const at = (x, y) => [x + .5, y + .5], midOf = e => [e.x + e.w / 2, e.y + e.h / 2];
 
 function doPlace(type, x, y, d) {
+  if (isAuto(type)) { const why = putCar(type, x, y); if (!why) events.sfx('place', x + 1, y + 1, 3); return why; }
   if (isCar(type)) { const why = addCar(type, x, y); if (!why) events.sfx('place', x + 1, y + 1, 3); return why; }
   const old = entAt(x, y), was = old && {type: old.type, d: old.d}, why = place(type, x, y, d); if (why) return why;
   const e = entAt(x, y);
