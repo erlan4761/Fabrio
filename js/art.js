@@ -8,6 +8,19 @@ function sprite(key, w, h, draw, q = 1) {        // размеры в клетк
   if (!c) { c = canvas((w + 1) * PX * q, (h + 1) * PX * q); const g = c.getContext('2d'); g.scale(PX * q, PX * q); g.translate(.5, .5); draw(g); cache.set(key, c); }
   return c;
 }
+// Картинки грузятся по очереди, не все сразу: сначала то, что видно в начале игры, поезда и поздние постройки последними
+const picLoad = (() => {
+  const first = ['soil', 'water', 'trees', 'rocks', 'ore', 'decor', 'belt', 'burner', 'furnace', 'chests', 'inserter_base', 'arm_burner', 'arm_inserter', 'drill', 'pole'], wait = []; let busy = 0;
+  const rank = f => { const k = first.findIndex(q => f.startsWith(q)); return k < 0 ? first.length : k; };
+  const next = () => { while (busy < 6 && wait.length) { let b = 0; for (let i = 1; i < wait.length; i++) if (wait[i].r < wait[b].r) b = i; const {f, ok, no} = wait.splice(b, 1)[0], i = new Image(); busy++; i.onload = () => { busy--; next(); ok(i); }; i.onerror = e => { busy--; next(); no(e); }; i.src = 'img/' + f; } };
+  return f => new Promise((ok, no) => { wait.push({f, ok, no, r: rank(f)}); setTimeout(next); });
+})();
+// Уменьшенная вдвое копия картинки для дальнего вида; farK — точек экрана на клетку в этом кадре
+let farK = 64; const halves = new WeakMap();
+function half(im, f = 2) {
+  if (f < 2) return im; let c = halves.get(im); if (c) return c;
+  c = canvas(Math.ceil(im.width / 2), Math.ceil(im.height / 2)); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, c.width, c.height); halves.set(im, c); return c;
+}
 const rr = (g, x, y, w, h, r, fill) => { g.beginPath(); g.roundRect(x, y, w, h, r); if (fill) { g.fillStyle = fill; g.fill(); } };
 const circ = (g, x, y, r, fill) => { g.beginPath(); g.arc(x, y, r, 0, TAU); if (fill) { g.fillStyle = fill; g.fill(); } };
 const grad = (g, x0, y0, x1, y1, a, b) => { const q = g.createLinearGradient(x0, y0, x1, y1); q.addColorStop(0, a); q.addColorStop(1, b); return q; };
@@ -656,18 +669,37 @@ function drawNight(g, W, H, dpr, z, x0, y0) {
 }
 
 // ---------- кадр ----------
-let used = [];
+let used = [], digJob = null, wasX = 0, wasY = 0;
+const KEEPCH = 3;           // сколько нарисованных кусков карты держим сверх видимых и соседних: каждый занимает 4 МБ
+// Земля рисуется понемногу в каждом кадре: сначала то, что видно и ещё пусто, потом то, что изменилось, потом куда идём
+function groundWork(x0, y0, x1, y1, now) {
+  const dx = Math.sign(Math.round((x0 - wasX) * 50)), dy = Math.sign(Math.round((y0 - wasY) * 50)); wasX = x0; wasY = y0;
+  let all = 0; const list = [], P = 10, a0 = Math.floor(x0 / CH), a1 = Math.floor(x1 / CH), b0 = Math.floor(y0 / CH), b1 = Math.floor(y1 / CH);
+  for (let j = Math.floor((y0 - P) / CH); j <= Math.floor((y1 + P) / CH); j++) for (let i = Math.floor((x0 - P) / CH); i <= Math.floor((x1 + P) / CH); i++) {
+    const c = chunkAt(i, j), see = i >= a0 && i <= a1 && j >= b0 && j <= b1; c.seen = now; all++; if (digJob && digJob.c === c) digJob.see = see; if (c.painted && (c.cv || digJob && digJob.c === c)) continue;
+    list.push([see ? c.cv ? 1 : 0 : i < a0 && dx < 0 || i > a1 && dx > 0 || j < b0 && dy < 0 || j > b1 && dy > 0 ? 2 : 3, c]);
+  }
+  if (!list.length && !digJob) return all; list.sort((a, b) => a[0] - b[0]);
+  if (digJob && digJob.c.seen !== now) { digJob.c.painted = false; digJob = null; }      // ушли далеко, кусок больше не нужен
+  if (digJob && !digJob.see && list.length && list[0][0] === 0) { digJob.c.painted = false; digJob = null; }
+  const hole = list.length && !list[0][0] || digJob && digJob.see && !digJob.c.cv, till = performance.now() + (!used.length ? 400 : hole ? 12 : list.length && list[0][0] === 1 || digJob && digJob.see ? 5 : 3);
+  do {
+    if (!digJob) { const q = list.shift(); if (!q) break; const c = q[1]; c.painted = true; digJob = {c, see: q[0] < 2, run: paintNature(c)}; }
+    if (digJob.run.next().done) { if (!used.includes(digJob.c)) used.push(digJob.c); digJob = null; }
+  } while (performance.now() < till);
+  return all;
+}
 function drawWorld(g, W, H, dpr, now, ui) {
   const {x: cx, y: cy, z} = S.cam, x0 = cx - W / 2 / z, y0 = cy - H / 2 / z, x1 = x0 + W / z, y1 = y0 + H / z, k = z * dpr;
-  g.setTransform(1, 0, 0, 1, 0, 0); let budget = NAT.on ? 1 : 2;
+  g.setTransform(1, 0, 0, 1, 0, 0); let budget = 2, seen = 0; farK = k; const near = NAT.on ? groundWork(x0, y0, x1, y1, now) : 0;
   const ox = Math.round(-x0 * k), oy = Math.round(-y0 * k);
   for (let j = Math.floor(y0 / CH); j <= Math.floor(y1 / CH); j++) for (let i = Math.floor(x0 / CH); i <= Math.floor(x1 / CH); i++) {
     const c = chunkAt(i, j), px = ox + Math.round(i * CH * k), py = oy + Math.round(j * CH * k), pw = ox + Math.round((i + 1) * CH * k) - px, ph = oy + Math.round((j + 1) * CH * k) - py;
-    if (!c.painted) c.over = null;
-    if (!c.painted && budget > 0) { budget--; paintChunk(c); }
+    seen++; if (!NAT.on && !c.painted) { c.over = null; if (budget > 0) { budget--; paintChunk(c); } }
     if (c.cv) { g.drawImage(c.cv, px, py, pw, ph); c.seen = now; if (!used.includes(c)) used.push(c); } else { g.fillStyle = '#a58c58'; g.fillRect(px, py, pw, ph); }
   }
-  if (used.length > 32) { used.sort((a, b) => b.seen - a.seen); for (const c of used.splice(28)) { c.cv.width = 0; c.cv = null; c.painted = false; dropOver(c); } }
+  seen = Math.max(seen, near) + KEEPCH;
+  if (used.length > seen) { used.sort((a, b) => b.seen - a.seen); for (const c of used.splice(seen)) { keepSpare(c.cv); c.cv = null; c.painted = false; dropOver(c); } }
   g.setTransform(k, 0, 0, k, ox, oy);
   // Покрытие лежит прямо на земле, под рельсами и постройками, а руда и скважины видны поверх него
   if (S.floor.size) for (let y = Math.floor(y0); y <= y1; y++) for (let x = Math.floor(x0); x <= x1; x++) { const t = floorAt(x, y); if (t) g.drawImage(floorSprite(t, mod(x, 4), mod(y, 4)), 32, 32, 64, 64, x, y, 1.02, 1.02); }
@@ -683,17 +715,18 @@ function drawWorld(g, W, H, dpr, now, ui) {
   atStop(e => LOOK.stop.pad(g, e.d));
   for (const e of vis) if (e.type === 'rail') g.drawImage(entSprite('rail', 0, e.lk ?? links(e)), e.x - .5, e.y - .5, 3, 3);
   if (S.ground.size) for (const [k, i] of S.ground) { const [x, y] = unK(k); if (x > x0 - 1 && x < x1 && y > y0 - 1 && y < y1) g.drawImage(itemIcon(i), x + .2, y + .2, .6, .6); }
+  const far = k < 48 ? 2 : 1;
   const belts = vis.filter(isLane), rest = vis.filter(e => !isLane(e) && e.type !== 'rail').sort((a, b) => a.y + a.h - b.y - b.h), phase = v => Math.floor(S.t * DT * v * 16) % 8;
   const tilesOf = e => e.sub ? e.sub.map((s, i) => { const [a, b] = rot(e.type, i, 0, e.d); return [s, e.x + a, e.y + b]; }) : [[e, e.x, e.y]];
   for (const e of belts) for (const [, x, y] of tilesOf(e)) drawBelt(g, e.d, e.from ?? e.d, phase(BUILD[e.type].v), tierOf(e.type), x, y, 1.01);
   for (const e of belts) for (const [seg, x, y] of tilesOf(e)) for (let s = 0; s < 2; s++) for (const o of seg.l[s]) {
     if (e.io === 'in' ? o.p > .7 : e.io === 'out' && o.p < .3) continue;      // под землёй
     const [bx, by] = beltPoint(e.d, e.from ?? e.d, s ? -.21 : .21, o.p);
-    g.drawImage(itemIcon(o.i), x + .5 + bx - .2, y + .5 + by - .2, .4, .4);
+    g.drawImage(half(itemIcon(o.i), far), x + .5 + bx - .2, y + .5 + by - .2, .4, .4);
   }
   atStop(e => stationMark(g, 0, 0, e.d, e.any));
   for (const e of belts) if (e.io || e.sub) { g.drawImage(entSprite(e.type, e.d, e.io || 0), e.x - .5, e.y - .5, e.w + 1, e.h + 1); if (e.sub) drawMarks(g, e); }
-  for (const e of rest) if (KD(e.type) !== 'pole') { g.drawImage(entSprite(e.type, BUILD[e.type].dir ? e.d : 0, /^(heat_)?pipe$|^pipe_inf$/.test(e.type) ? e.mask || 0 : e.ura ? 1 : e.type === 'station' && e.rail ? 'on' : e.type === 'wall' ? wallMask(e) : e.type === 'gate' ? (e.open ? 1 : 0) + ([0, 2].some(q => /^(wall|gate)$/.test(entAt(e.x, e.y + DY[q])?.type)) && ![1, 3].some(q => /^(wall|gate)$/.test(entAt(e.x + DX[q], e.y)?.type)) ? 2 : 0) : 0), e.x - .5, e.y - .5, e.w + 1, e.h + 1); drawMoving(g, e, now); }
+  for (const e of rest) if (KD(e.type) !== 'pole') { g.drawImage(half(entSprite(e.type, BUILD[e.type].dir ? e.d : 0, /^(heat_)?pipe$|^pipe_inf$/.test(e.type) ? e.mask || 0 : e.ura ? 1 : e.type === 'station' && e.rail ? 'on' : e.type === 'wall' ? wallMask(e) : e.type === 'gate' ? (e.open ? 1 : 0) + ([0, 2].some(q => /^(wall|gate)$/.test(entAt(e.x, e.y + DY[q])?.type)) && ![1, 3].some(q => /^(wall|gate)$/.test(entAt(e.x + DX[q], e.y)?.type)) ? 2 : 0) : 0), far), e.x - .5, e.y - .5, e.w + 1, e.h + 1); drawMoving(g, e, now); }
   drawTrains(g, x0, y0, x1, y1, now, ui); atStop(e => LOOK.stop.gate(g, e.d, e.no));
   drawCars(g, x0, y0, x1, y1, now);
   for (const e of rest) if (/inserter/.test(e.type)) drawArm(g, e);
@@ -706,7 +739,7 @@ function drawWorld(g, W, H, dpr, now, ui) {
   }
   for (const e of rest) if (KD(e.type) === 'pole') g.drawImage(entSprite(e.type, 0), e.x - .5, e.y - .5, e.w + 1, e.h + 1);
   g.lineWidth = .05; g.strokeStyle = '#c4622a';
-  for (const [a, b] of S.wires) { if (a.dead || b.dead) continue; const [ax, ay] = wireTop(a, b), [bx, by] = wireTop(b, a); g.beginPath(); g.moveTo(ax, ay); g.quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 + .3 + Math.hypot(ax - bx, ay - by) * .04, bx, by); g.stroke(); }
+  for (const [a, b] of S.wires) { if (a.dead || b.dead || Math.max(a.x, b.x) < x0 - 3 || Math.min(a.x, b.x) > x1 + 3 || Math.max(a.y, b.y) < y0 - 5 || Math.min(a.y, b.y) > y1 + 5) continue; const [ax, ay] = wireTop(a, b), [bx, by] = wireTop(b, a); g.beginPath(); g.moveTo(ax, ay); g.quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 + .3 + Math.hypot(ax - bx, ay - by) * .04, bx, by); g.stroke(); }
   if (S.links.length) drawLinks(g, x0, y0, x1, y1);
   if (S.cars.length) drawSpiders(g, x0, y0, x1, y1, now); drawBots(g, x0, y0, x1, y1, now); drawSuit(g, now); drawPets(g, now); drawShots(g, now);
   drawFx(g, now, vis);

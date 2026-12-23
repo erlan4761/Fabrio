@@ -2,7 +2,7 @@
 // Постройки из объёмных моделей: картинки сняты в Blender (папка models) и лежат в img. Пока они не загрузились, видна старая рисовка из looks.js.
 const MODELS = (() => {
   const v = /\?v=\d+/.exec(document.currentScript?.src || '')?.[0] || '';      // тот же номер версии, что у скрипта: новые картинки не берутся из старого кэша
-  const load = f => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = 'img/' + f + v; });
+  const load = f => picLoad(f + v);
   const fresh = t => { for (const k of [...cache.keys()]) if (k === 'i:' + t || k.startsWith(`e:${t}:`)) cache.delete(k); if (typeof pic !== 'undefined') delete pic[t]; };
   // Бур «Краб»: корпус 4×4 клетки на каждое направление (с трубами для урана и без), ротор — 12 кадров на 60 градусов
   const drill = Promise.all([load('drill.webp'), load('drill-rotor.webp')]).then(([body, rotor]) => {
@@ -181,7 +181,7 @@ const MODELS = (() => {
   );
   // Поворотная часть под углом a (по экранным осям): ближайший из 24 снимков и небольшой доворот вокруг оси на высоте z
   function spin(g, img, a, size, x, y, z) {
-    const n = 24, q = -a / TAU * n, k = Math.round(q), i = (k % n + n) % n, w = Math.round((size) * C); g.save(); g.translate(x, y - z); g.rotate((k - q) / n * TAU); g.drawImage(img, i % 6 * w, Math.floor(i / 6) * w, w, w, -size / 2, z - size / 2, size, size); g.restore();
+    const n = 24, q = -a / TAU * n, k = Math.round(q), i = (k % n + n) % n, f = farK < 48 ? 2 : 1, w = Math.round(size * C) / f; g.save(); g.translate(x, y - z); g.rotate((k - q) / n * TAU); g.drawImage(half(img, f), i % 6 * w, Math.floor(i / 6) * w, w, w, -size / 2, z - size / 2, size, size); g.restore();
   }
   api.ready = Promise.all([drill, ...jobs.map(j => j.catch(() => {}))]);
   return api;

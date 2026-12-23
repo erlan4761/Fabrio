@@ -10,10 +10,11 @@ let turned90 = false, wantTurn = false; try { wantTurn = localStorage.getItem('f
 const tall = () => innerWidth < innerHeight, flipText = () => wantTurn ? 'Экран вертикально' : 'Экран горизонтально';
 const px = e => turned90 ? e.clientY : e.clientX, py = e => turned90 ? innerWidth - e.clientX : e.clientY;      // касание в координатах игры
 function flipScreen() { wantTurn = !wantTurn; try { localStorage.setItem('fabrio-turn', wantTurn ? '1' : '0'); } catch {} resize(); }
+let sharp = 2;        // предел чёткости картинки, на слабом телефоне игра снижает его сама (keepPace)
 function resize() {
   turned90 = wantTurn && tall(); W = turned90 ? innerHeight : innerWidth; H = turned90 ? innerWidth : innerHeight;
   const c = document.documentElement.classList; c.toggle('turned', turned90); c.toggle('short', H <= 480); c.toggle('wide', wide()); c.toggle('slim', W <= 350); if (turned90) { document.body.style.width = W + 'px'; document.body.style.height = H + 'px'; } else document.body.style.width = document.body.style.height = '';
-  $('flip').hidden = !tall(); $('flip').textContent = flipText(); dpr = Math.min(2, devicePixelRatio || 1); cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  $('flip').hidden = !tall(); $('flip').textContent = flipText(); dpr = Math.min(sharp, devicePixelRatio || 1); cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
 }
 addEventListener('resize', resize); resize();
 const pic = {}, icon = i => pic[i] || (pic[i] = itemIcon(i).toDataURL());
@@ -875,7 +876,7 @@ async function save(loud) {
     cloudBusy = false;
   }
 }
-setInterval(() => save(), 8000);
+setInterval(() => save(), 15000);
 setInterval(() => { if (playing) tickFeats(); }, 1000);
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); }); addEventListener('pagehide', () => save());
 shelf[KEY] = readLocal(KEY); shelf[DEVKEY] = readLocal(DEVKEY);
@@ -906,7 +907,7 @@ $('play').onclick = () => shelf[KEY] ? enter(false) : askNew();
 $('dev').onclick = () => enter(true);
 // Начать показ загруженного или нового мира с чистого листа
 function settleIn() {
-  closeMap(); closeSheet(); setBuild(null); used = []; pace = 1; ptr.clear(); g1 = pinch = null; gains.clear(); $('pops').innerHTML = ''; maxMemo.clear();
+  closeMap(); closeSheet(); setBuild(null); for (const c of used) { if (c.cv) keepSpare(c.cv); c.cv = null; dropOver(c); } used = []; digJob = null; pace = 1; ptr.clear(); g1 = pinch = null; gains.clear(); $('pops').innerHTML = ''; maxMemo.clear();
   Object.assign(ui, {path: null, mine: null, alarm: null, fire: false, item: null, tech: null, train: null, car: null, remove: false, paste: null, frame: null, print: null});
   camToMe(); $('craft').hidden = !!S.creative; bar();
 }
@@ -931,9 +932,17 @@ function demo() {
 let last = performance.now(), acc = 0, uiT = 0;
 // Следующий кадр заказан заранее: если что-то упадёт, игра не застынет
 let oops = 0;
+// Если кадры идут реже 40 в секунду, картинка становится чуть менее чёткой. Не помогло — возвращаем как было и больше не трогаем
+const pacer = {t: 0, n: 0, was: 0, skip: 180, off: false};
+function keepPace(ms) {
+  if (pacer.off || !playing || ui.map || ms > 250) return; if (pacer.skip > 0) { pacer.skip--; return; }
+  pacer.t += ms; if (++pacer.n < 90) return; const avg = pacer.t / pacer.n; pacer.t = pacer.n = 0;
+  if (pacer.was) { if (avg > pacer.was * .9) { sharp = pacer.old; pacer.off = true; resize(); return; } pacer.was = 0; }
+  if (avg > 25 && dpr > 1.25) { pacer.was = avg; pacer.old = sharp; sharp = Math.max(1.25, dpr - .35); pacer.skip = 20; resize(); }
+}
 function frame(now) {
   hand = null;
-  requestAnimationFrame(frame);
+  requestAnimationFrame(frame); keepPace(now - last);
   const dt = Math.min(.25, (now - last) / 1000); last = now; const k = S.creative ? pace : 1, till = now + 40; acc += dt * k;
   for (let i = 0; acc >= DT && i < 8 * k && (i < 8 || performance.now() < till); i++) { tick(); acc -= DT; }
   if (acc > .25 * k) acc = .25 * k;
