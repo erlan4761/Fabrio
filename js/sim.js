@@ -159,6 +159,7 @@ function newEnt(type, x, y, d) {
   if (KD(type) === 'splitter') { e.sub = [{l: [[], []]}, {l: [[], []]}]; e.alt = [0, 0]; }
   if (type === 'lab') { e.inp = {}; e.cur = null; e.prog = 0; }
   if (/inserter/.test(type)) { e.hold = null; e.a = 0; }
+  if (type === 'accumulator') e.charge = 0;
   if (type === 'pumpjack') e.prog = 0;
   if (/drill/.test(type)) { e.out = null; e.prog = 0; }
   if (KD(type) === 'furnace') { e.in = null; e.out = null; e.cur = null; e.prog = 0; }
@@ -234,7 +235,7 @@ function rotateEnt(e) {
 
 // ---------- персонаж ----------
 // Через мелочь (ленты, трубы, столбы, манипуляторы) можно перешагнуть, крупное обходим
-const WALK = 6.5, REACH = 10, DIG = 3, STEP_OVER = /belt|under|splitter|pipe|^pole|^medium|inserter/, R = .24;
+const WALK = 6.5, REACH = 10, DIG = 3, STEP_OVER = /belt|under|splitter|pipe|^pole|^medium|inserter|lamp/, R = .24;
 function solid(x, y) {
   const a = Math.floor(x), b = Math.floor(y), t = tile(a, b), e = entAt(a, b);
   return !!t.water || inWreck(a, b) || nestGrid.has(K(a, b)) || (e && !STEP_OVER.test(e.type)) || (t.tree > 0 && Math.hypot(x - a - .5, y - b - .5) < .38);
@@ -433,24 +434,38 @@ function rebuild() {
   for (const e of S.ents) e.net = null;
   nets = new Map();
   for (const p of poles) {
-    const r = find(p); if (!nets.has(r)) nets.set(r, {users: [], engines: [], sat: r.lastSat || 0, need: 0, cap: 0, r});
+    const r = find(p); if (!nets.has(r)) nets.set(r, {users: [], engines: [], accs: [], suns: 0, sun: 0, steam: 0, sat: r.lastSat || 0, need: 0, cap: 0, r});
     const n = p.net = nets.get(r), [x0, y0, sz] = coverOf(p.type, p.x, p.y);
     for (let j = 0; j < sz; j++) for (let i = 0; i < sz; i++) {
       const e = entAt(x0 + i, y0 + j); if (!e || e.net) continue;
-      if (BUILD[e.type].electric) { e.net = n; n.users.push(e); } else if (e.type === 'engine') { e.net = n; n.engines.push(e); }
+      if (BUILD[e.type].electric) { e.net = n; n.users.push(e); } else if (e.type === 'engine') { e.net = n; n.engines.push(e); } else if (e.type === 'solar') { e.net = n; n.suns++; } else if (e.type === 'accumulator') { e.net = n; n.accs.push(e); }
     }
   }
 }
+// ---------- сутки ----------
+// День 210 с, закат 84, ночь 42, рассвет 84, как в Factorio
+const DAY = 420, dayTime = () => S.t / TPS % DAY;
+const sunlight = (q = dayTime()) => q < 210 ? 1 : q < 294 ? 1 - (q - 210) / 84 : q < 336 ? 0 : (q - 336) / 84;
+const dayPart = (q = dayTime()) => q < 210 ? 'день' : q < 294 ? 'вечер' : q < 336 ? 'ночь' : 'утро';
+function tickLamp(e) {
+  e.on = false; e.stat = ''; if (sunlight() > .45) return;
+  const v = energy(e); if (!v) { e.stat = 'power'; return; } e.on = true; e.lit = v;
+}
+// Сначала солнце, потом пар, аккумуляторы последними. Лишнее солнце и пар их заряжают
 function tickPower() {
   for (const e of S.ents) if (e.type === 'boiler') {
     e.on = e.wn.water && !e.wn.mix && !e.sn.water && !e.sn.mix && e.sn.pool + 60 <= e.sn.cap && burn(e, 60);
     if (e.on) { e.sn.pool += 60; e.work = (e.work || 0) + 1; }
   } else if (e.type === 'engine') e.load = 0;
   for (const n of nets.values()) {
-    let need = 0, cap = 0;
+    let need = 0, cap = 0, dis = 0, room = 0; const most = BUILD.accumulator.power * DT, full = BUILD.accumulator.store;
     for (const e of n.users) need += e.use || 0;
     for (const e of n.engines) { e.can = e.sn.water || e.sn.mix ? 0 : Math.min(BUILD.engine.power * DT, e.sn.pool / e.sn.engines); cap += e.can; }
-    const r = cap ? Math.min(1, need / cap) : 0;
+    for (const e of n.accs) { dis += Math.min(most, e.charge); room += Math.min(most, full - e.charge); }
+    const sun = n.suns * BUILD.solar.power * DT * sunlight(), free = Math.min(sun, need + room), r = cap ? Math.min(1, (need + room - free) / cap) : 0, got = free + cap * r;
+    const more = got > need && room > 1e-9 ? (got - need) / room : 0, less = got < need && dis > 1e-9 ? Math.min(1, (need - got) / dis) : 0;
+    for (const e of n.accs) { e.flow = more ? Math.min(most, full - e.charge) * more : -Math.min(most, e.charge) * less; e.charge = Math.max(0, Math.min(full, e.charge + e.flow)); }
+    n.sun = sun * TPS; n.steam = cap * TPS; cap += sun + dis;
     for (const e of n.engines) { e.sn.pool -= e.can * r; e.load = e.can * r / (BUILD.engine.power * DT); }
     n.sat = need ? Math.min(1, cap / need) : cap > 0 ? 1 : 0; n.need = need * TPS; n.cap = cap * TPS;
     n.r.lastSat = n.sat;
@@ -602,6 +617,7 @@ function tick() {
       case 'furnace': tickFurnace(e); break;
       case 'assembler': case 'chem': case 'refinery': case 'silo': tickAsm(e); break;
       case 'pumpjack': tickPumpjack(e); break;
+      case 'lamp': tickLamp(e); break;
       case 'burner_inserter': case 'inserter': tickInserter(e); break;
     }
   }
@@ -620,7 +636,7 @@ function newGame(seed) {
   S = {seed: seed ?? Math.floor(Math.random() * 1e9), t: 0, ents: [], wires: [], inv: {burner_drill: 1, furnace: 1, iron_plate: 8, wood: 2}, made: {}, auto: {}, queue: [], mined: new Map(), wells: new Map(), goal: 0, tech: {}, rq: [], rp: {}, mode: S?.mode || 1, wreck: true, cam: {x: 0, y: 0, z: 34}};
   nestGrid = new Map(); resetWorld(); warInit({}); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
 }
-const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt', 'hp', 'ammo', 'rounds', 'rk', 'fl', 'mods', 'bonus', 'parts'];
+const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt', 'hp', 'ammo', 'rounds', 'rk', 'fl', 'mods', 'bonus', 'parts', 'charge'];
 function packEnt(e) {
   const o = {}; for (const k of KEEP) if (e[k] !== undefined && e[k] !== null) o[k] = typeof e[k] === 'number' ? Math.round(e[k] * 1e3) / 1e3 : e[k];
   const ls = segsOf(e).flatMap(s => s.l); if (ls.some(l => l.length)) o.l = ls.map(l => l.map(q => [q.i, Math.round(q.p * 1e3) / 1e3]));
