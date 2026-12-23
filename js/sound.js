@@ -32,19 +32,20 @@ try { const v = localStorage.getItem('fabrio-sound'); if (v !== null && VOL[+v] 
 // ---------- гул машин: петли по две секунды, которые звучат без стыка ----------
 const LOOPS = {
   drill: (t, r) => (r(.12) * 1.6 + .25 * saw(t * 92)) * (.55 + .45 * saw(t * 9)) + beat(t, 2, 60) * r(.7) * .7,
-  fire: (t, r) => r(.05) * 2.2 + (Math.abs(r(.9)) > .93 ? .5 : 0) * r(1),
+  fire: (t, r, soft) => soft(.1) * (.8 + .2 * Math.sin(TAU2 * .5 * t)),      // ровный глухой гул, без треска и шипения
   asm: (t, r) => (Math.sin(TAU2 * 220 * t) * .3 + Math.sin(TAU2 * 331 * t) * .2) * (.7 + .3 * Math.sin(TAU2 * 4 * t)) + beat(t, 4, 90) * r(.6) * .8,
   steam: (t, r) => (r(1) - r(.3)) * .5 * beat(t, 3, 9) + Math.sin(TAU2 * 120 * t) * .3 * beat(t, 3, 14),
   chem: (t, r) => Math.sin(TAU2 * 150 * t) * .22 + r(.03) * 1.4 + Math.sin(TAU2 * (380 * t + 9 * Math.sin(TAU2 * 2 * t))) * .22 * beat(t + .17, 2.5, 16),
   rocket: (t, r) => r(.06) * 3 + r(.4) * .6,
 };
-const LOUD = {drill: .2, fire: .12, asm: .13, steam: .17, chem: .13, rocket: 1}, TAU2 = Math.PI * 2;
+const LOUD = {drill: .2, fire: .1, asm: .13, steam: .17, chem: .13, rocket: 1}, TAU2 = Math.PI * 2;
 const saw = x => 2 * (x - Math.floor(x)) - 1, beat = (t, hz, k) => Math.exp(-k * (t * hz - Math.floor(t * hz)) / hz);
 const loopOf = t => /drill/.test(t) || t === 'pumpjack' ? 'drill' : t === 'electric_furnace' ? 'asm' : /furnace/.test(t) ? 'fire' : /^assembler|^silo/.test(t) ? 'asm' : t === 'boiler' || t === 'engine' ? 'steam' : t === 'chem' || t === 'refinery' ? 'chem' : null;
 function loopBuffer(ac, k) {
   const sr = ac.sampleRate, n = sr * 2, f = Math.floor(sr * .15), raw = new Float32Array(n + f), low = {};
   const r = a => { low[a] = (low[a] || 0) + a * (Math.random() * 2 - 1 - (low[a] || 0)); return low[a]; };
-  for (let i = 0; i < n + f; i++) raw[i] = LOOPS[k](i / sr, r);
+  const soft = a => { let v = Math.random() * 2 - 1; for (let j = 0; j < 3; j++) v = low['s' + j] = (low['s' + j] || 0) + a * (v - (low['s' + j] || 0)); return v; };      // шум через три фильтра подряд
+  for (let i = 0; i < n + f; i++) raw[i] = LOOPS[k](i / sr, r, soft);
   const b = ac.createBuffer(1, n, sr), o = b.getChannelData(0); let top = .01;
   for (let i = 0; i < n; i++) { const q = i < f ? i / f : 1; o[i] = i < f ? raw[i] * Math.sqrt(q) + raw[n + i] * Math.sqrt(1 - q) : raw[i]; top = Math.max(top, Math.abs(o[i])); }
   for (let i = 0; i < n; i++) o[i] *= .8 / top; return b;
@@ -63,11 +64,15 @@ function wakeSound() {         // браузер разрешает звук т�
 }
 function setVolume(v) { snd.vol = v; try { localStorage.setItem('fabrio-sound', v); } catch {} wakeSound(); if (snd.ac) snd.out.gain.setTargetAtTime(VOL[v], snd.ac.currentTime, .02); }
 
-// x, y — место в мире: дальше от камеры звучит тише и сбоку
+// Слышно то, на что смотрит камера. Чем ближе к середине экрана и чем крупнее приближение, тем громче; за краем слышимости тишина
+const zoomEar = () => Math.max(0, Math.min(1, (S.cam.z - 13) / 32));
+const earR = () => Math.max(4, Math.min(11, Math.min(innerWidth, innerHeight) / S.cam.z * .65));      // радиус слышимости машин в клетках
+const heard = (x, y, R) => { const d = Math.hypot(x - S.cam.x, y - S.cam.y) / R; return d >= 1 ? 0 : (1 - d) ** 1.6; };
+// x, y — место в мире
 function play(name, x, y, k = 1) {
   const ac = snd.ac, L = SOUNDS[name]; if (!ac || !L || !snd.vol || ac.state === 'suspended' || ac.state === 'interrupted') return;
   const now = ac.currentTime; if (snd.live > 40 || now - (snd.last[name] ?? -99) < (PAUSE[name] || .02)) return;
-  let pan = 0; if (x !== undefined) { const dx = x - S.cam.x, d = Math.hypot(dx, y - S.cam.y); k *= 1 / (1 + (d / 14) ** 2); pan = Math.max(-.7, Math.min(.7, dx / 20)); if (k < .03) return; }
+  let pan = 0; if (x !== undefined) { const dx = x - S.cam.x; k *= heard(x, y, 26) * (.3 + .7 * zoomEar()); pan = Math.max(-.7, Math.min(.7, dx / 20)); if (k < .03) return; }
   snd.last[name] = now; const out = ac.createGain(); out.gain.value = k;
   if (pan && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; out.connect(p); p.connect(snd.out); } else out.connect(snd.out);
   const tune = .94 + Math.random() * .12;
@@ -80,14 +85,20 @@ function play(name, x, y, k = 1) {
     g.connect(out); src.stop(s + d + .02); snd.live++; src.onended = () => { snd.live--; g.disconnect(); };
   }
 }
-// Громкость гула: чем ближе и чем больше работающих машин, тем слышнее
+// Громкость гула: главный звук у ближайшей к середине экрана машины, остальные только немного добавляют
+function humLevels() {
+  const top = {}, sum = {}, R = earR(), z = zoomEar(); if (!z) return top;
+  for (const e of S.ents) if (e.on || e.load > .02) { const k = loopOf(e.type); if (!k) continue; const v = heard(e.x + e.w / 2, e.y + e.h / 2, R + e.w / 2) * (e.load ?? 1); if (v) { top[k] = Math.max(top[k] || 0, v); sum[k] = (sum[k] || 0) + v; } }
+  for (const k in top) top[k] = z * Math.min(1, top[k] + (sum[k] - top[k]) * .06);
+  return top;
+}
 function hum(on) {
   const ac = snd.ac; if (!ac || !snd.vol || ac.state !== 'running') return;
-  const sum = {}; if (on) for (const e of S.ents) if (e.on || e.load > .02) { const k = loopOf(e.type); if (!k) continue; const d = Math.hypot(e.x + e.w / 2 - S.cam.x, e.y + e.h / 2 - S.cam.y); if (d < 30) sum[k] = (sum[k] || 0) + (e.load ?? 1) / (1 + (d / 6) ** 2); }
+  const sum = on ? humLevels() : {};
   if (on && flight) sum.rocket = 1;
   let made = false;
   for (const k in LOOPS) {
-    const v = sum[k] ? LOUD[k] * Math.min(1, Math.sqrt(sum[k]) * .6) : 0; let l = snd.loops[k];
+    const v = sum[k] ? LOUD[k] * sum[k] : 0; let l = snd.loops[k];
     if (!l) { if (!v || made) continue; made = true; const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = loopBuffer(ac, k); s.loop = true; g.gain.value = 0; s.connect(g); g.connect(snd.out); s.start(); l = snd.loops[k] = {g}; }
     l.g.gain.setTargetAtTime(v, ac.currentTime, .15);
   }
