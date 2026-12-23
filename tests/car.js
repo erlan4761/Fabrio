@@ -24,4 +24,4 @@ fresh();{const c=mk('tank_car',0,-1);getIn(c);S.war=true;S.inv.eshell=S.inv.uesh
 fresh();{const c=mk('tank_car',0,-1);getIn(c);S.foes=[];const n=S.inv.cshell;gunCd=0;ok(shoot(.01)===null&&n-S.inv.cshell+(S.inv.cshell===n?1:0)===1&&c.aim===c.a,'пушка стреляет вперёд');c.gun='mg';gunCd=0;ok(shoot(.01)===null,'пулемёт стреляет вперёд');c.gun='fire';ok(carRange(c)===9,'огнемёт танка на 9 клеток')}
 fresh();{const c=mk('spidertron',0,0);if(c){getIn(c);S.foes=[];S.inv.rkt=5;gunCd=0;ok(!shoot(1)&&S.shots.length>0,'паукотрон стреляет вперёд');for(let i=0;i<90;i++)tickShots();ok(!S.shots.length,'ракета взорвалась')}}
 `;
-globalThis.process=process;vm.runInThisContext(['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','pack','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);
+globalThis.process=process;vm.runInThisContext(['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','pack','creative','bookdata','book'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);

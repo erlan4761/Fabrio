@@ -21,5 +21,5 @@ fresh();{ok(!upFor(P('belt',0,0))&&!upFor(P('assembler',0,2)),'без науки
 // улучшение роботами
 fresh();{for(const t in TECH)if(!endless(t))S.tech[t]=true;P('power_inf',20,-6);P('substation',22,-6);const p=P('roboport',24,-4),c=P('provider',29,-4),s=P('storage',31,-4),a=P('assembler',34,-4);setRecipe(a,'gear');p.bag={build_bot:5};c.inv={assembler3:1};S.me.x=O-9;S.inv={};run(5);const r=upgrade([a]);ok(r.ghosts===1&&!r.n,'далеко: отмечено');run(900);const q=entAt(O+34,-4);ok(q.type==='assembler3'&&q.rec==='gear'&&!S.ghosts.size,'робот заменил, рецепт цел: '+q.type);ok(s.inv.assembler===1&&!S.inv.assembler,'старый автомат в хранилище '+J([s.inv,S.inv]))}
 `;
-const src=['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','pack','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'');
+const src=['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','pack','creative','bookdata','book'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'');
 vm.runInThisContext(src+test);

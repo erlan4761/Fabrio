@@ -2,8 +2,8 @@
 // Мир и симуляция. Здесь нет ни рисования, ни интерфейса.
 const CH = 32;
 let S;              // состояние игры
-let grid, chunks, cells, dirty, nets, steamNets, laneOrder = [];
-const events = {chunk() {}, toast() {}, gain() {}, tech() {}, sfx() {}, bug() {}};
+let grid, chunks, cells, dirty, nets, steamNets, laneOrder = [], workers = [], gone = false;      // gone — после последней перестройки что-то снесли; workers — постройки, которым есть что делать каждый такт
+const events = {chunk() {}, toast() {}, gain() {}, tech() {}, sfx() {}, bug() {}, coupled() {}, spared() {}};
 
 const K = (x, y) => (x + 1e6) * 4194304 + (y + 1e6);
 const mod = (a, n) => ((a % n) + n) % n;
@@ -193,12 +193,12 @@ function attach(e) {
   for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) { grid.set(K(e.x + i, e.y + j), e); if (S.ground && S.ground.size) pickUp(e.x + i, e.y + j); }
   dirty = true;
 }
-function detach(e) { for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) grid.delete(K(e.x + i, e.y + j)); dirty = true; }
+function detach(e) { for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) grid.delete(K(e.x + i, e.y + j)); dirty = gone = true; }
 function place(type, x, y, d) {
   const why = cantPlace(type, x, y, d); if (why) return why;
   const old = entAt(x, y);
   if (old && old.type === type) { if (old.d !== d && KD(type) !== 'under') { old.d = d; dirty = true; } return null; }
-  if (dirty) rebuild();
+  if (dirty && (gone || old || /under/.test(type))) rebuild();      // пары туннелей, замена и провода снесённого должны видеть свежие сети; остальному хватит одной перестройки на такт
   if (!(S.inv[type] > 0)) return 'Закончилось: ' + ITEMS[type].n.toLowerCase();
   const pair = old ? null : findPair(type, x, y, d);
   if (pair && pair.d !== undefined) d = pair.d;
@@ -239,7 +239,7 @@ function findPair(type, x, y, d) {
 function takeDown(e) { detach(e); S.ents.splice(S.ents.indexOf(e), 1); e.dead = true; const c = contents(e); c[e.type] = (c[e.type] || 0) + 1; return c; }
 function removeEnt(e) { const c = takeDown(e); for (const i in c) give(i, c[i]); }
 function rotateEnt(e) {
-  if (!BUILD[e.type].dir) return null;
+  if (!BUILD[e.type].dir) return null; if (e.type === 'station') return turnStation(e);
   const n = e.w === e.h ? 1 : 2;
   if (KD(e.type) === 'under') {      // пара разворачивается целиком, одиночный конец поворачивается
     const a = [e, e.pair].filter(Boolean);
@@ -348,6 +348,7 @@ function laneFor(b, d, far) {    // полоса при укладке в нап
 // b.outs — куда уходят предметы: {to, side}; side < 0 значит прямо, иначе полоса, на которую попадаем сбоку
 // У разделителя own: po — главный выход, pi — главный вход, flt — предмет, который идёт только на главный выход
 function tickSeg(b, v, alt, own) {
+  if (!b.l[0].length && !b.l[1].length) return;
   const outs = b.outs || [], len = b.len || 1, sp = own && own.sub ? own : null, first = sp && sp.pi !== undefined && b !== sp.sub[sp.pi] ? sp.sub[sp.pi] : null;
   for (let s = 0; s < 2; s++) {
     const l = b.l[s], wait = first && first.l[s].length && first.l[s][0].p > .6;
@@ -383,7 +384,7 @@ function nextPole(type, e, x, y, ok) {
 }
 const coverOf = (t, x, y) => { const {w, cover} = BUILD[t]; return [x + w / 2 - cover, y + w / 2 - cover, cover * 2]; };
 function rebuild() {
-  dirty = false;
+  dirty = gone = false;
   const src = new Map(), under = S.ents.filter(e => KD(e.type) === 'under');
   for (const e of under) { e.pair = null; e.from = e.d; }
   for (const e of under) if (e.io === 'in') for (let k = 1; k <= BUILD[e.type].span; k++) {
@@ -421,6 +422,7 @@ function rebuild() {
       st.pop(); if (!seen.has(s)) { seen.add(s); laneOrder.push([s, BUILD[o.type].v * DT, o.alt, o]); }
     }
   }
+  workers = S.ents.filter(e => BUILD[e.type].electric || e.cc || !isLane(e) && !/^pipe$|^pipe_under|^heat_pipe|pole|^wall|^rail$/.test(e.type));
   railRebuild(); robotRebuild(); heatRebuild(); beaconRebuild();
   // трубы
   syncFluids();
@@ -503,7 +505,7 @@ function tickLamp(e) {
 }
 // Сначала солнце, потом пар, аккумуляторы последними. Лишнее солнце и пар их заряжают
 function tickPower() {
-  for (const e of S.ents) if (e.type === 'boiler') {
+  for (const e of workers) if (e.type === 'boiler') {
     e.on = hasWater(e.wn) && !e.sn.water && !e.sn.mix && e.sn.pool + 60 <= e.sn.cap && burn(e, 60);
     if (e.on) { drink(e.wn, .2); e.sn.pool += 60; e.work = (e.work || 0) + 1; }
   } else if (e.type === 'exchanger') tickExchanger(e); else if (e.type === 'engine' || e.type === 'turbine') e.load = 0;
@@ -615,7 +617,7 @@ function tickAsm(e) {
 const levelOf = t => S.lv[t] || 0, costOf = t => gen('price') * (TECH[t].step ? TECH[t].cost + TECH[t].step * levelOf(t) : TECH[t].twice ? TECH[t].cost * 2 ** levelOf(t) : TECH[t].cost), endless = t => !!(TECH[t].step || TECH[t].twice);
 const canStudy = t => !S.tech[t] && !!TECH[t].cost && TECH[t].need.every(q => S.tech[q] || S.rq.includes(q));
 function study(t) { if (S.creative) { if (endless(t)) learn(t); return; } const k = S.rq.indexOf(t); if (k >= 0) { S.rq.splice(k, 1); S.rq = S.rq.filter((q, i) => TECH[q].need.every(w => S.tech[w] || S.rq.slice(0, i).includes(w))); } else if (canStudy(t)) S.rq.push(t); }
-function learn(t) { if (endless(t)) S.lv[t] = levelOf(t) + 1; else S.tech[t] = true; delete S.rp[t]; S.rq = S.rq.filter(q => q !== t); events.tech(t); }
+function learn(t) { if (endless(t)) S.lv[t] = levelOf(t) + 1; else S.tech[t] = true; delete S.rp[t]; S.rq = S.rq.filter(q => q !== t); wakeRecipes(); events.tech(t); }
 const labPace = () => [.2, .3, .4, .5, .5, .6].reduce((a, v, i) => a + (S.tech['labs' + (i + 1)] ? v : 0), 1);
 function tickLab(e) {
   e.on = false; e.stat = ''; const t = S.rq[0], R = TECH[t];
@@ -680,7 +682,7 @@ function tick() {
   if (dirty) rebuild();
   S.t++;
   for (const [s, v, alt, own] of laneOrder) if (!own.shut) tickSeg(s, v, alt, own);
-  for (const e of S.ents) {
+  for (const e of workers) {
     if (BUILD[e.type].electric) e.use = 0;
     if (e.shut && !e.hold && !(e.a > 0)) { e.on = false; e.stat = 'shut'; continue; }      // выключено условием; манипулятор сначала донесёт
     switch (KD(e.type)) {
@@ -717,7 +719,7 @@ function newGame(seed, creative, map) {
   S = {seed: seed ?? Math.floor(Math.random() * 1e9), t: 0, ents: [], wires: [], inv: {burner_drill: 1, furnace: 1, iron_plate: 8, wood: 2}, made: {}, auto: {}, queue: [], mined: new Map(), wells: new Map(), goal: 0, tech: {}, rq: [], rp: {}, rocks: 1, mode: S?.mode || 1, wreck: true, lv: {}, cam: {x: 0, y: 0, z: 34}, creative: creative ? 1 : 0, map: map && Object.keys(map).length ? {...map} : undefined};
   nestGrid = new Map(); statInit({}); floorInit({}); resetWorld(); warInit({}); armsInit({}); trainInit({}); robotInit({}); carInit({}); logicInit({}); packInit({}); S.ground = new Map(); if (creative || !gen('hive')) S.war = false; creativeInit(); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
 }
-const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt', 'hp', 'ammo', 'rounds', 'rk', 'fl', 'mods', 'bonus', 'parts', 'charge', 'con', 'no', 'bag', 'req', 'mark', 'out2', 'cell', 'sat', 'auto', 'temp', 'near', 'po', 'pi', 'flt', 'lim', 'many', 'only', 'not', 'cc', 'sout', 'pw'];
+const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt', 'hp', 'ammo', 'rounds', 'rk', 'fl', 'mods', 'bonus', 'parts', 'charge', 'con', 'no', 'bag', 'req', 'mark', 'out2', 'cell', 'sat', 'auto', 'temp', 'near', 'po', 'pi', 'flt', 'lim', 'many', 'only', 'not', 'cc', 'sout', 'pw', 'any', 'will'];
 function packEnt(e) {
   const o = {}; for (const k of KEEP) if (e[k] !== undefined && e[k] !== null) o[k] = typeof e[k] === 'number' ? Math.round(e[k] * 1e3) / 1e3 : e[k];
   const ls = segsOf(e).flatMap(s => s.l); if (ls.some(l => l.length)) o.l = ls.map(l => l.map(q => [q.i, Math.round(q.p * 1e3) / 1e3]));

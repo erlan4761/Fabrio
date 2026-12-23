@@ -18,4 +18,4 @@ fresh();ore(0,0,2,2,IRON);{const a=P('burner_drill',0,0,1);put(a,'coal',50);cons
 // обломки
 newGame(5);{const n=S.inv.iron_plate;ok(cantPlace('furnace',0,-3,0)!==null,'на обломках не построить');breakWreck();ok(S.inv.iron_plate===n+SCRAP.iron_plate&&!inWreck(0,-3),'разобраны');const o=saveData();breakWreck();ok(S.inv.iron_plate===n+SCRAP.iron_plate,'второй раз не дают');loadData(o);ok(!S.wreck,'после загрузки обломков нет');S.me.x=60;ok(!stuck(freeSpot(.5,.5).x,freeSpot(.5,.5).y),'возродиться есть где')}
 `;
-globalThis.process=process;vm.runInThisContext(['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','pack','creative'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);
+globalThis.process=process;vm.runInThisContext(['data','stats','sim','floor','oil','rocket','war','edit','train','robot','atom','car','arms','suit','logic','pack','creative','bookdata','book'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test);
