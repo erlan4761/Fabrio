@@ -57,7 +57,8 @@ function buildFluids() {
 }
 function flushNet(s) { for (const n of s.nodes) if (n.e.fl) delete n.e.fl[n.f]; s.vol = 0; s.liq = s.mix = null; dirty = true; }
 const portNets = (e, c) => Object.keys(e.nodes || {}).filter(k => k[0] === c).map(k => e.nodes[k].net);
-const findFluid = (e, f, n) => portNets(e, 'i').find(s => s && !s.mix && s.liq === f && (s.water || s.vol >= n));
+// Пар хранится в сети как энергия: единица пара это 30 кДж
+const findFluid = (e, f, n) => portNets(e, 'i').find(s => f === 'steam' ? s && s.members.length && !s.mix && !s.water && s.pool >= n * 30 : s && !s.mix && s.liq === f && (s.water || s.vol >= n));
 const roomFor = (s, f, n) => s && !s.mix && !s.water && !s.members.length && (!s.liq || s.liq === f || s.vol < .01) && s.vol + n <= s.lcap;
 const OUTPORT = {heavy: 'o0', light: 'o1', gas: 'o2'};
 function outNet(e, f, n, used) {      // у нефтезавода у каждой жидкости свой выход, у химзавода подходит любой
@@ -68,7 +69,7 @@ const takePipe = (s, n) => { s.vol -= n; if (s.vol < .01) { s.vol = 0; s.liq = n
 const addFluid = (s, f, n) => { s.liq = f; s.vol += n; };
 const lacks = e => Object.keys(RECIPES[e.rec].fin || {}).filter(f => !findFluid(e, f, RECIPES[e.rec].fin[f]));
 const blocked = e => Object.keys(RECIPES[e.rec].fout || {}).filter(f => !outNet(e, f, RECIPES[e.rec].fout[f]));
-function takeFluids(e, fin) { for (const f in fin) { const s = findFluid(e, f, fin[f]); if (!s.water) { s.vol -= fin[f]; if (s.vol < .01) { s.vol = 0; s.liq = null; } } } }
+function takeFluids(e, fin) { for (const f in fin) { const s = findFluid(e, f, fin[f]); if (f === 'steam') { s.pool -= fin[f] * 30; continue; } if (!s.water) { s.vol -= fin[f]; if (s.vol < .01) { s.vol = 0; s.liq = null; } } } }
 function tickPumpjack(e) {
   e.on = false; e.stat = ''; const w = wellAt(e.x + 1, e.y + 1); if (!w || !e.nodes) { e.stat = 'empty'; return; }
   const s = e.nodes.o0.net, n = wellYield(w) / 10;
@@ -76,4 +77,19 @@ function tickPumpjack(e) {
   const v = energy(e); if (!v) { e.stat = 'power'; return; }
   e.on = true; e.prog += DT * v * modEff(e).speed; if (e.prog < 1) return;
   e.prog -= 1; const k = K(w.x, w.y), got = Math.min(n * yieldOf(e), s.lcap - s.vol); S.wells.set(k, (S.wells.get(k) || 0) + 1); addFluid(s, 'crude', got); made('crude', got, 1);
+}
+// Есть ли в сети вода: от берегового насоса она бесконечна, а перекачанная тратится
+const hasWater = s => !!s && !s.mix && (s.water || (s.liq === 'water' && s.vol >= 4)), drink = (s, n) => { if (!s.water) takePipe(s, n); };
+// Насос для труб: с одного конца берёт, на другой отдаёт. Конец у рельсов цепляется к стоящему вагону-цистерне
+const TANKER = 50000;
+function moverEnd(e, k) {
+  const [lx, ly, pd] = BUILD.mover.ports[k], [x, y] = rot(e.type, lx, ly, e.d), d = (pd + e.d) % 4, c = docked.get(K(e.x + x + DX[d], e.y + y + DY[d]));
+  if (c && c.type === 'tanker') return {car: c, liq: c.vol > 0 ? c.liq : null, vol: c.vol || 0, cap: TANKER}; const s = e.nodes && e.nodes[k ? 'o0' : 'i0'].net; if (!s || s.mix || s.members.length) return null; return {net: s, liq: s.liq, vol: s.water ? 1e9 : s.vol, cap: s.water ? 0 : s.lcap};
+}
+function tickMover(e) {
+  e.on = false; e.stat = ''; const a = moverEnd(e, 0), b = moverEnd(e, 1); if (!a || !a.liq || a.vol < .01) { e.stat = 'input'; return; }
+  if (!b || (b.liq && b.liq !== a.liq && b.vol > .01) || b.cap - b.vol < .01) { e.stat = 'full'; return; }
+  const v = energy(e); if (!v) { e.stat = 'power'; return; } const n = Math.min(40 * v, a.vol, b.cap - b.vol); e.on = true;
+  if (a.car) { a.car.vol -= n; if (a.car.vol < .01) { a.car.vol = 0; a.car.liq = null; } } else if (!a.net.water) takePipe(a.net, n);
+  if (b.car) { b.car.liq = a.liq; b.car.vol = b.vol + n; } else addFluid(b.net, a.liq, n);
 }

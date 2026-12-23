@@ -37,7 +37,7 @@ function doRecipe(e, r) {
 }
 
 // ---------- копирование рецепта ----------
-const canMake = (type, r) => isAsm(type) && type !== 'silo' && !!RECIPES[r] && unlocked(r) && madeIn(r) === KD(type) && (!RECIPES[r].fin || !!BUILD[type].ports);
+const canMake = (type, r) => isAsm(type) && type !== 'silo' && !!RECIPES[r] && unlocked(r) && madeIn(r) === KD(type) && (!(RECIPES[r].fin || RECIPES[r].fout) || !!BUILD[type].ports);
 function pasteRecipe(e, r) {
   if (!isAsm(e.type) || e.type === 'silo') return 'У этой постройки нет рецепта';
   if (!canMake(e.type, r)) return `${ITEMS[e.type].n} так не умеет: ${nameOf(r).toLowerCase()}`;
@@ -59,7 +59,7 @@ function undoOne(r) {
   if (/floor/.test(r.k)) return undoFloor(r);
   if (r.k === 'remove') return restore(r.s);
   if (r.k === 'ghost') { const g = S.ghosts.get(K(r.x, r.y)); if (g && g.type === r.type && !g.bot) S.ghosts.delete(K(r.x, r.y)); return null; }
-  if (r.k === 'car') { const t = S.trains.find(q => q.id === r.id); if (t && t.v) return 'Поезд уже едет'; if (t) { const k = r.type === 'loco' ? 0 : t.cars.map(c => c.type).lastIndexOf('wagon'); if (k >= 0) dropCar(t, k); } return null; }
+  if (r.k === 'car') { const t = S.trains.find(q => q.id === r.id); if (t && t.v) return 'Поезд уже едет'; if (t) { const k = r.type === 'loco' ? 0 : t.cars.map(c => c.type).lastIndexOf(r.type); if (k >= 0) dropCar(t, k); } return null; }
   const e = entAt(r.x, r.y); if (!e || e.type !== r.type || e.x !== r.x || e.y !== r.y) return null;      // этой постройки уже нет
   if (r.k === 'recipe') setRecipe(e, r.rec);
   else if (r.k === 'con') { if (taken(e.x, e.y)) return 'По этим рельсам идёт поезд'; e.con = r.con; dirty = true; }

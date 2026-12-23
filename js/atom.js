@@ -58,7 +58,7 @@ function tickReactor(e) {
 const EXCH = 10000;      // кВт
 function tickExchanger(e) {
   const n = e.hn, kj = EXCH * DT; e.on = false;
-  e.stat = !e.wn.water || e.wn.mix ? 'water' : e.sn.water || e.sn.mix ? 'wet' : n.T < STEAMY ? 'cold' : e.sn.pool + kj > e.sn.cap ? 'full' : ''; if (e.stat) return;
+  e.stat = !hasWater(e.wn) ? 'water' : e.sn.water || e.sn.mix ? 'wet' : n.T < STEAMY ? 'cold' : e.sn.pool + kj > e.sn.cap ? 'full' : ''; if (e.stat) return;
   e.on = true; e.sn.pool += kj; n.T -= kj / n.cap;
 }
 // Наибольшая мощность двигателя или турбины: горячий пар раскрывает турбину полностью

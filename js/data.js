@@ -33,6 +33,7 @@ const ITEMS = {
   car: {n: 'Машина', stack: 1}, tank_car: {n: 'Танк', stack: 1}, explosives: {n: 'Взрывчатка', stack: 50}, cshell: {n: 'Снаряд', stack: 100}, eshell: {n: 'Фугасный снаряд', stack: 100},
   express_belt: {n: 'Экспресс-конвейер', stack: 100}, express_under: {n: 'Подземный экспресс-конвейер', stack: 50}, express_splitter: {n: 'Экспресс-разделитель', stack: 50}, bulk_inserter: {n: 'Пакетный манипулятор', stack: 50}, substation: {n: 'Подстанция', stack: 50},
   refined: {n: 'Железобетон', stack: 100}, landfill: {n: 'Насыпь', stack: 100}, gate: {n: 'Ворота', stack: 50}, active: {n: 'Сундук выгрузки', stack: 50}, buffer: {n: 'Буферный сундук', stack: 50},
+  mover: {n: 'Насос для труб', stack: 50}, tanker: {n: 'Вагон-цистерна', stack: 5}, signal: {n: 'Светофор', stack: 50}, chain_signal: {n: 'Проходной светофор', stack: 50}, barrel: {n: 'Пустая бочка', stack: 10},
   umag: {n: 'Урановый магазин', stack: 100}, shell: {n: 'Патроны для дробовика', stack: 100}, pshell: {n: 'Бронебойная дробь', stack: 100}, shotgun: {n: 'Дробовик', stack: 5}, combat_shotgun: {n: 'Боевой дробовик', stack: 5}, laser: {n: 'Лазерная турель', stack: 50}, black: {n: 'Военная колба', stack: 200},
   pistol: {n: 'Пистолет', stack: 5}, smg: {n: 'Пистолет-пулемёт', stack: 5},
   light_armor: {n: 'Лёгкая броня', stack: 1}, heavy_armor: {n: 'Тяжёлая броня', stack: 1}, repair: {n: 'Ремкомплект', stack: 100},
@@ -82,8 +83,8 @@ const BUILD = {
   iron_chest: {kind: 'chest', w: 1, h: 1, slots: 32, d: 'Хранит 32 стопки предметов.'},
   steel_chest: {kind: 'chest', w: 1, h: 1, slots: 48, d: 'Хранит 48 стопок предметов.'},
   steel_furnace: {kind: 'furnace', w: 2, h: 2, kw: 90, burner: 1, speed: 2, d: 'Плавит вдвое быстрее каменной и ест столько же топлива.'},
-  assembler2: {kind: 'assembler', w: 3, h: 3, dir: 1, kw: 150, electric: 1, speed: .75, mods: 2, ports: [[1, 0, 0, 'i0']], d: 'В полтора раза быстрее первого и умеет работать с жидкостями. Можно поставить поверх него, рецепт сохранится.'},
-  assembler3: {kind: 'assembler', w: 3, h: 3, dir: 1, kw: 375, electric: 1, speed: 1.25, mods: 4, ports: [[1, 0, 0, 'i0']], d: 'Самый быстрый автомат, четыре места под модули. Можно поставить поверх второго.'},
+  assembler2: {kind: 'assembler', w: 3, h: 3, dir: 1, kw: 150, electric: 1, speed: .75, mods: 2, ports: [[1, 0, 0, 'i0'], [1, 2, 2, 'o0']], d: 'В полтора раза быстрее первого и умеет работать с жидкостями. Можно поставить поверх него, рецепт сохранится.'},
+  assembler3: {kind: 'assembler', w: 3, h: 3, dir: 1, kw: 375, electric: 1, speed: 1.25, mods: 4, ports: [[1, 0, 0, 'i0'], [1, 2, 2, 'o0']], d: 'Самый быстрый автомат, четыре места под модули. Можно поставить поверх второго.'},
   silo: {w: 9, h: 9, kw: 4000, electric: 1, speed: 1, mods: 4, d: 'Собирает ракету из 100 частей. Нужны лёгкие конструкции, синие схемы и ракетное топливо. Ест много тока.'},
   medium_pole: {kind: 'pole', w: 1, h: 1, reach: 9, cover: 3.5, d: 'Питает зону 7 на 7, провод до 9 клеток.'},
   big_pole: {kind: 'pole', w: 2, h: 2, reach: 32, cover: 2, d: 'Для дальних линий: провод до 32 клеток, питает зону 4 на 4.'},
@@ -119,6 +120,10 @@ const BUILD = {
   brick: {w: 1, h: 1, line: 1, d: 'Как дорожка ускоряет шаг на 30%. Ложится полосой в две клетки, строить поверх можно.'}, concrete: {w: 1, h: 1, line: 1, d: 'Как дорожка ускоряет шаг на 40%. Ложится полосой в две клетки, строить поверх можно.'}, refined: {w: 1, h: 1, line: 1, d: 'Лучшая дорожка: ускоряет шаг на 50%.'}, landfill: {w: 1, h: 1, line: 1, d: 'Засыпает воду, потом на этом месте можно строить.'},
   gate: {w: 1, h: 1, line: 1, d: 'Ставится в стену. Открывается перед вами и вашей машиной, а жуков не пускает.'},
   active: {kind: 'chest', w: 1, h: 1, slots: 48, d: 'Роботы сами уносят отсюда всё в хранилища и туда, где это нужно.'}, buffer: {kind: 'chest', w: 1, h: 1, slots: 48, d: 'Роботы держат здесь запас, а строительные роботы и вы берёте из него.'},
+  mover: {w: 1, h: 2, dir: 1, kw: 30, electric: 1, ports: [[0, 1, 2, 'i0'], [0, 0, 0, 'o0']], d: 'Гонит жидкость по стрелке, до 1200 в секунду. Вплотную к рельсам наливает и сливает вагон-цистерну.'},
+  tanker: {w: 2, h: 2, d: 'Прицепляется к стоящему поезду. Возит 50 000 единиц жидкости, наливается насосом для труб.'},
+  signal: {w: 1, h: 1, dir: 1, d: 'Ставится справа от пути по ходу поезда. Делит путь на участки: поезд ждёт у светофора, пока следующий участок занят. Против светофора поезда не ездят.'},
+  chain_signal: {w: 1, h: 1, dir: 1, d: 'Ставится перед перекрёстком. Пускает поезд, только если свободен и перекрёсток, и участок за ним.'},
   car: {w: 2, h: 2, d: 'Едет туда, куда показывает джойстик. Багажник на 80 ячеек и пулемёт. Нужно топливо.'},
   tank_car: {w: 3, h: 3, d: 'Медленнее машины, зато ломает деревья, почти не боится жуков и стреляет снарядами.'},
   laser: {w: 2, h: 2, kw: 24, electric: 1, d: 'Стреляет лучом на 24 клетки, патроны не нужны. В бою берёт 1,2 МВт.'},
@@ -159,6 +164,8 @@ const RECIPES = {
   express_belt: {t: .5, n: 1, in: {gear: 10, fast_belt: 1}, fin: {lube: 20}, by: 'assembler'}, express_under: {t: 2, n: 2, in: {gear: 80, fast_under: 2}, fin: {lube: 40}, by: 'assembler'}, express_splitter: {t: 2, n: 1, in: {gear: 10, adv_circuit: 10, fast_splitter: 1}, fin: {lube: 80}, by: 'assembler'},
   bulk_inserter: {t: .5, n: 1, in: {gear: 15, circuit: 15, adv_circuit: 1, fast_inserter: 1}}, substation: {t: .5, n: 1, in: {steel: 10, adv_circuit: 5, cable: 6}}, refined: {t: 15, n: 10, in: {concrete: 20, stick: 8, steel: 1}, fin: {water: 100}, by: 'assembler'},
   landfill: {t: .5, n: 1, in: {stone: 50}}, gate: {t: .5, n: 1, in: {wall: 1, circuit: 2, steel: 2}}, active: {t: .5, n: 1, in: {steel_chest: 1, circuit: 3, adv_circuit: 1}}, buffer: {t: .5, n: 1, in: {steel_chest: 1, circuit: 3, adv_circuit: 1}},
+  mover: {t: 2, n: 1, in: {engine_unit: 1, steel: 1, pipe: 1}}, tanker: {t: 1.5, n: 1, in: {gear: 10, steel: 16, pipe: 8, tank: 1}}, signal: {t: .5, n: 1, in: {circuit: 1, iron_plate: 5}}, chain_signal: {t: .5, n: 1, in: {circuit: 1, iron_plate: 5}}, barrel: {t: 1, n: 1, in: {steel: 1}},
+  coal_oil: {t: 5, n: 0, in: {coal: 10}, fin: {heavy: 25, steam: 50}, fout: {heavy: 90, light: 20, gas: 10}, by: 'refinery', out: 'heavy', n2: 'Нефть из угля'},
   shotgun: {t: 10, n: 1, in: {iron_plate: 15, gear: 5, copper_plate: 10, wood: 5}}, combat_shotgun: {t: 10, n: 1, in: {steel: 15, gear: 5, copper_plate: 10, wood: 10}},
   shell: {t: 3, n: 1, in: {copper_plate: 2, iron_plate: 2}}, pshell: {t: 8, n: 2, in: {shell: 2, steel: 1, copper_plate: 2}}, umag: {t: 10, n: 1, in: {pmag: 1, u238: 1}},
   laser: {t: 20, n: 1, in: {steel: 20, circuit: 20, battery: 12}}, black: {t: 10, n: 2, in: {pmag: 1, grenade: 1, wall: 2}},
@@ -230,7 +237,7 @@ const TECH = {
   smelting: {n: 'Улучшенная плавка', cost: 75, t: 30, packs: ['red', 'green'], need: ['steel', 'green'], open: ['steel_furnace']},
   power: {n: 'Дальние линии', cost: 120, t: 30, packs: ['red', 'green'], need: ['steel', 'green'], open: ['medium_pole', 'big_pole']},
   engines: {n: 'Моторы', cost: 100, t: 15, packs: ['red', 'green'], need: ['steel', 'green'], open: ['engine_unit']},
-  fluids: {n: 'Хранение жидкостей', cost: 50, t: 15, packs: ['red', 'green'], need: ['automation2', 'engines'], open: ['tank']},
+  fluids: {n: 'Хранение жидкостей', cost: 50, t: 15, packs: ['red', 'green'], need: ['automation2', 'engines'], open: ['tank', 'mover', 'barrel']},
   oil: {n: 'Добыча нефти', cost: 100, t: 30, packs: ['red', 'green'], need: ['fluids'], open: ['pumpjack']},
   refining: {n: 'Переработка нефти', made: ['crude', 1], need: ['oil'], open: ['refinery', 'chem', 'basic_oil', 'solid']},
   plastics: {n: 'Пластик', cost: 200, t: 30, packs: ['red', 'green'], need: ['refining'], open: ['plastic']},
@@ -245,7 +252,7 @@ const TECH = {
   accumulator: {n: 'Аккумуляторы', cost: 150, t: 30, packs: ['red', 'green'], need: ['battery', 'power'], open: ['accumulator']},
   concrete: {n: 'Бетон', cost: 250, t: 30, packs: ['red', 'green'], need: ['smelting', 'automation2'], open: ['concrete', 'refined']},
   railway: {n: 'Железная дорога', cost: 75, t: 30, packs: ['red', 'green'], need: ['engines', 'logistics2'], open: ['rail', 'loco', 'wagon']},
-  autotrain: {n: 'Станции и расписание', cost: 200, t: 30, packs: ['red', 'green'], need: ['railway'], open: ['station']},
+  autotrain: {n: 'Станции и расписание', cost: 200, t: 30, packs: ['red', 'green'], need: ['railway'], open: ['station', 'signal', 'chain_signal']},
   modules: {n: 'Модули', cost: 100, t: 30, packs: ['red', 'green'], need: ['adv_circuit'], open: [], note: 'Открывает исследования модулей для машин'},
   speed_module: {n: 'Модуль скорости', cost: 50, t: 30, packs: ['red', 'green'], need: ['modules'], open: ['speed_module']},
   prod_module: {n: 'Модуль продуктивности', cost: 50, t: 30, packs: ['red', 'green'], need: ['modules'], open: ['prod_module']},
@@ -297,8 +304,23 @@ const TECH = {
   labs4: {n: 'Скорость лабораторий 4', cost: 500, t: 30, packs: ['red', 'green', 'blue'], need: ['labs3', 'blue'], open: []},
   labs5: {n: 'Скорость лабораторий 5', cost: 500, t: 30, packs: ['red', 'green', 'blue', 'purple'], need: ['labs4', 'purple'], open: []},
   labs6: {n: 'Скорость лабораторий 6', cost: 500, t: 30, packs: ['red', 'green', 'blue', 'purple', 'yellow'], need: ['labs5', 'yellow'], open: []},
+  tanker: {n: 'Вагон-цистерна', cost: 200, t: 30, packs: ['red', 'green'], need: ['railway', 'fluids'], open: ['tanker']}, coal_oil: {n: 'Нефть из угля', cost: 200, t: 30, packs: ['red', 'green', 'blue', 'purple'], need: ['adv_oil', 'purple'], open: ['coal_oil']},
+  brakes1: {n: 'Тормоза поездов 1', cost: 100, t: 30, packs: ['red', 'green', 'blue'], need: ['railway', 'blue'], open: []},
+  brakes2: {n: 'Тормоза поездов 2', cost: 200, t: 30, packs: ['red', 'green', 'blue'], need: ['brakes1'], open: []},
+  brakes3: {n: 'Тормоза поездов 3', cost: 250, t: 30, packs: ['red', 'green', 'blue', 'purple'], need: ['brakes2', 'purple'], open: []},
+  brakes4: {n: 'Тормоза поездов 4', cost: 350, t: 30, packs: ['red', 'green', 'blue', 'purple'], need: ['brakes3', 'purple'], open: []},
+  brakes5: {n: 'Тормоза поездов 5', cost: 450, t: 30, packs: ['red', 'green', 'blue', 'purple'], need: ['brakes4', 'purple'], open: []},
+  brakes6: {n: 'Тормоза поездов 6', cost: 550, t: 30, packs: ['red', 'green', 'blue', 'purple', 'yellow'], need: ['brakes5', 'yellow'], open: []},
+  brakes7: {n: 'Тормоза поездов 7', cost: 650, t: 30, packs: ['red', 'green', 'blue', 'purple', 'yellow'], need: ['brakes6', 'yellow'], open: []},
   logistics2: {n: 'Логистика 2', cost: 200, t: 30, packs: ['red', 'green'], need: ['logistics', 'green'], open: ['fast_belt', 'fast_under', 'fast_splitter']},
 };
+// Бочки: на каждую жидкость предмет, рецепт налива и рецепт слива
+const BARRELS = ['water', 'crude', 'gas', 'light', 'heavy', 'acid', 'lube'];
+for (const f of BARRELS) {
+  const n = FLUIDS[f].n.toLowerCase(); ITEMS['b_' + f] = {n: 'Бочка: ' + n, stack: 10};
+  RECIPES['b_' + f] = {t: .2, n: 1, in: {barrel: 1}, fin: {[f]: 50}, by: 'assembler'}; RECIPES['u_' + f] = {t: .2, n: 1, in: {['b_' + f]: 1}, fout: {[f]: 50}, by: 'assembler', out: 'barrel', n2: 'Слить бочку: ' + n};
+  TECH.fluids.open.push('b_' + f, 'u_' + f);
+}
 const LOCK = {}; for (const t in TECH) for (const i of TECH[t].open) LOCK[i] = t;
 const KD = t => BUILD[t].kind || t;      // вид постройки без учёта уровня
 const SMELT = {
