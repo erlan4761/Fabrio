@@ -82,6 +82,8 @@ for q in (1, 2, 3): SHEETS[f'assembler{q}'] = (3, 3, 6, [lambda k=k, q=q: W.asse
 for q in range(3): SHEETS[f'belt{q}'] = (1, 1, 12, [lambda f=f, d=d, k=k, q=q: lane(f, d, k / 8, q) for k in range(8) for f, d in LANES])
 
 
+LOW = {'silo', 'rocket', 'radar_head'}               # высокие: клетка опущена, чтобы верхний ряд не срезался краем снимка
+sink = lambda n: max(0, TOP.get(n, 0) - .25) / 2 if n in LOW else 0
 SCALE = {}                                         # точек на клетку, если не C
 
 
@@ -91,7 +93,7 @@ def layout(name):
 
 def shoot_sheet(name, out):
     w, h, cols, F, sx, sy, TW, TH, flat = layout(name); reset(3)
-    for i, f in enumerate(F): random.seed(3); W.put(f, (i % cols + .5) * sx - TW / 2, TH / 2 - (i // cols + .5) * sy)
+    for i, f in enumerate(F): random.seed(3); W.put(f, (i % cols + .5) * sx - TW / 2, TH / 2 - (i // cols + .5) * sy - sink(name))
     shoot(f'{out}/{name}.png', TW, TH, px=SCALE.get(name, C), pad=0, up=0, samples=16, shadow=not flat and name not in ('bots', 'rocket'))
 
 
@@ -103,7 +105,7 @@ def pack(out):
 
     def cells(name):
         w, h, cols, F, sx, sy, TW, TH, flat = layout(name); im = Image.open(f'{out}/{name}.png').convert('RGBA'); m = 0 if flat else .5; C = SCALE.get(name, globals()['C']); t = TOP.get(name, 0); cw, ch = round((w + 2 * m) * C), round((h + 2 * m + t) * C); L = []
-        for i in range(len(F)): x, y = round(((i % cols + .5) * sx - w / 2 - m) * C), round(((i // cols + .5) * sy - h / 2 - m - t) * C); L.append(im.crop((x, y, x + cw, y + ch)))
+        for i in range(len(F)): x, y = round(((i % cols + .5) * sx - w / 2 - m) * C), round(((i // cols + .5) * sy + sink(name) - h / 2 - m - t) * C); L.append(im.crop((x, y, x + cw, y + ch)))
         if flat: return L
         yy, xx = np.mgrid[:ch, :cw]; k = np.clip(np.minimum(np.minimum(xx, cw - 1 - xx), np.minimum(yy, ch - 1 - yy)) / 12, 0, 1)      # тень гаснет у края
         for i, q in enumerate(L): a = np.asarray(q).copy(); a[..., 3] = (a[..., 3] * k).astype('uint8'); L[i] = Image.fromarray(a)

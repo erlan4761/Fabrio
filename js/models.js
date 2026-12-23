@@ -238,7 +238,7 @@ const MODELS = (() => {
   late(['signal', 'chain_signal'], ['signals'], img => ['signal', 'chain_signal'].forEach((t, k) => {
     LOOK[t] = {quick: 1, still(g) { whole(g, img, k, 1, 1); }, live(g, e) {
       tops(g, img, k, 1, 1); const c = ['#5a5f5c', '#5cf07a', '#ff4a35'][e.lit || 0]; if (e.lit) { const [x, y] = at(1, 1, 0, 0, -.13, e.lit === 1 ? 1.02 : 1.48); circ(g, x, y, .085, c); circ(g, x, y, .045, '#fff'); LOOK.shine(g, x, y, .4, c, .75); }
-      if (e.r) { g.save(); g.translate(.5 + DX[(e.d + 3) % 4] * .55, .6 + DY[(e.d + 3) % 4] * .5); g.rotate(e.d * RAD); arrow(g, 0, .02, .18, INKY); arrow(g, 0, 0, .12, c); g.restore(); }
+      if (e.r) { g.save(); g.translate(.5 + DX[(e.d + 3) % 4] * .5 + DX[e.d] * .45, .6 + DY[(e.d + 3) % 4] * .5 + DY[e.d] * .45); g.rotate(e.d * RAD); arrow(g, 0, .02, .18, INKY); arrow(g, 0, 0, .12, c); g.restore(); }
     }};
   }));
   // Станция: будка, плиты под путём и балка с номером над ним
@@ -285,13 +285,21 @@ const MODELS = (() => {
     LOOK.silo = {quick: 1, still(g) { whole(g, img, 0, 9, 9); }, live(g, e, now, m, s) {
       const go = e.on && e.launch === undefined, f = Math.floor((s * .9 / TAU % 1) * 6), q = Math.min(1, (e.parts || 0) / PARTS), quad = k => pic(g, img, 1 + f * 4 + k, 4.5, 4.5);
       quad(0); quad(1);
-      if (q && e.launch === undefined) { g.save(); g.beginPath(); g.rect(0, -4, 9, 8.2); g.arc(4.5, 4.2, 2.55, 0, Math.PI); g.clip(); if (!put(g, 'rocket', 0, 4.5, 4.5 + (1 - q) * 7.7)) { g.translate(4.5, 6.2 + (1 - q) * 7.4); rocketShape(g); } g.restore(); }
+      if (q && e.launch === undefined) { g.save(); g.beginPath(); g.rect(0, -4, 9, 7.68); g.arc(4.5, 3.68, 2.57, 0, Math.PI); g.clip(); if (!put(g, 'rocket', 0, 4.5, 4.5 + (1 - q) * 7.7)) { g.translate(4.5, 6.2 + (1 - q) * 7.4); rocketShape(g); } g.restore(); }
       quad(2); quad(3);
       if (go) LIMB.forEach(([x, y, a, b], k) => { if (Math.sin(now / 90 + k * 2.3) * Math.sin(now / 410 + k * 1.7) < .25) return; const t = f / 6 * TAU + k * 1.7, w = Math.atan2(-y, -x) + (a + 11 * Math.sin(t)) * Math.PI / 180, [u, v] = at(9, 9, 0, x + Math.cos(w) * 2.27, y + Math.sin(w) * 2.27, 1.17 + (b + .3 * Math.cos(t)) * .5); LOOK.shine(g, u, v, .5, '#fff3b0'); circ(g, u, v, .07, '#fff'); });
       rr(g, 2.7, 8.6, 3.6, .2, .06, INKY); rr(g, 2.74, 8.64, Math.max(.04, 3.52 * q), .12, .04, q >= 1 ? '#8fd66a' : '#f0862e');
     }};
   });
   api.rocket = g => put(g, 'rocket', 0, 0, -1.7);
+  // Старт: мягкий дым вокруг шахты и огонь из сопел. t — секунд с начала, ноль огня — место rocketShape
+  const puff = (g, x, y, r, c, a) => { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(${c},${a})`); q.addColorStop(.55, `rgba(${c},${a * .6})`); q.addColorStop(1, `rgba(${c},0)`); g.fillStyle = q; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
+  api.blast = (g, x, y, t) => { if (!lazy('rocket')) return false; const far = Math.max(0, 1 - (t - 6) / 4); if (far) for (let k = 0; k < 34; k++) { const q = (t * .6 + k / 34) % 1, a = k * 2.4; if (t < q) continue; puff(g, x + Math.cos(a) * q * 6, y + Math.sin(a) * q * 2.8, .9 + q * 2.1, k % 3 ? '214,205,190' : '150,140,128', (1 - q) * .75 * far); } return true; };
+  api.jets = (g, f, now) => {
+    if (!lazy('rocket')) return false; if (f <= 0) return true; g.save(); g.globalCompositeOperation = 'lighter';
+    for (const [x, y, k] of [[0, -1.05, 1.3], [-.81, -.9, 1], [.81, -.9, 1]]) { const h = (2.6 + .35 * Math.sin(now / 23 + x * 9)) * f * k; for (const [w, l, c] of [[.34, 1, '255,96,24'], [.22, .72, '255,170,60'], [.12, .45, '255,244,205']]) { const q = g.createLinearGradient(0, y, 0, y + h * l); q.addColorStop(0, `rgba(${c},.95)`); q.addColorStop(.5, `rgba(${c},.55)`); q.addColorStop(1, `rgba(${c},0)`); g.fillStyle = q; g.beginPath(); g.moveTo(x - w * k * .7, y); g.quadraticCurveTo(x - w * k * 1.5, y + h * l * .4, x, y + h * l); g.quadraticCurveTo(x + w * k * 1.5, y + h * l * .4, x + w * k * .7, y); g.fill(); } }
+    puff(g, 0, -.4, 2.2 * f, '255,150,60', .4); g.restore(); return true;
+  };
   jobs.push(...['hero-base', 'wreck'].map(n => load(n + '.webp').then(i => { got[n] = i; seen[n] = performance.now(); })));
   api.ready = Promise.all([drill, ...jobs.map(j => j.catch(() => {}))]);
   return api;

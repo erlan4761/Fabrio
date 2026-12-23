@@ -538,9 +538,9 @@ function rocketShape(g) {
 const flightY = t => t < 2.2 ? 0 : (t - 2.2) ** 2 * .95;
 function drawFlight(g, now) {
   const e = flight, t = e.launch, x = e.x + 4.5 + (t < 3 ? Math.sin(now / 25) * .05 : 0), y = e.y + 6.2 - flightY(t);
-  for (let k = 0; k < 26; k++) { const q = (t * .7 + k / 26) % 1, a = k * 2.4; if (t < q) continue; g.globalAlpha = (1 - q) * .55 * Math.max(0, 1 - (t - 6) / 4); circ(g, e.x + 4.5 + Math.cos(a) * q * 6, e.y + 6 + Math.sin(a) * q * 2.6, .5 + q * 1.5, k % 3 ? '#e6e0d4' : '#b8ada0'); }
+  if (!MODELS.blast?.(g, e.x + 4.5, e.y + 5.4, t)) for (let k = 0; k < 26; k++) { const q = (t * .7 + k / 26) % 1, a = k * 2.4; if (t < q) continue; g.globalAlpha = (1 - q) * .55 * Math.max(0, 1 - (t - 6) / 4); circ(g, e.x + 4.5 + Math.cos(a) * q * 6, e.y + 6 + Math.sin(a) * q * 2.6, .5 + q * 1.5, k % 3 ? '#e6e0d4' : '#b8ada0'); }
   g.globalAlpha = 1; g.save(); g.translate(x, y);
-  if (t > .8) { const f = Math.min(1, t - .8) * (.85 + .15 * Math.sin(now / 30)); for (const [w, h, c] of [[.8, 4, '#ff6a21'], [.55, 2.9, '#ffb03a'], [.3, 1.8, '#fff3c0']]) { g.fillStyle = c; g.beginPath(); g.moveTo(-w, -.1); g.quadraticCurveTo(-w, h * f * .6, 0, h * f); g.quadraticCurveTo(w, h * f * .6, w, -.1); g.fill(); } }
+  if (!MODELS.jets?.(g, Math.max(0, Math.min(1, t - .8)), now) && t > .8) { const f = Math.min(1, t - .8) * (.85 + .15 * Math.sin(now / 30)); for (const [w, h, c] of [[.8, 4, '#ff6a21'], [.55, 2.9, '#ffb03a'], [.3, 1.8, '#fff3c0']]) { g.fillStyle = c; g.beginPath(); g.moveTo(-w, -.1); g.quadraticCurveTo(-w, h * f * .6, 0, h * f); g.quadraticCurveTo(w, h * f * .6, w, -.1); g.fill(); } }
   MODELS.rocket?.(g) || rocketShape(g); g.restore();
 }
 // ---------- персонаж: скафандр и рюкзак ----------
