@@ -26,11 +26,15 @@ const gains = new Map();
 events.gain = (i, n) => { if (playing) gains.set(i, {n: (gains.get(i)?.n || 0) + n, t: performance.now()}); };
 const setHTML = (el, h) => { if (el._h !== h) { el._h = h; el.innerHTML = h; } };
 
-// ---------- касания: один палец действует, два двигают и масштабируют ----------
+// ---------- касания: один палец действует, два меняют масштаб; камера всегда на персонаже ----------
 const ptr = new Map(); let g1 = null, pinch = null;
 const toTile = (x, y) => [S.cam.x + (x - W / 2) / S.cam.z, S.cam.y + (y - H / 2) / S.cam.z];
 const clampZ = z => Math.max(11, Math.min(90, z));
-function zoomAt(x, y, z) { const [a, b] = toTile(x, y); S.cam.z = clampZ(z); S.cam.x = a - (x - W / 2) / S.cam.z; S.cam.y = b - (y - H / 2) / S.cam.z; }
+// ui.map — открыта карта на весь экран: только там камеру можно двигать
+function zoomAt(x, y, z) { const [a, b] = toTile(x, y); S.cam.z = clampZ(z); if (ui.map) { S.cam.x = a - (x - W / 2) / S.cam.z; S.cam.y = b - (y - H / 2) / S.cam.z; } }
+const camToMe = () => { if (!ui.map) { S.cam.x = S.me.x; S.cam.y = S.me.y; } };
+// Далёкое место смотрят на карте района: камера от персонажа не отходит
+function showOnMap(x, y) { ui.mapx = x - S.me.x; ui.mapy = y - S.me.y; openSheet('map'); }
 const onRails = b => b === 'rail' || b === 'station' || isCar(b), railCell = (x, y) => toTile(x, y).map(v => Math.floor(v / 2) * 2);
 // Прокладка рельсов пальцем: участок за участком, по возможности прямо
 function dragRails(x, y) {
@@ -174,14 +178,14 @@ cv.addEventListener('pointermove', ev => {
   ptr.set(ev.pointerId, [x, y]);
   if (pinch && ptr.size >= 2) {
     const [a, b] = [...ptr.values()], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    S.cam.x -= (m[0] - pinch.m[0]) / S.cam.z; S.cam.y -= (m[1] - pinch.m[1]) / S.cam.z; pinch.m = m;
+    if (ui.map) { S.cam.x -= (m[0] - pinch.m[0]) / S.cam.z; S.cam.y -= (m[1] - pinch.m[1]) / S.cam.z; } pinch.m = m;
     zoomAt(m[0], m[1], pinch.z * Math.hypot(a[0] - b[0], a[1] - b[1]) / Math.max(30, pinch.d)); return;
   }
   if (!g1) return;
   if (!g1.moved && Math.hypot(x - g1.x, y - g1.y) > 9) { g1.moved = true; if (g1.mode === 'pan' && !ui.mine) g1.dig = null; g1.lx = x; g1.ly = y; }
   if (g1.mode === 'pan') {
+    if (ui.map && g1.moved) { S.cam.x -= (x - g1.lx) / S.cam.z; S.cam.y -= (y - g1.ly) / S.cam.z; g1.lx = x; g1.ly = y; return; }
     if (ui.mine) { const [a, b] = toTile(x, y).map(Math.floor), t = tile(a, b); if ((a !== g1.dig[0] || b !== g1.dig[1]) && distTile(a, b) <= DIG && !entAt(a, b) && (handOre(t) || t.tree)) { g1.dig = [a, b]; ui.mine = {x: a, y: b, q: 0}; } return; }
-    if (g1.moved) { S.cam.x -= (x - g1.lx) / S.cam.z; S.cam.y -= (y - g1.ly) / S.cam.z; g1.lx = x; g1.ly = y; }
   } else if (g1.mode === 'place') setGhost(x, y);
   else if (g1.mode === 'wire') { if (!g1.moved) return; if (!g1.led) { g1.led = true; ui.from = wirePlug(g1.x, g1.y); if (ui.from && farEnt(ui.from.e)) { refuse(FAR); g1 = ui.from = null; return; } } ui.wireTo = toTile(x, y); }
   else if (g1.mode === 'pole') { g1.lx = x; g1.ly = y; if (g1.moved) dragPoles(x, y); else setGhost(x, y); }
@@ -300,16 +304,16 @@ $('act').addEventListener('pointerdown', e => { $('act').setPointerCapture(e.poi
 for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) $('act').addEventListener(t, () => { if (ui.act) { ui.act = false; ui.mine = null; } });
 function moveMe(dt) {
   if (leaving()) { const e = flight, k = 1 - Math.exp(-3 * dt); S.cam.x += (e.x + 4.5 - S.cam.x) * k; S.cam.y += (e.y + 2 - Math.min(14, flightY(e.launch)) - S.cam.y) * k; S.me.go = false; return; }
-  const k = (...a) => a.some(c => keys.has(c)) ? 1 : 0, m = S.me, lx = S.cam.x - m.x, ly = S.cam.y - m.y;
+  const k = (...a) => a.some(c => keys.has(c)) ? 1 : 0, m = S.me;
   let vx = joy.x + k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), vy = joy.y + k('KeyS', 'ArrowDown') - k('KeyW', 'ArrowUp');
   if (S.drive) {
-    ui.path = ui.near = null; if (vx || vy) ui.goal = null; const ox = S.cam.x - m.x, oy = S.cam.y - m.y;
+    ui.path = ui.near = null; if (vx || vy) ui.goal = null;
     if (ui.goal) { const dx = ui.goal[0] - m.x, dy = ui.goal[1] - m.y, d = Math.hypot(dx, dy); if (d < 1.6 || (ui.goal[2] -= dt) < 0) ui.goal = null; else { const q = Math.min(1, .3 + d / 12); vx = dx / d * q; vy = dy / d * q; } }
-    const why = drive(dt, vx, vy); if (why) complain(why); const c = driven(), f = c && Math.abs(c.v) > .5 ? Math.exp(-3 * dt) : 1, l = c ? c.v * .28 * (1 - f) : 0; S.cam.x = m.x + ox * f + (c ? Math.cos(c.a) : 0) * l; S.cam.y = m.y + oy * f + (c ? Math.sin(c.a) : 0) * l;      // камера чуть впереди машины
+    const why = drive(dt, vx, vy); if (why) complain(why); const c = driven(); camToMe();
     if (ui.sheet === 'car' && c && Math.abs(c.v) > 3) closeSheet(); return;
   }
   if (S.ride) {
-    const t = rideTrain(); if ((vx || vy) && (!t || t.v < 1)) getOff(); else { if ((vx || vy) && t.v >= 1) complain('Выйти можно, когда поезд остановится'); const ox = S.cam.x - m.x, oy = S.cam.y - m.y; carryMe(); const f = Math.exp(-3 * dt); S.cam.x = m.x + ox * f; S.cam.y = m.y + oy * f; ui.path = null; ui.near = null; return; }
+    const t = rideTrain(); if ((vx || vy) && (!t || t.v < 1)) getOff(); else { if ((vx || vy) && t.v >= 1) complain('Выйти можно, когда поезд остановится'); carryMe(); camToMe(); ui.path = null; ui.near = null; return; }
   }
   if (vx || vy) { ui.path = null; ui.then = null; }
   else if (ui.path) {
@@ -318,8 +322,7 @@ function moveMe(dt) {
     else { const dx = p[0] - m.x, dy = p[1] - m.y, d = Math.hypot(dx, dy); if (d < .15) ui.path.shift(); else { const v = Math.min(1, d / (WALK * dt)); vx = dx / d * v; vy = dy / d * v; } if (d === ui.lastD) { if (++ui.jam > 20) { ui.path = null; ui.then = null; } } else ui.jam = 0; ui.lastD = d; }
   }
   walk(dt, vx, vy); footsteps(); if (g1 && g1.mode === 'pole' && g1.from && m.go) dragPoles(g1.lx, g1.ly);
-  const f = m.go ? Math.exp(-5 * dt) : 1, c = v => Math.max(-30, Math.min(30, v * f));   // при ходьбе камера возвращается к персонажу
-  S.cam.x = m.x + c(lx); S.cam.y = m.y + c(ly);
+  camToMe();
   if (ui.mine && !m.go) { const dx = ui.mine.x + .5 - m.x, dy = ui.mine.y + .5 - m.y, l = Math.hypot(dx, dy) || 1; m.fx = dx / l; m.fy = dy / l; }
   if (ui.sel && distRect(ui.sel.x, ui.sel.y, ui.sel.w, ui.sel.h) > REACH + 2) closeSheet();
   ui.near = S.mode === 2 ? ui.act && ui.mine ? {x: ui.mine.x, y: ui.mine.y} : nearest() : null;
@@ -340,7 +343,7 @@ $('nade').onclick = () => { if (!capLong) complain(throwCap()); capLong = false;
 const tankGun = c => cannonOn(c) ? 'Пушка' : fireOn(c) ? 'Огнемёт' : 'Пулемёт';
 const carLoad = c => { const s = cannonOn(c) ? ['shell', CANNON] : fireOn(c) ? ['tank', FLAMES] : ['mag', AMMO], q = c[s[0]]; return q && q.n ? q.i : carStock(c, s[1]); };
 $('swap').onclick = () => { const c = driven(); if (c) { const was = tankGun(c); for (let k = 0; k < 3; k++) { nextTankGun(c); if (tankGun(c) !== was) break; } toast(tankGun(c) === was ? 'Для другого оружия нет снарядов' : 'Оружие танка: ' + tankGun(c).toLowerCase()); return; } const g = nextGun(); toast('В руках: ' + ITEMS[g].n.toLowerCase()); };
-$('alarm').onclick = () => { if (ui.alarm) { S.cam.x = ui.alarm.x; S.cam.y = ui.alarm.y; if (Math.hypot(ui.alarm.x - S.me.x, ui.alarm.y - S.me.y) > 30) openSheet('map'); } };
+$('alarm').onclick = () => { if (ui.alarm) showOnMap(ui.alarm.x, ui.alarm.y); };
 $('mapb').onclick = () => { if (ui.sheet === 'map') closeSheet(); else { ui.mapx = ui.mapy = 0; openSheet('map'); } };
 $('mini').onclick = () => $('mapb').click();
 // Мини-карту можно убрать в настройках, выбор хранится на устройстве
@@ -360,10 +363,10 @@ addEventListener('pointermove', e => { if (!mapFrom) return; ui.mapx -= (px(e) -
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { mapFrom = null; });
 events.hurt = e => { play('hit', e.x, e.y); if (playing && !ui.alarm) play('alarm'); ui.alarm = {x: e.x, y: e.y, t: performance.now()}; };
 events.lost = e => { if (ui.sel === e) closeSheet(); if (playing) toast('Жуки уничтожили: ' + ITEMS[e.type].n.toLowerCase()); };
-events.died = by => { play('dead'); ui.path = null; ui.mine = null; closeSheet(); setBuild(null); S.cam.x = S.me.x; S.cam.y = S.me.y; toast(S.creative ? (by === 'train' ? 'Вас сбил поезд' : 'Вас съели') + '. Вы очнулись в центре карты' : (by === 'train' ? 'Вас сбил поезд. Вы' : 'Вы погибли и') + ' очнулись на месте крушения. Вещи остались на месте гибели, оно отмечено крестом на карте'); };
+events.died = by => { play('dead'); ui.path = null; ui.mine = null; closeSheet(); setBuild(null); camToMe(); toast(S.creative ? (by === 'train' ? 'Вас сбил поезд' : 'Вас съели') + '. Вы очнулись в центре карты' : (by === 'train' ? 'Вас сбил поезд. Вы' : 'Вы погибли и') + ' очнулись на месте крушения. Вещи остались на месте гибели, оно отмечено крестом на карте'); };
 events.wreck = c => { if (ui.sheet === 'car') closeSheet(); if (playing) toast((c.k === 'car' ? 'Машина разбита' : c.k === 'spidertron' ? 'Паукотрон уничтожен' : 'Танк уничтожен') + (Object.keys(c.inv).length ? '. Груз остался на месте, оно отмечено крестом на карте' : '')); };
 events.orbit = () => { if (playing) { play('win'); toast('Спутник на орбите: в шахте 1000 космических колб'); } };
-events.win = () => { if (playing) { play('win'); save(); S.cam.x = S.me.x; S.cam.y = S.me.y; openSheet('win'); } };
+events.win = () => { if (playing) { play('win'); save(); camToMe(); openSheet('win'); } };
 events.found = () => { if (playing) toast('Вы вернули свои вещи'); };
 function combat(dt, now) {
   if (ui.fire || keys.has('Space')) complain(shoot(dt)); else gunCd = Math.max(0, gunCd - dt);
@@ -403,7 +406,6 @@ $('flip').onclick = flipScreen;
 try { ui.info = localStorage.getItem('fabrio-info') === '1'; } catch {}
 function flipInfo(say) { if (say) { ui.info = !ui.info; try { localStorage.setItem('fabrio-info', ui.info ? '1' : '0'); } catch {} toast(ui.info ? 'Показываю, что внутри построек' : 'Подписи скрыты'); } $('info').classList.toggle('on', !!ui.info); $('info').setAttribute('aria-pressed', !!ui.info); }
 flipInfo(); $('info').onclick = () => flipInfo(true);
-$('home').onclick = () => { S.cam.x = S.me.x; S.cam.y = S.me.y; };
 $('close').onclick = () => closeSheet();
 
 // ---------- панели ----------
@@ -414,11 +416,7 @@ function openSheet(k, e) { ui.sheet = k; ui.page = ''; ui.aim = false; ui.sel = 
 function openTrain(t) { const p = carPos(t, headLoco(t)); if (S.ride !== t.id && !t.cars.some((c, k) => { const q = carPos(t, k); return Math.hypot(q.x - S.me.x, q.y - S.me.y) < REACH; })) return refuse(FAR); ui.train = t.id; openSheet('train'); }
 function openCar(c) { if (Math.hypot(c.x - S.me.x, c.y - S.me.y) > REACH) return refuse(FAR); ui.car = c.id; openSheet('car'); }
 function closeSheet() { ui.sheet = null; ui.sel = null; $('sheet').hidden = true; }
-function openEnt(e) {
-  openSheet('ent', e);     // сдвинуть карту, чтобы панель не закрыла постройку
-  const top = $('sheet').offsetTop, y = H / 2 + (e.y + e.h - S.cam.y) * S.cam.z;
-  if (y > top - 16) S.cam.y += (y - top + 16) / S.cam.z;
-}
+function openEnt(e) { openSheet('ent', e); }
 const bagList = f => Object.keys(ITEMS).filter(i => S.inv[i] > 0 && (!f || f(i)));
 const slot = (s, label) => `<div class="cell"><span>${label}</span><div class="box">${s && s.n ? img(s.i) + `<b>${num(s.n)}</b>` : ''}</div></div>`;
 // Ячейка постройки: нажатие забирает столько, сколько выбрано в ряду «Сколько»
@@ -576,7 +574,7 @@ function devHTML() {
 function menuHTML() {
   const p = ui.page, back = '<div class="row"><button data-page="">Назад</button></div>';
   if (p === 'set') return `<h3>Звук</h3><div class="vol">${VOLN.map((n, i) => `<button data-v="${i}" class="${snd.vol === i ? 'on' : ''}" aria-pressed="${snd.vol === i}">${n}</button>`).join('')}</div><p class="dim2">На iPhone звук молчит, если включён беззвучный режим.</p><h3>Управление</h3><div class="modes">${[1, 2, 3].map(i => `<button data-m="${i}" class="${S.mode === i ? 'on' : ''}" aria-pressed="${S.mode === i}"><strong>${MODES[i][0]}</strong><span>${MODES[i][1]}</span></button>`).join('')}</div><h3>Мини-карта</h3><div class="amt even">${[[1, 'Показывать'], [0, 'Скрыть']].map(([v, n]) => `<button data-mini="${v}" class="${+ui.mini === v ? 'on' : ''}" aria-pressed="${+ui.mini === v}">${n}</button>`).join('')}</div><h3>Враги</h3><p>${S.war ? 'Жуки нападают, когда до их гнёзд доходит дым завода.' : 'Мирный режим: жуки не нападают.'}</p><button data-a="war">${S.war ? 'Включить мирный режим' : 'Включить врагов'}</button>` + back;
-  if (p === 'help') return '<ul><li>Проведите пальцем по карте, чтобы осмотреться. Два пальца меняют масштаб.</li><li>Строить можно в пределах 10 клеток от персонажа, копать в пределах 3.</li><li>Удерживайте палец на руде или дереве, чтобы добывать.</li><li>Нажмите на постройку, чтобы открыть её. Ряд «Сколько» задаёт, по сколько предметов класть и забирать за одно нажатие. Кнопка с буквой i под меню показывает значками, что лежит внутри всех построек, на клавиатуре это Alt.</li><li>Красный и зелёный провод берутся в руку, как постройка: нажмите одну машину, потом другую. После этого в окне машины появятся условия сети.</li><li>Бур кладёт руду туда, куда смотрит стрелка: на землю, конвейер, в сундук, печь или другой бур. С земли руда подбирается, когда вы подходите или нажимаете на неё.</li><li>Корабль у места крушения можно разобрать на материалы: удерживайте на нём палец.</li><li>Когда выбрана постройка, один палец строит, а ходить можно джойстиком.</li><li>Столбы тоже можно вести пальцем: следующий встаёт сам на длину провода и соединяется с прежним. Чтобы тянуть линию далеко, держите палец на карте и идите джойстиком.</li><li>Рядом с врагами появляются кнопки. Красная стреляет. Круглая с капсулой бросает её, а долгое нажатие меняет капсулу. Кнопка над ними меняет оружие. Патроны выбирают в инвентаре.</li><li>Артиллерия сама бьёт по гнёздам, которые уже видны на карте. С пультом откройте карту, нажмите «Прицел» и укажите точку.</li><li>Рельсы ведите пальцем. Поставьте паровоз и вагоны на путь, станции рядом с ним, потом нажмите на поезд и составьте расписание. Поезд сам ждёт, пока путь освободится, и умеет ехать задним ходом.</li><li>Сутки длятся 7 минут. Ночью солнечные панели не работают, а лампы светят.</li><li>Кнопка с корзиной включает снос, а кнопка со стрелкой отменяет последнее действие, до 50 подряд.</li><li>В окне машины «Копировать рецепт» переносит рецепт на другие машины.</li><li>Кнопка с квадратами открывает чертежи: обведите кусок завода и поставьте его копию. Сначала появятся синие призраки. Их строите вы сами, когда подойдёте с нужными вещами, или роботы.</li><li>Роботы живут в дронстанции. Они берут вещи из красных и жёлтых сундуков, строят призраков, чинят, сносят и носят грузы.</li><li>Конвейер и трубы ведите пальцем, линия поворачивает сама.</li></ul>' + back;
+  if (p === 'help') return '<ul><li>Камера всегда держится на персонаже. Два пальца меняют масштаб, дальние места смотрите на карте.</li><li>Строить можно в пределах 10 клеток от персонажа, копать в пределах 3.</li><li>Удерживайте палец на руде или дереве, чтобы добывать.</li><li>Нажмите на постройку, чтобы открыть её. Ряд «Сколько» задаёт, по сколько предметов класть и забирать за одно нажатие. Кнопка с буквой i под меню показывает значками, что лежит внутри всех построек, на клавиатуре это Alt.</li><li>Красный и зелёный провод берутся в руку, как постройка: нажмите одну машину, потом другую. После этого в окне машины появятся условия сети.</li><li>Бур кладёт руду туда, куда смотрит стрелка: на землю, конвейер, в сундук, печь или другой бур. С земли руда подбирается, когда вы подходите или нажимаете на неё.</li><li>Корабль у места крушения можно разобрать на материалы: удерживайте на нём палец.</li><li>Когда выбрана постройка, один палец строит, а ходить можно джойстиком.</li><li>Столбы тоже можно вести пальцем: следующий встаёт сам на длину провода и соединяется с прежним. Чтобы тянуть линию далеко, держите палец на карте и идите джойстиком.</li><li>Рядом с врагами появляются кнопки. Красная стреляет. Круглая с капсулой бросает её, а долгое нажатие меняет капсулу. Кнопка над ними меняет оружие. Патроны выбирают в инвентаре.</li><li>Артиллерия сама бьёт по гнёздам, которые уже видны на карте. С пультом откройте карту, нажмите «Прицел» и укажите точку.</li><li>Рельсы ведите пальцем. Поставьте паровоз и вагоны на путь, станции рядом с ним, потом нажмите на поезд и составьте расписание. Поезд сам ждёт, пока путь освободится, и умеет ехать задним ходом.</li><li>Сутки длятся 7 минут. Ночью солнечные панели не работают, а лампы светят.</li><li>Кнопка с корзиной включает снос, а кнопка со стрелкой отменяет последнее действие, до 50 подряд.</li><li>В окне машины «Копировать рецепт» переносит рецепт на другие машины.</li><li>Кнопка с квадратами открывает чертежи: обведите кусок завода и поставьте его копию. Сначала появятся синие призраки. Их строите вы сами, когда подойдёте с нужными вещами, или роботы.</li><li>Роботы живут в дронстанции. Они берут вещи из красных и жёлтых сундуков, строят призраков, чинят, сносят и носят грузы.</li><li>Конвейер и трубы ведите пальцем, линия поворачивает сама.</li></ul>' + back;
   if (p === 'dev') return devHTML(); if (p === 'make') return `<div class="mlist">${makeHTML()}</div><div class="row"><button data-page="">Оставить завод</button></div>`;
   if (p === 'new') return S.creative ? '<p>Творческий мир будет удалён, вместо него появится пустой. Обычный завод не изменится. Продолжить?</p><div class="row"><button data-page="">Оставить мир</button><button data-page="make" class="danger">Да, начать заново</button></div>' : '<p>Текущий завод будет удалён без возможности вернуть. Точно начать заново?</p><div class="row"><button data-page="">Оставить завод</button><button data-page="make" class="danger">Да, начать заново</button></div>';
   return `<div class="mlist"><button data-a="go" class="go">Продолжить игру</button>${S.creative ? '<button data-page="dev">Инструменты</button><button data-a="home">Вернуться на обычный завод</button>' : '<button data-a="lab">Творческий режим</button>'}<button data-a="stat">Графики производства</button><button data-a="save">Сохранить игру</button>${tall() ? `<button data-a="flip">${flipText()}</button>` : ''}<button data-page="set">Настройки</button><button data-page="help">Как играть</button><button data-a="story">История</button><button data-page="new">Новая карта</button></div><p class="dim2">${saveNote()}</p>`;
@@ -871,7 +869,7 @@ $('dev').onclick = () => enter(true);
 function settleIn() {
   closeSheet(); setBuild(null); used = []; pace = 1; ptr.clear(); g1 = pinch = null; gains.clear(); maxMemo.clear();
   Object.assign(ui, {path: null, mine: null, alarm: null, fire: false, item: null, tech: null, train: null, car: null, remove: false, paste: null, frame: null, print: null});
-  S.cam.x = S.me.x; S.cam.y = S.me.y; $('craft').hidden = !!S.creative; bar();
+  camToMe(); $('craft').hidden = !!S.creative; bar();
 }
 function enter(dev) {
   const k = dev ? DEVKEY : KEY, had = shelf[k]; let ok = false;
