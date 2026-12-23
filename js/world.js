@@ -8,7 +8,8 @@ const PICKS = [
     ['or', 'Богатство', [[.5, 'Бедные'], [1, 'Обычные'], [2, 'Богатые'], [5, 'Очень']]]]],
   ['Местность', [
     ['wat', 'Вода', [[0, 'Одно озеро'], [.5, 'Мало'], [1, 'Обычно'], [2, 'Много']]],
-    ['tree', 'Лес', [[.3, 'Мало'], [1, 'Обычно'], [2, 'Много']]]]],
+    ['tree', 'Лес', [[.3, 'Мало'], [1, 'Обычно'], [2, 'Много']]],
+    ['cliff', 'Обрывы', [[0, 'Нет'], [.5, 'Мало'], [1, 'Обычно'], [2, 'Много']]]]],
   ['Жуки', [
     ['hive', 'Гнёзда', [[0, 'Нет'], [.5, 'Мало'], [1, 'Обычно'], [2, 'Много']]],
     ['safe', 'Тихая зона у старта', [[.75, 'Малая'], [1, 'Обычная'], [2, 'Большая'], [3, 'Огромная']]],
@@ -77,7 +78,7 @@ function drawPeek() {
   inWorld(draft.seed, draft.map, () => {
     const lim = .62 + .08 * (1 - gen('tree'));
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-      const x = x0 + (i + .5) * k, y = y0 + (j + .5) * k, wet = waterField(x, y) > 0, wood = !wet && Math.hypot(x, y) > 14 && noise(x / 14, y / 14, 41) > lim, c = wet ? [44, 98, 128] : wood ? [62, 92, 44] : [122, 128, 74], n = (j * w + i) * 4;
+      const x = x0 + (i + .5) * k, y = y0 + (j + .5) * k, wet = waterField(x, y) > 0, crag = !wet && gen('cliff') && highAt(x, y) !== highAt(x + k, y + k) && cliffy(x, y), wood = !wet && Math.hypot(x, y) > 14 && noise(x / 14, y / 14, 41) > lim, c = wet ? [44, 98, 128] : crag ? [84, 60, 42] : wood ? [62, 92, 44] : [122, 128, 74], n = (j * w + i) * 4;
       D.data[n] = c[0]; D.data[n + 1] = c[1]; D.data[n + 2] = c[2]; D.data[n + 3] = 255;
     }
     ig.putImageData(D, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(im, 0, 0, w * 3, h * 3); const z = 3 / k, X = x => (x - x0) * z, Y = y => (y - y0) * z, R = Math.ceil(PEEK / CELL) + 1, ores = [...start.slice(0, 4)];

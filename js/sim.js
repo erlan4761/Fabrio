@@ -50,6 +50,10 @@ function waterField(x, y) {
   const f = noise(x / 38, y / 38, 22) * .7 + noise(x / 13, y / 13, 23) * .3;
   return Math.max(lake, (f - SHORE[gen('wat')]) * 6 - Math.max(0, (55 - d) / 8));
 }
+// Обрывы идут вдоль перепада высоты, с проходами. Есть только на картах, созданных с ними (S.cliffs), и не ближе 45 клеток к старту
+const CLIFF = 6, highAt = (x, y) => noise(x / 52, y / 52, 77) * .8 + noise(x / 17, y / 17, 78) * .2 > .55;
+const cliffy = (x, y) => Math.hypot(x, y) > 45 && noise(x / 13, y / 13, 79) > .56 - .13 * gen('cliff');
+const cliffAt = (x, y) => { const h = highAt(x, y); return (h !== highAt(x + 1, y) || h !== highAt(x, y + 1)) && cliffy(x, y); };
 function chunkAt(cx, cy) {
   const k = K(cx, cy); let c = chunks.get(k);
   if (c) return c;
@@ -57,6 +61,7 @@ function chunkAt(cx, cy) {
   const near = [...start.slice(0, 4)], a = Math.floor(cx * CH / CELL), b = Math.floor(cy * CH / CELL);
   const far = CELL < 48 ? 2 : 1; for (let i = -far; i < 2 + far; i++) for (let j = -far; j < 2 + far; j++) { const p = patch(a + i, b + j); if (p) near.push(p); }
   near.push(...uraniumAround(cx * CH, cy * CH));
+  let high = null; if (S.cliffs && gen('cliff')) { high = new Uint8Array((CH + 1) * (CH + 1)); for (let j = 0; j <= CH; j++) for (let i = 0; i <= CH; i++) high[j * (CH + 1) + i] = highAt(cx * CH + i, cy * CH + j) ? 1 : 0; }
   for (let j = 0; j < CH; j++) for (let i = 0; i < CH; i++) {
     const x = cx * CH + i, y = cy * CH + j, n = j * CH + i;
     if (waterField(x + .5, y + .5) > 0 && !S.fill.has(K(x, y))) { c.water[n] = 1; continue; }
@@ -66,8 +71,9 @@ function chunkAt(cx, cy) {
       if (d < p.r) { c.ore[n] = p.t; c.amt[n] = Math.ceil(p.rich * (.25 + .9 * (1 - Math.max(0, d) / p.r))); break; }
     }
     if (!c.ore[n]) {
-      const f = noise(x / 14, y / 14, 41), d = Math.hypot(x, y);
-      if (d > 4 && hash(x, y, 42) < (f > .62 + .08 * (1 - gen('tree')) && d > 14 ? .34 : .012 * gen('tree'))) c.tree[n] = 1 + Math.floor(hash(x, y, 43) * 3);
+      const f = noise(x / 14, y / 14, 41), d = Math.hypot(x, y), q = high && j * (CH + 1) + i;
+      if (high && (high[q] !== high[q + 1] || high[q] !== high[q + CH + 1]) && cliffy(x, y)) c.tree[n] = CLIFF;
+      else if (d > 4 && hash(x, y, 42) < (f > .62 + .08 * (1 - gen('tree')) && d > 14 ? .34 : .012 * gen('tree'))) c.tree[n] = 1 + Math.floor(hash(x, y, 43) * 3);
       else if (S.rocks && d > 9 && hash(x, y, 47) < (noise(x / 24, y / 24, 48) > .6 ? .009 : .0008)) c.tree[n] = hash(x, y, 49) < .3 ? 5 : 4;
     }
     const m = S.mined.get(K(x, y));
@@ -87,12 +93,18 @@ function mineTile(x, y) {     // снять единицу руды
   if (left <= 0) { t.c.ore[t.n] = 0; events.chunk(t.c); }
   return ORES[t.ore];
 }
-// Деревья и камни лежат в одном слое карты: 1-3 дерево, 4 камень, 5 большой камень с углём
-const isRock = k => k > 3, wildOf = k => isRock(k) ? 'rock' : 'tree';
+// Деревья, камни и обрывы лежат в одном слое карты: 1-3 дерево, 4 камень, 5 большой камень с углём, 6 обрыв
+const isTree = k => k > 0 && k < 4, isRock = k => k === 4 || k === 5, wildOf = k => k === CLIFF ? 'cliff' : isRock(k) ? 'rock' : 'tree';
+const NOCLIFF = 'Здесь обрыв. Его убирает взрывчатка для обрывов', BLOW = 2.2;
+// Взорвать обрыв: пропадает всё, что рядом. Заряд снимает тот, кто взрывает
+function blowCliff(x, y) {
+  let n = 0; const r = Math.ceil(BLOW); for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (Math.hypot(i, j) <= BLOW && tile(x + i, y + j).tree === CLIFF) { cut(x + i, y + j); n++; }
+  if (n) events.boom(x + .5, y + .5, BLOW, 'fire'); return n;
+}
 function cut(x, y) {      // убрать дерево или камень с карты и вернуть, что с него досталось
   const t = tile(x, y), k = t.tree; if (!k) return null; const some = (a, b, s) => a + Math.floor(hash(x, y, s) * (b - a + 1));
   t.c.tree[t.n] = 0; t.c.nt = undefined; t.c.map = null; S.mined.set(K(x, y), 0); if (S.fell) S.fell.delete(K(x, y));
-  return k === 5 ? {stone: some(24, 50, 51), coal: some(24, 50, 52)} : k === 4 ? {stone: some(19, 25, 51)} : {wood: 4};
+  return k === CLIFF ? {} : k === 5 ? {stone: some(24, 50, 51), coal: some(24, 50, 52)} : k === 4 ? {stone: some(19, 25, 51)} : {wood: 4};
 }
 function chop(x, y) { const l = cut(x, y); for (const i in l) give(i, l[i]); return l; }
 
@@ -147,7 +159,7 @@ const isLane = e => !!(e.l || e.sub), segsOf = e => e.l ? [e] : e.sub || [];
 // Часть ленты на клетке: у разделителя их две
 function segTile(e, x, y) { if (!e.sub) return e; const [a, b] = rot(e.type, 0, 0, e.d); return e.sub[e.x + a === x && e.y + b === y ? 0 : 1]; }
 // Возвращает null, если ставить можно, иначе причину
-function cantPlace(type, x, y, d, self) {
+function cantPlace(type, x, y, d, self, over) {      // over: поверх обрыва, для призраков
   if (isFloor(type)) return floorWhy(type, x, y);
   const [w, h] = dims(type, d); let ore = false;
   const back = type === 'pump' ? rot(type, 0, 1, d) : null;
@@ -158,6 +170,7 @@ function cantPlace(type, x, y, d, self) {
     if (nestGrid.has(K(x + i, y + j))) return 'Здесь гнездо жуков';
     if (back) { const wet = i === back[0] && j === back[1]; if (!!t.water !== wet) return 'Насос ставят на берег: одна клетка на воде, другая на суше'; }
     else if (t.water) return 'На воде строить нельзя';
+    if (t.tree === CLIFF && !over) return NOCLIFF;
     if (t.ore && (t.ore !== URAN || type !== 'burner_drill')) ore = true;
   }
   if (type === 'pumpjack' && !wellAt(x + 1, y + 1)) return 'Вышку ставят на нефтяную скважину';
@@ -257,7 +270,7 @@ let REACH = 10;                   // в творческом режиме рук
 const WALK = 6.5, DIG = 3, STEP_OVER = /belt|under|splitter|pipe|^pole|^medium|inserter|lamp|rail|gate|signal|landmine/, R = .24;
 function solid(x, y) {
   const a = Math.floor(x), b = Math.floor(y), t = tile(a, b), e = entAt(a, b);
-  return !!t.water || inWreck(a, b) || nestGrid.has(K(a, b)) || (e && !STEP_OVER.test(e.type)) || (t.tree > 0 && Math.hypot(x - a - .5, y - b - .5) < .38);
+  return !!t.water || inWreck(a, b) || nestGrid.has(K(a, b)) || (e && !STEP_OVER.test(e.type)) || t.tree === CLIFF || (t.tree > 0 && Math.hypot(x - a - .5, y - b - .5) < .38);
 }
 const stuck = (x, y) => solid(x - R, y - R) || solid(x + R, y - R) || solid(x - R, y + R) || solid(x + R, y + R) || solid(x, y);
 function freeSpot(x, y) {
@@ -708,7 +721,7 @@ function tick() {
   tickWar(); tickArms(); tickStats();
   if (flight) tickFlight();
   const q = S.queue[0];
-  if (q && (q.left = Math.max(0, q.left - DT)) <= 0 && !(q.wait = !bagFits(q.get))) { S.queue.shift(); for (const i in q.get) give(i, q.get[i]); for (const i in q.mk) { made(i, q.mk[i]); const R = RECIPES[i]; for (const j in R.in) usedUp(j, R.in[j] * q.mk[i] / R.n); } events.sfx('craft'); }
+  if (q && (q.left = Math.max(0, q.left - DT)) <= 0 && !(q.wait = !bagFits(q.get))) { S.queue.shift(); for (const i in q.get) give(i, q.get[i]); for (const i in q.mk) { if (S.byHand !== undefined) S.byHand += q.mk[i]; made(i, q.mk[i]); const R = RECIPES[i]; for (const j in R.in) usedUp(j, R.in[j] * q.mk[i] / R.n); } events.sfx('craft'); }
   if (S.t % 15 === 0) for (const t in TECH) { const m = TECH[t].made; if (m && !S.tech[t] && TECH[t].need.every(q => S.tech[q]) && S.made[m[0]] >= m[1]) learn(t); }
   if (S.t % 15 === 0 && S.goal < GOALS.length && GOALS[S.goal][1]()) S.goal++;
 }
@@ -716,7 +729,7 @@ function tick() {
 // ---------- новая игра, сохранение, загрузка ----------
 function resetWorld() { grid = new Map(); chunks = new Map(); cells = new Map(); nets = new Map(); steamNets = null; heatNets = []; flight = null; dirty = true; CELL = 48 / Math.sqrt(gen('of')); start = startPatches(); }
 function newGame(seed, creative, map) {
-  S = {seed: seed ?? Math.floor(Math.random() * 1e9), t: 0, ents: [], wires: [], inv: {burner_drill: 1, furnace: 1, iron_plate: 8, wood: 2}, made: {}, auto: {}, queue: [], mined: new Map(), wells: new Map(), goal: 0, tech: {}, rq: [], rp: {}, rocks: 1, mode: S?.mode || 1, wreck: true, lv: {}, cam: {x: 0, y: 0, z: 34}, creative: creative ? 1 : 0, map: map && Object.keys(map).length ? {...map} : undefined};
+  S = {seed: seed ?? Math.floor(Math.random() * 1e9), t: 0, ents: [], wires: [], inv: {burner_drill: 1, furnace: 1, iron_plate: 8, wood: 2}, made: {}, auto: {}, queue: [], mined: new Map(), wells: new Map(), goal: 0, tech: {}, rq: [], rp: {}, rocks: 1, cliffs: 1, feats: {}, slain: {}, byHand: 0, deaths: 0, lostN: 0, mode: S?.mode || 1, wreck: true, lv: {}, cam: {x: 0, y: 0, z: 34}, creative: creative ? 1 : 0, map: map && Object.keys(map).length ? {...map} : undefined};
   nestGrid = new Map(); statInit({}); floorInit({}); resetWorld(); warInit({}); armsInit({}); trainInit({}); robotInit({}); carInit({}); logicInit({}); packInit({}); S.ground = new Map(); if (creative || !gen('hive')) S.war = false; creativeInit(); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
 }
 const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt', 'hp', 'ammo', 'rounds', 'rk', 'fl', 'mods', 'bonus', 'parts', 'charge', 'con', 'no', 'bag', 'req', 'mark', 'out2', 'cell', 'sat', 'auto', 'temp', 'near', 'po', 'pi', 'flt', 'lim', 'many', 'only', 'not', 'cc', 'sout', 'pw', 'any', 'will', 'name', 'tmax'];
@@ -735,11 +748,11 @@ function saveData() {
   if (steamNets) for (const n of steamNets) for (const e of n.members) e.st = Math.round(n.pool / n.members.length);
   const ents = S.ents.map(packEnt);
   const {seed, t, made, auto, queue, goal, cam, mode, me, wreck, tech, rq, rp, wins, wonAt, sats} = S;
-  return JSON.stringify({...statSave(), lv: S.lv, ground: [...S.ground], ...warSave(), ...armsSave(), ...trainSave(), ...carSave(), ...floorSave(), ...robotSave(), ...logicSave(), ...packSave(), v: 1, at: Date.now(), seed, t, inv: S.creative ? {} : S.inv, creative: S.creative ? 1 : undefined, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, wins, wonAt, sats, rocks: S.rocks, map: S.map, guide: S.guide, novice: S.novice, tut: S.tut, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], wells: [...S.wells], ents});
+  return JSON.stringify({...statSave(), lv: S.lv, ground: [...S.ground], ...warSave(), ...armsSave(), ...trainSave(), ...carSave(), ...floorSave(), ...robotSave(), ...logicSave(), ...packSave(), v: 1, at: Date.now(), seed, t, inv: S.creative ? {} : S.inv, creative: S.creative ? 1 : undefined, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, wins, wonAt, sats, rocks: S.rocks, cliffs: S.cliffs, feats: S.feats, slain: S.slain, byHand: S.byHand, deaths: S.deaths, lostN: S.lostN, map: S.map, guide: S.guide, novice: S.novice, tut: S.tut, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], wells: [...S.wells], ents});
 }
 function loadData(str) {
   const o = JSON.parse(str); if (o.v !== 1) throw new Error('version');
-  S = {...o, wires: [], mined: new Map(o.mined), wells: new Map(o.wells || []), ents: []};
+  S = {feats: {}, slain: {}, ...o, wires: [], mined: new Map(o.mined), wells: new Map(o.wells || []), ents: []};
   S.lv = o.lv || {}; statInit(o); floorInit(o); resetWorld(); warInit(o); armsInit(o); trainInit(o); robotInit(o); carInit(o); logicInit(o); packInit(o); S.ground = new Map(o.ground || []);
   for (const s of o.ents) {
     if (!BUILD[s.type]) continue;

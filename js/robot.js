@@ -26,7 +26,7 @@ function layPrint(p, x, y) {
   let n = 0, no = 0; if (p.rails && (x & 1 || y & 1)) { x -= x & 1; y -= y & 1; }
   for (const e of p.l) {
     const g = {...e, x: x + e.x, y: y + e.y}, on = entAt(g.x, g.y); if (on && on.type === g.type && on.x === g.x && on.y === g.y) continue;
-    if (cantPlace(g.type, g.x, g.y, g.d)) { no++; continue; } addGhost(g); note({k: 'ghost', type: g.type, x: g.x, y: g.y, d: g.d}); n++;
+    if (cantPlace(g.type, g.x, g.y, g.d, null, S.tech.cliffs)) { no++; continue; } addGhost(g); note({k: 'ghost', type: g.type, x: g.x, y: g.y, d: g.d}); n++;
   }
   layLinks(p, x, y);
   return {n, no};
@@ -44,7 +44,7 @@ function dropGhost(g) {      // убрать призрака вместе с о
 }
 const fellJobs = function* () { for (const [k, f] of S.fell) { if (f.bot) continue; if (tile(f.x, f.y).tree) yield f; else S.fell.delete(k); } };
 // План сноса: m — 'wild' только деревья и камни, 'white' только из списка l, 'black' всё, кроме списка. Без плана сносится всё
-const razes = (p, i) => !p || (p.m === 'wild' ? i === 'tree' || i === 'rock' : p.l.includes(i) === (p.m === 'white'));
+const razes = (p, i) => !p || (p.m === 'wild' ? i === 'tree' || i === 'rock' || i === 'cliff' : p.l.includes(i) === (p.m === 'white'));
 const RAZEMAX = 20, marks = () => S.fell.size + S.ents.reduce((a, e) => a + (e.mark ? 1 : 0), 0);
 function unmarkAll() { S.fell.clear(); for (const e of S.ents) delete e.mark; for (const g of S.ghosts.values()) fellFor(g); }
 
@@ -73,7 +73,7 @@ function grab(m, i, want, x, y) {      // забрать из ближайшег
   const l = (m.get(i) || []).filter(c => c.inv[i] > 0); if (!l.length) return null; const turn = c => c.type === 'active' ? 0 : c.type === 'storage' ? 1 : 2; l.sort((a, b) => turn(a) - turn(b) || Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
   const c = l[0], n = Math.min(want, c.inv[i]); if (!(c.inv[i] -= n)) delete c.inv[i]; return {c, n};
 }
-const cargoMax = () => 1 + (S.tech.bot_cargo ? 1 : 0) + (S.tech.bot_cargo2 ? 1 : 0), botSpeed = b => (b.k === 'logi_bot' ? 3 : 3.6) * (1 + (S.tech.bot_speed ? .35 : 0) + (S.tech.bot_speed2 ? .4 : 0) + .65 * levelOf('bot_speed_inf'));
+const BOTV = {bot_speed: .35, bot_speed2: .4, bot_speed3: .45, bot_speed4: .55, bot_speed5: .65}, cargoMax = () => 1 + ['bot_cargo', 'bot_cargo2', 'bot_cargo3'].filter(t => S.tech[t]).length, botSpeed = b => (b.k === 'logi_bot' ? 3 : 3.6) * (1 + Object.keys(BOTV).reduce((a, t) => a + (S.tech[t] ? BOTV[t] : 0), 0) + .65 * levelOf('bot_speed_inf'));
 function flyOut(p, k, job, hold, stops) { if (!--p.bag[k]) delete p.bag[k]; const b = {k, x: p.x + 2, y: p.y + 2, job, hold: hold || {}, way: stops, px: p.x, py: p.y, far: 0}; S.bots.push(b); return b; }
 function giveJobs(n) {                  // раз в полсекунды раздать работу
   const stock = stockOf(n), all = n.chests.some(c => c.type === 'buffer') ? stockOf(n, true) : stock, at = c => [c.x + .5, c.y + .5]; let left = 8;
@@ -88,7 +88,10 @@ function giveJobs(n) {                  // раз в полсекунды раз
       if (p.bag.repair > 0) { if (!--p.bag.repair) delete p.bag.repair; e.bot = 1; flyOut(p, 'build_bot', {t: 'fix', e}, {repair: 1}, [[x, y]]); left--; continue; }
       const s = grab(all, 'repair', 1, x, y); if (s) { e.bot = 1; flyOut(p, 'build_bot', {t: 'fix', e}, {repair: 1}, [at(s.c), [x, y]]); left--; }
     }
-    if (left > 0) for (const f of fellJobs()) { const x = f.x + .5, y = f.y + .5, p = portFor(n, 'build_bot', x, y, CONS); if (!p) continue; f.bot = 1; flyOut(p, 'build_bot', {t: 'cut', f}, null, [[x, y]]); if (--left <= 0) break; }
+    if (left > 0) for (const f of fellJobs()) { const x = f.x + .5, y = f.y + .5, p = portFor(n, 'build_bot', x, y, CONS); if (!p) continue; let hold = null, stops = [[x, y]];
+      if (tile(f.x, f.y).tree === CLIFF) { const s = grab(all, 'cliff_bomb', 1, x, y); if (!s) continue; hold = {cliff_bomb: 1}; stops = [at(s.c), [x, y]]; }
+      f.bot = 1; flyOut(p, 'build_bot', {t: 'cut', f}, hold, stops); if (--left <= 0) break;
+    }
   }
   left = 12; const cm = cargoMax();
   if (n.ports.some(p => p.bag.logi_bot > 0)) for (const c of n.chests) if (c.req) for (const i in c.req) {
@@ -133,7 +136,7 @@ function arrive(b) {                 // долетел до последней �
     const g = j.g; delete g.bot; if (S.ghosts.get(ghostKey(g)) === g) { const was = entAt(g.x, g.y)?.type; S.inv[g.type] = (S.inv[g.type] || 0) + 1; const why = place(g.type, g.x, g.y, g.d); if (why) { S.inv[g.type]--; if (cantPlace(g.type, g.x, g.y, g.d)) S.ghosts.delete(ghostKey(g)); } else { b.hold = {}; if (was && S.inv[was] > 0 && !S.creative) { S.inv[was]--; b.hold[was] = 1; } finish(g); events.sfx('place', b.x, b.y); } }
   } else if (j && j.t === 'fix') { const e = j.e; delete e.bot; if (!e.dead) { e.hp = Math.min(maxHp(e), (e.hp ?? maxHp(e)) + 600); if (e.hp >= maxHp(e)) delete e.hp; b.hold = {}; } }
   else if (j && j.t === 'take') { const e = j.e; delete e.bot; if (!e.dead && e.mark && !(e.type === 'rail' && taken(e.x, e.y))) { b.hold = takeDown(e); events.sfx('remove', b.x, b.y); } }
-  else if (j && j.t === 'cut') { const f = j.f; delete f.bot; if (S.fell.get(K(f.x, f.y)) === f) { const rock = isRock(tile(f.x, f.y).tree); b.hold = cut(f.x, f.y) || {}; events.sfx(rock ? 'pick' : 'chop', b.x, b.y); } }
+  else if (j && j.t === 'cut') { const f = j.f; delete f.bot; if (S.fell.get(K(f.x, f.y)) !== f) {} else if (tile(f.x, f.y).tree === CLIFF) { if (b.hold.cliff_bomb) { b.hold = {}; blowCliff(f.x, f.y); } } else { const rock = isRock(tile(f.x, f.y).tree); b.hold = cut(f.x, f.y) || {}; events.sfx(rock ? 'pick' : 'chop', b.x, b.y); } }
   else if (j && j.t === 'me') { for (const i in b.hold) { const n = Math.min(b.hold[i], bagRoom(i)); if (n > 0) { give(i, n); if (!(b.hold[i] -= n)) delete b.hold[i]; } } }
   else if (j) { const c = j.to; if (!c.dead) for (const i in b.hold) { const n = Math.min(b.hold[i], room(c, i)); if (n > 0) { c.inv[i] = (c.inv[i] || 0) + n; if (!(b.hold[i] -= n)) delete b.hold[i]; } } }
   if (loaded(b) && !b.own) {                   // лишнее отнести в хранилище, а если его нет, отдать игроку

@@ -80,7 +80,7 @@ function suitBots(h, s) {      // строят из инвентаря хозя�
     if (left <= 0 || !(h.inv.build_bot > 0)) return; if (e.bot || !(e.mark || (e.hp !== undefined && e.hp < maxHp(e) && h.inv.repair > 0))) continue; const [x, y] = midE(e); if (!near(x, y)) continue; e.bot = 1;
     if (e.mark) send({t: 'take', e}, {}, x, y); else { hostTake(h, 'repair'); send({t: 'fix', e}, {repair: 1}, x, y); }
   }
-  for (const f of fellJobs()) { if (left <= 0 || !(h.inv.build_bot > 0)) return; if (near(f.x + .5, f.y + .5)) { f.bot = 1; send({t: 'cut', f}, {}, f.x + .5, f.y + .5); } }
+  for (const f of fellJobs()) { if (left <= 0 || !(h.inv.build_bot > 0)) return; const bomb = tile(f.x, f.y).tree === CLIFF; if (bomb && !(h.inv.cliff_bomb > 0)) continue; if (near(f.x + .5, f.y + .5)) { f.bot = 1; if (bomb) hostTake(h, 'cliff_bomb'); send({t: 'cut', f}, bomb ? {cliff_bomb: 1} : {}, f.x + .5, f.y + .5); } }
 }
 // Возврат личного дрона: true, если он уже у хозяина. Хозяин движется, поэтому точка обновляется каждый такт
 function homeward(b) { const h = hostOf(b.own) || meHost(); b.way[0] = [h.x, h.y - .4]; return h; }

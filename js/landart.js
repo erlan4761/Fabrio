@@ -46,6 +46,7 @@ function fillShore(w, wg, old, M, F, X0, Y0) {
 }
 let landBuf = null;
 function paintChunk(c) {
+  if (NAT.on) return paintNature(c);
   const F = 4, M = CH * F + 4, A = CH * LP, X0 = c.cx * CH, Y0 = c.cy * CH;
   if (!landBuf) { const cv = canvas(A + 2, A + 2); landBuf = {cv, g: cv.getContext('2d'), w: new Float32Array(M * M), t: new Float32Array(M * M), wg: new Float32Array(M * M), tg: new Float32Array(M * M), old: new Float32Array(M * M), n: new Float32Array(M * M)}; landBuf.im = landBuf.g.createImageData(A + 2, A + 2); }
   const {w, t, wg, tg, old, n: nz, im} = landBuf;
@@ -94,6 +95,7 @@ function lump(g, x, y, r, c, a) {
 }
 const stain = c => sprite('ore' + c, 1, 1, g => { const q = g.createRadialGradient(.5, .5, .1, .5, .5, 1); q.addColorStop(0, c + '38'); q.addColorStop(1, c + '00'); g.fillStyle = q; g.fillRect(-.5, -.5, 2, 2); });
 function drawOre(g, c) {
+  if (NAT.on) return drawOre3(g, c);
   const L = []; for (let j = -1; j <= CH; j++) for (let i = -1; i <= CH; i++) {
     const x = c.cx * CH + i, y = c.cy * CH + j, t = tile(x, y); if (!t.ore) continue; const col = ORE_COL[ORES[t.ore]]; g.drawImage(stain(col[1]), i - .5, j - .45, 2, 2); if (i < 0 || j < 0 || i >= CH || j >= CH) continue;
     // Куски разбросаны без сетки; у края карты-куска держатся внутри, чтобы их не срезало
@@ -116,6 +118,7 @@ function oreOver(c) {
 function dropOver(c) { if (c.overCv) c.overCv.width = 0; c.over = c.overCv = null; }
 // Блики на воде медленно плывут и гаснут
 function drawWaves(g, x0, y0, x1, y1, z, now) {
+  if (NAT.on) return drawGlints(g, x0, y0, x1, y1, z, now);
   if (z < 18) return; g.lineCap = 'round'; g.lineWidth = .055;
   for (let j = Math.floor(y0 / CH); j <= Math.floor(y1 / CH); j++) for (let i = Math.floor(x0 / CH); i <= Math.floor(x1 / CH); i++) for (const [x, y, p] of chunkAt(i, j).waves || []) {
     if (x < x0 - 1 || x > x1 + 1 || y < y0 - 1 || y > y1 + 1) continue; const q = (now / 3600 + p) % 1, a = Math.sin(q * Math.PI), s = .24 + a * .14, u = x + (q - .5) * .5; g.strokeStyle = `rgba(226,248,244,${(a * .5).toFixed(2)})`; g.beginPath(); g.moveTo(u - s, y); g.quadraticCurveTo(u - s / 2, y - .13, u, y); g.quadraticCurveTo(u + s / 2, y + .11, u + s, y - .01); g.stroke();
@@ -125,7 +128,7 @@ function drawWaves(g, x0, y0, x1, y1, z, now) {
 
 // ---------- деревья ----------
 const LEAF = [['#3d5f26', '#5d8a35', '#86b54a', '#b5da72'], ['#3a5a3a', '#527c4a', '#74a35c', '#a3cc82'], ['#8a4216', '#bd6724', '#e2943c', '#ffc871'], ['#6b6420', '#93892f', '#bcb04a', '#e4d97e']];
-const TREEV = 3;
+const TREEV = 4;
 // Камни: угловатая глыба, свет сверху слева; у большой угольные прожилки
 function drawRock(g, k, v) {
   const R = i => hash(k * 31 + i, v * 17 + 5, 7 - S.seed), big = k === 5, lump = (cx, cy, r) => {
@@ -141,7 +144,22 @@ function drawRock(g, k, v) {
   g.fillStyle = 'rgba(20,14,8,.32)'; g.beginPath(); g.ellipse(1.14, 1.56, big ? .86 : .6, big ? .34 : .25, 0, 0, TAU); g.fill();
   if (big) { lump(1.42, 1.22, .42); lump(.86, 1.1, .62); lump(1.2, 1.5, .24); } else { lump(1, 1.28, .46); lump(1.42, 1.5, .18); }
 }
+// Кусок обрыва: слоистая стена и светлая кромка сверху. Соседние куски перекрываются и сливаются в гряду
+function drawCliff(g, v) {
+  const R = i => hash(i, v * 23 + 3, 9 - S.seed), n = 5, x0 = .3, x1 = 1.7, at = i => x0 + (x1 - x0) * i / n, top = [], lip = [], foot = [];
+  for (let i = 0; i <= n; i++) { const e = i === 0 || i === n ? .1 : 0; top.push([at(i), .72 + e + R(i) * .09]); lip.push([at(i), 1.12 - e * .3 + R(i + 10) * .12]); foot.push([at(i), 1.82 - e * 1.4 + R(i + 20) * .1]); }
+  const path = l => { g.beginPath(); l.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); }, back = l => [...l].reverse();
+  g.fillStyle = 'rgba(20,14,8,.3)'; g.beginPath(); g.ellipse(1.08, 1.84, .8, .17, 0, 0, TAU); g.fill();
+  path([...top, ...back(foot)]); g.lineWidth = .1; g.lineJoin = 'round'; g.strokeStyle = INK; g.stroke(); g.fillStyle = '#6b4c33'; g.fill(); g.save(); g.clip();
+  for (let i = 0; i < n; i++) { path([lip[i], lip[i + 1], foot[i + 1], foot[i]]); g.fillStyle = ['#7d5a3c', '#6b4c33', '#8a6646', '#5d422d'][Math.floor(R(i + 30) * 4)]; g.fill(); }
+  g.strokeStyle = 'rgba(38,24,14,.55)'; g.lineWidth = .035; for (const q of [.38, .7]) { g.beginPath(); for (let i = 0; i <= n; i++) { const y = lip[i][1] + (foot[i][1] - lip[i][1]) * (q + (R(i + 40) - .5) * .12); i ? g.lineTo(at(i), y) : g.moveTo(at(i), y); } g.stroke(); }
+  g.lineWidth = .045; for (let i = 1; i < n; i++) { g.beginPath(); g.moveTo(...lip[i]); g.lineTo(foot[i][0] + (R(i + 50) - .5) * .12, foot[i][1]); g.stroke(); }
+  path([...top, ...back(lip)]); g.fillStyle = '#b08d62'; g.fill(); path([...top, ...back(top.map(([x, y], i) => [x, y + .17 + R(i + 60) * .08]))]); g.fillStyle = '#cdac7c'; g.fill();
+  g.strokeStyle = 'rgba(255,232,190,.5)'; g.lineWidth = .035; g.beginPath(); lip.forEach(([x, y], i) => i ? g.lineTo(x, y - .02) : g.moveTo(x, y - .02)); g.stroke(); g.restore();
+}
 const treeSprite = (k, v) => sprite(`t${k}:${v}`, 2, 2, g => {
+  if (k === CLIFF) return NAT.on ? drawCrag(g, v) : drawCliff(g, v);
+  if (NAT.on) return drawWild(g, k, v, isRock(k) ? .85 : .95, isRock(k) ? 1.55 : 2, isRock(k) ? 1 : .82);
   if (isRock(k)) return drawRock(g, k, v);
   const c = LEAF[k === 3 && v ? (v === 1 ? 3 : 0) : k - 1], R = i => hash(k * 31 + i, v * 17 + 5, 7 - S.seed); g.fillStyle = 'rgba(20,14,8,.32)'; g.beginPath(); g.ellipse(1.2, 1.64, .72, .27, 0, 0, TAU); g.fill();
   // Ствол с корнями

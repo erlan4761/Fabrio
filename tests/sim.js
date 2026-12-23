@@ -1,11 +1,11 @@
 // Проверка симуляции: node tests/sim.js
 const fs=require('fs'),vm=require('vm');const d=__dirname+'/../js/';
 const test=`
-newGame(42);
+newGame(42);S.cliffs=0;
 function ok(c,m){console.log(c?'ok  ':'FAIL',m);if(!c)process.exitCode=1}
 function run(s){for(let i=0;i<s*30;i++)tick()}
 for(let s=1;s<200;s++){newGame(s);let c={};for(let y=-40;y<40;y++)for(let x=-40;x<40;x++){const t=tile(x,y);if(t.water)c.w=(c.w||0)+1;if(t.ore)c[t.ore]=(c[t.ore]||0)+1}if(!(c.w>60&&c[1]>50&&c[2]>40&&c[3]>30&&c[4]>20))console.log('bad seed',s,JSON.stringify(c))}
-newGame(42);
+newGame(42);S.cliffs=0;
 // чистая площадка далеко от всего
 function flat(){for(let r=100;;r+=17){let g=1;for(let y=0;y<30&&g;y++)for(let x=0;x<50;x++){const t=tile(r+x,r+y);if(t.water||t.ore){g=0;break}}if(g)return r}}
 const o=flat();for(const i in ITEMS)S.inv[i]=1000;const inv0={...S.inv};
@@ -52,7 +52,7 @@ t0=Date.now();run(10);console.log('belts',c,'ms per tick',(Date.now()-t0)/300);t
 `;
 const test2=`
 // ---------- вторая ступень ----------
-const clear=()=>{newGame(42);S.wreck=false;for(const i in ITEMS)S.inv[i]=1000;};
+const clear=()=>{newGame(42);S.cliffs=0;S.wreck=false;for(const i in ITEMS)S.inv[i]=1000;};
 clear();const o2=flat();const Q=(t,x,y,d=0)=>{const w=place(t,o2+x,o2+y,d);if(w)console.log('place',t,x,y,w);return entAt(o2+x,o2+y)};
 const cnt=e=>segsOf(e).reduce((a,s)=>a+s.l[0].length+s.l[1].length,0),total=()=>S.ents.reduce((a,e)=>a+cnt(e),0);
 const feed=(e,n)=>{for(let k=0;k<n;k++){for(let q=0;q<2;q++)beltPut(e,q,0,'coal');tick()}};
@@ -97,7 +97,7 @@ clear();Q('under',0,0,1);Q('under',3,0,1);const sp=Q('splitter',5,0,1);rebuild()
 const old=JSON.parse(s);for(const k of ['tech','rq','rp'])delete old[k];old.goal=11;old.made={assembler:1};loadData(JSON.stringify(old));ok(S.tech.automation&&S.goal===9,'old save');}
 // все рецепты достижимы, у всех есть название и рисуемый вид
 for(const i in RECIPES)for(const q in RECIPES[i].in)if(!ITEMS[q])ok(0,'recipe '+i+' '+q);for(const b in BUILD)if(!ITEMS[b]||!RECIPES[b]&&b!=='brick'&&!ITEMS[b].dev)ok(0,'no recipe '+b);
-{clear();for(const t in TECH)S.tech[t]=true;S.inv={fish:9,iron_plate:99999,copper_plate:99999,stone:999,coal:999,wood:999,steel:999,brick:999,plastic:99,sulfur:99,engine_unit:99,lds:999,proc_unit:999,electric_engine:999,battery:9999,concrete:9999,steel:9999,adv_circuit:9999,accumulator:999,solar:999,rocket_fuel:999,u235:999,u238:999,explosives:999};for(const i in RECIPES)if(!RECIPES[i].by&&!planCraft(i,1))ok(0,'cannot craft '+i)}
+{clear();for(const t in TECH)S.tech[t]=true;S.inv={fish:9,iron_plate:99999,copper_plate:99999,stone:999,coal:999,wood:999,steel:999,brick:999,plastic:99,sulfur:99,engine_unit:99,lds:999,proc_unit:999,electric_engine:999,battery:9999,concrete:9999,refined:99,steel:9999,adv_circuit:9999,accumulator:999,solar:999,rocket_fuel:999,u235:999,u238:999,explosives:999};for(const i in RECIPES)if(!RECIPES[i].by&&!planCraft(i,1))ok(0,'cannot craft '+i)}
 // разделитель: фильтр, главный выход и вход, ограничение сундука
 {let X,Y;for(let r=200;;r+=13){let g=1;for(let y=-2;y<4&&g;y++)for(let x=-2;x<12;x++)if(tile(r+x,y).water){g=0;break}if(g){X=r;Y=0;break}}
 const mk=()=>{clear();const L=(x,y)=>place('belt',X+x,Y+y,1);for(let i=0;i<4;i++){L(i,0);L(i,1)}place('splitter',X+4,Y,1);for(let i=5;i<9;i++){L(i,0);L(i,1)}place('chest',X+9,Y,0);place('chest',X+9,Y+1,0);S.inv.burner_inserter=9;rebuild();return entAt(X+4,Y)};
