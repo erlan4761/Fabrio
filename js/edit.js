@@ -11,6 +11,7 @@ function note(r) {
 const at = (x, y) => [x + .5, y + .5], midOf = e => [e.x + e.w / 2, e.y + e.h / 2];
 
 function doPlace(type, x, y, d) {
+  if (isFloor(type)) { let ok = 0, why = null; for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) { const w = putFloor(type, x + i, y + j); if (!w) ok++; else if (!i && !j) why = w; else if (/^Законч/.test(w)) why = why || w; } if (ok) events.sfx('place', x + 1, y + 1, 1); return ok ? null : why || 'Здесь не положить'; }
   if (isAuto(type)) { const why = putCar(type, x, y); if (!why) events.sfx('place', x + 1, y + 1, 3); return why; }
   if (isCar(type)) { const why = addCar(type, x, y); if (!why) events.sfx('place', x + 1, y + 1, 3); return why; }
   const old = entAt(x, y), was = old && {type: old.type, d: old.d}, why = place(type, x, y, d); if (why) return why;
@@ -55,6 +56,7 @@ function restore(s) {
   dirty = true; return null;
 }
 function undoOne(r) {
+  if (/floor/.test(r.k)) return undoFloor(r);
   if (r.k === 'remove') return restore(r.s);
   if (r.k === 'ghost') { const g = S.ghosts.get(K(r.x, r.y)); if (g && g.type === r.type && !g.bot) S.ghosts.delete(K(r.x, r.y)); return null; }
   if (r.k === 'car') { const t = S.trains.find(q => q.id === r.id); if (t && t.v) return 'Поезд уже едет'; if (t) { const k = r.type === 'loco' ? 0 : t.cars.map(c => c.type).lastIndexOf('wagon'); if (k >= 0) dropCar(t, k); } return null; }

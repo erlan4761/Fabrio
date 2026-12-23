@@ -56,7 +56,7 @@ function chunkAt(cx, cy) {
   near.push(...uraniumAround(cx * CH, cy * CH));
   for (let j = 0; j < CH; j++) for (let i = 0; i < CH; i++) {
     const x = cx * CH + i, y = cy * CH + j, n = j * CH + i;
-    if (waterField(x + .5, y + .5) > 0) { c.water[n] = 1; continue; }
+    if (waterField(x + .5, y + .5) > 0 && !S.fill.has(K(x, y))) { c.water[n] = 1; continue; }
     const wob = (noise(x / 4, y / 4, 31) - .5) * 5;
     for (const p of near) {
       const d = Math.hypot(x - p.x, y - p.y) + wob;
@@ -140,6 +140,7 @@ const isLane = e => !!(e.l || e.sub), segsOf = e => e.l ? [e] : e.sub || [];
 function segTile(e, x, y) { if (!e.sub) return e; const [a, b] = rot(e.type, 0, 0, e.d); return e.sub[e.x + a === x && e.y + b === y ? 0 : 1]; }
 // Возвращает null, если ставить можно, иначе причину
 function cantPlace(type, x, y, d, self) {
+  if (isFloor(type)) return floorWhy(type, x, y);
   const [w, h] = dims(type, d); let ore = false;
   const back = type === 'pump' ? rot(type, 0, 1, d) : null;
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
@@ -168,7 +169,7 @@ function newEnt(type, x, y, d) {
   if (/inserter/.test(type)) { e.hold = null; e.a = 0; }
   if (type === 'rail') e.con = 0;
   if (type === 'roboport') e.bag = {};
-  if (type === 'requester') e.req = {};
+  if (/^(requester|buffer)$/.test(type)) e.req = {};
   if (type === 'reactor') { e.cell = null; e.out = null; e.burn = 0; }
   if (type === 'accumulator') e.charge = 0;
   if (type === 'pumpjack') e.prog = 0;
@@ -213,7 +214,7 @@ function contents(e) {
   if (e.cur && KD(e.type) === 'furnace') add(e.cur, SMELT[e.cur].need);
   if (e.cur && isAsm(e.type)) for (const i in RECIPES[e.rec].in) add(i, RECIPES[e.rec].in[i]);
   for (const s of [e.inp, e.inv, e.bag]) if (s) for (const i in s) add(i, s[i]);
-  if (e.hold) add(e.hold, 1); if (e.sat) add('satellite', 1);
+  if (e.hold) add(e.hold, e.many || 1); if (e.sat) add('satellite', 1);
   for (const i of e.mods || []) add(i, 1);
   if (e.parts) for (const i in RECIPES.rocket_part.in) add(i, RECIPES.rocket_part.in[i] * e.parts);      // разобрать ракету обратно
   for (const s of segsOf(e)) for (const l of s.l) for (const o of l) add(o.i, 1);
@@ -243,7 +244,7 @@ function rotateEnt(e) {
 
 // ---------- персонаж ----------
 // Через мелочь (ленты, трубы, столбы, манипуляторы) можно перешагнуть, крупное обходим
-const WALK = 6.5, REACH = 10, DIG = 3, STEP_OVER = /belt|under|splitter|pipe|^pole|^medium|inserter|lamp|rail/, R = .24;
+const WALK = 6.5, REACH = 10, DIG = 3, STEP_OVER = /belt|under|splitter|pipe|^pole|^medium|inserter|lamp|rail|gate/, R = .24;
 function solid(x, y) {
   const a = Math.floor(x), b = Math.floor(y), t = tile(a, b), e = entAt(a, b);
   return !!t.water || inWreck(a, b) || nestGrid.has(K(a, b)) || (e && !STEP_OVER.test(e.type)) || (t.tree > 0 && Math.hypot(x - a - .5, y - b - .5) < .38);
@@ -256,7 +257,7 @@ function freeSpot(x, y) {
 // vx, vy от -1 до 1. Без движения лента везёт персонажа, как в большой игре
 function walk(dt, vx, vy) {
   const m = S.me, len = Math.hypot(vx, vy); m.go = len > .08;
-  if (m.go) { m.fx = vx / len; m.fy = vy / len; m.step = (m.step || 0) + dt * 11 * Math.min(1, len); if (len > 1) { vx /= len; vy /= len; } vx *= WALK; vy *= WALK; } else vx = vy = 0;
+  if (m.go) { m.fx = vx / len; m.fy = vy / len; m.step = (m.step || 0) + dt * 11 * Math.min(1, len); if (len > 1) { vx /= len; vy /= len; } const pace = WALK * paceAt(m.x, m.y); vx *= pace; vy *= pace; } else vx = vy = 0;
   const b = entAt(Math.floor(m.x), Math.floor(m.y)); if (b && KD(b.type) === 'belt') { const v = BUILD[b.type].v; vx += DX[b.d] * v; vy += DY[b.d] * v; }
   for (let n = Math.ceil(dt * 60), i = 0; i < n; i++) {
     const sx = vx * dt / n, sy = vy * dt / n, free = stuck(m.x, m.y);
@@ -584,6 +585,7 @@ const levelOf = t => S.lv[t] || 0, costOf = t => TECH[t].step ? TECH[t].cost + T
 const canStudy = t => !S.tech[t] && !!TECH[t].cost && TECH[t].need.every(q => S.tech[q] || S.rq.includes(q));
 function study(t) { const k = S.rq.indexOf(t); if (k >= 0) { S.rq.splice(k, 1); S.rq = S.rq.filter((q, i) => TECH[q].need.every(w => S.tech[w] || S.rq.slice(0, i).includes(w))); } else if (canStudy(t)) S.rq.push(t); }
 function learn(t) { if (endless(t)) S.lv[t] = levelOf(t) + 1; else S.tech[t] = true; delete S.rp[t]; S.rq = S.rq.filter(q => q !== t); events.tech(t); }
+const labPace = () => [.2, .3, .4, .5, .5, .6].reduce((a, v, i) => a + (S.tech['labs' + (i + 1)] ? v : 0), 1);
 function tickLab(e) {
   e.on = false; e.stat = ''; const t = S.rq[0], R = TECH[t];
   if (!e.cur) {
@@ -594,7 +596,7 @@ function tickLab(e) {
     e.cur = t; e.prog = 0;
   }
   const v = energy(e); if (!v) { e.stat = 'power'; return; }
-  e.on = true; e.prog += DT * v * modEff(e).speed / TECH[e.cur].t;
+  e.on = true; e.prog += DT * v * modEff(e).speed * labPace() / TECH[e.cur].t;
   if (e.prog >= 1) {
     const c = e.cur; e.cur = null; e.prog = 0;
     if (!S.tech[c]) { S.rp[c] = (S.rp[c] || 0) + yieldOf(e); if (S.rp[c] >= costOf(c)) learn(c); }
@@ -605,6 +607,9 @@ function setRecipe(e, r) {
   const m = e.mods; delete e.mods; const c = contents(e); if (m) e.mods = m; for (const i in c) give(i, c[i]);
   e.wash = true; dirty = true; e.rec = r; e.inp = {}; e.out = null; e.out2 = null; e.cur = false; e.prog = 0;
 }
+// Сколько предметов манипулятор берёт за раз
+const handful = e => { const b = BUILD[e.type]; let n = b.bulk ? 2 : 1; for (let i = 1; i < 8; i++) if (S.tech['hand' + i]) n += b.bulk ? i < 5 ? 1 : 2 : i === 2 || i === 7 ? 1 : 0; return n; };
+const sieve = (e, i) => !e.only || !e.only.length || e.only.includes(i) !== !!e.not;      // фильтр: только эти предметы или всё, кроме них
 function tickInserter(e) {
   const b = BUILD[e.type], back = (e.d + 2) % 4; e.stat = ''; e.on = false;
   const n = b.reach || 1, tx = e.x + DX[e.d] * n, ty = e.y + DY[e.d] * n, sx = e.x + DX[back] * n, sy = e.y + DY[back] * n, dst = graspAt(tx, ty);
@@ -618,14 +623,22 @@ function tickInserter(e) {
     }
     if (b.burner ? e.burn < 4 && !e.fuel : !e.net || !e.net.sat) { e.stat = 'power'; if (!b.burner) e.use = b.kw * DT; return; }
     if (!dst) { e.stat = 'target'; return; }
-    if (!s) { const i = S.ground.get(gk); if (i && (isLane(dst) || room(dst, i) > 0)) { S.ground.delete(gk); e.hold = i; } }
-    else if (s.type === 'lab') { if (dst.type === 'lab') for (const i in s.inp) if (s.inp[i] > 1 && room(dst, i) > 0) { s.inp[i]--; e.hold = i; break; } }
-    else e.hold = takeOne(s, i => isLane(dst) || room(dst, i) > 0, sx, sy);
+    if (!s) { const i = S.ground.get(gk); if (i && sieve(e, i) && (isLane(dst) || room(dst, i) > 0)) { S.ground.delete(gk); e.hold = i; } }
+    else if (s.type === 'lab') { if (dst.type === 'lab') for (const i in s.inp) if (s.inp[i] > 1 && sieve(e, i) && room(dst, i) > 0) { s.inp[i]--; e.hold = i; break; } }
+    else e.hold = takeOne(s, i => sieve(e, i) && (isLane(dst) || room(dst, i) > 0), sx, sy);
     if (!e.hold) { e.stat = 'input'; return; }
+    e.many = 1; e.wait = s && isLane(s) ? 12 : 0; const max = handful(e);
+    if (s && !e.wait && s.type !== 'lab') while (e.many < max && (isLane(dst) || room(dst, e.hold) > e.many) && takeOne(s, i => i === e.hold, sx, sy)) e.many++;
+  }
+  if (e.hold && e.a <= 0 && e.wait > 0) {      // с ленты горсть набирается по одному
+    const s = graspAt(sx, sy); if (e.many >= handful(e) || !s || !isLane(s) || !dst || !(isLane(dst) || room(dst, e.hold) > e.many)) e.wait = 0;
+    else if (takeOne(s, i => i === e.hold, sx, sy)) { e.many++; e.wait = 12; } else e.wait--;
+    if (e.wait > 0) { e.on = true; return; }
   }
   if (e.hold && e.a >= 1) {
-    if (dst && (isLane(dst) ? beltPut(segTile(dst, tx, ty), laneFor(dst, e.d, true), .5, e.hold) : room(dst, e.hold) > 0 && (put(dst, e.hold, 1), true))) e.hold = null;
-    else { e.stat = 'full'; return; }
+    let n = !dst ? 0 : isLane(dst) ? +beltPut(segTile(dst, tx, ty), laneFor(dst, e.d, true), .5, e.hold) : Math.min(e.many || 1, room(dst, e.hold)); if (n > 0 && !isLane(dst)) put(dst, e.hold, n);
+    e.many = (e.many || 1) - n; if (!e.many) { e.hold = null; delete e.many; } else if (n > 0 && isLane(dst)) { e.on = true; return; }
+    if (e.hold) { e.stat = 'full'; return; }
   }
   const v = energy(e); if (!v) { e.stat = 'power'; return; }
   e.on = true; const st = DT / b.half * v;
@@ -648,6 +661,7 @@ function tick() {
       case 'beacon': e.on = energy(e) > 0; e.stat = e.on ? '' : 'power'; break;
       case 'pumpjack': tickPumpjack(e); break;
       case 'lamp': tickLamp(e); break;
+      case 'gate': tickGate(e); break;
       case 'burner_inserter': case 'inserter': tickInserter(e); break;
     }
   }
@@ -665,9 +679,9 @@ function tick() {
 function resetWorld() { grid = new Map(); chunks = new Map(); cells = new Map(); nets = new Map(); steamNets = null; heatNets = []; flight = null; dirty = true; start = startPatches(); }
 function newGame(seed) {
   S = {seed: seed ?? Math.floor(Math.random() * 1e9), t: 0, ents: [], wires: [], inv: {burner_drill: 1, furnace: 1, iron_plate: 8, wood: 2}, made: {}, auto: {}, queue: [], mined: new Map(), wells: new Map(), goal: 0, tech: {}, rq: [], rp: {}, mode: S?.mode || 1, wreck: true, lv: {}, cam: {x: 0, y: 0, z: 34}};
-  nestGrid = new Map(); resetWorld(); warInit({}); trainInit({}); robotInit({}); carInit({}); S.ground = new Map(); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
+  nestGrid = new Map(); floorInit({}); resetWorld(); warInit({}); trainInit({}); robotInit({}); carInit({}); S.ground = new Map(); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
 }
-const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt', 'hp', 'ammo', 'rounds', 'rk', 'fl', 'mods', 'bonus', 'parts', 'charge', 'con', 'no', 'bag', 'req', 'mark', 'out2', 'cell', 'sat', 'auto', 'temp', 'near', 'po', 'pi', 'flt', 'lim'];
+const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt', 'hp', 'ammo', 'rounds', 'rk', 'fl', 'mods', 'bonus', 'parts', 'charge', 'con', 'no', 'bag', 'req', 'mark', 'out2', 'cell', 'sat', 'auto', 'temp', 'near', 'po', 'pi', 'flt', 'lim', 'many', 'only', 'not'];
 function packEnt(e) {
   const o = {}; for (const k of KEEP) if (e[k] !== undefined && e[k] !== null) o[k] = typeof e[k] === 'number' ? Math.round(e[k] * 1e3) / 1e3 : e[k];
   const ls = segsOf(e).flatMap(s => s.l); if (ls.some(l => l.length)) o.l = ls.map(l => l.map(q => [q.i, Math.round(q.p * 1e3) / 1e3]));
@@ -683,12 +697,12 @@ function saveData() {
   if (steamNets) for (const n of steamNets) for (const e of n.members) e.st = Math.round(n.pool / n.members.length);
   const ents = S.ents.map(packEnt);
   const {seed, t, inv, made, auto, queue, goal, cam, mode, me, wreck, tech, rq, rp, wins, wonAt, sats} = S;
-  return JSON.stringify({lv: S.lv, ground: [...S.ground], ...warSave(), ...trainSave(), ...carSave(), ...robotSave(), v: 1, at: Date.now(), seed, t, inv, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, wins, wonAt, sats, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], wells: [...S.wells], ents});
+  return JSON.stringify({lv: S.lv, ground: [...S.ground], ...warSave(), ...trainSave(), ...carSave(), ...floorSave(), ...robotSave(), v: 1, at: Date.now(), seed, t, inv, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, wins, wonAt, sats, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], wells: [...S.wells], ents});
 }
 function loadData(str) {
   const o = JSON.parse(str); if (o.v !== 1) throw new Error('version');
   S = {...o, wires: [], mined: new Map(o.mined), wells: new Map(o.wells || []), ents: []};
-  S.lv = o.lv || {}; resetWorld(); warInit(o); trainInit(o); robotInit(o); carInit(o); S.ground = new Map(o.ground || []);
+  S.lv = o.lv || {}; floorInit(o); resetWorld(); warInit(o); trainInit(o); robotInit(o); carInit(o); S.ground = new Map(o.ground || []);
   for (const s of o.ents) {
     if (!BUILD[s.type]) continue;
     const e = unpackEnt(s);

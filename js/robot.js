@@ -1,10 +1,10 @@
 'use strict';
 // Чертежи, призраки будущих построек, дронстанции и роботы. Без рисования и интерфейса.
-const LOGI = 25, CONS = 55, BOTS = ['build_bot', 'logi_bot'], LOGCHEST = /^(provider|storage|requester)$/;
+const LOGI = 25, CONS = 55, BOTS = ['build_bot', 'logi_bot'], LOGCHEST = /^(provider|storage|requester|active|buffer)$/;
 let ports = [], botNets = [];
 
 // ---------- чертежи ----------
-const SETS = ['type', 'd', 'rec', 'io', 'con', 'req', 'po', 'pi', 'flt', 'lim'];
+const SETS = ['type', 'd', 'rec', 'io', 'con', 'req', 'po', 'pi', 'flt', 'lim', 'only', 'not'];
 const pick = (o, x, y) => { const r = {x, y}; for (const k of SETS) if (o[k] !== undefined && o[k] !== null) r[k] = o[k]; return JSON.parse(JSON.stringify(r)); };
 function normal(l) {      // сдвинуть к нулю; с рельсами только на чётное число клеток
   const rails = l.some(e => e.type === 'rail' || e.type === 'station'); let a = Math.min(...l.map(e => e.x)), b = Math.min(...l.map(e => e.y)); if (rails) { a = Math.floor(a / 2) * 2; b = Math.floor(b / 2) * 2; }
@@ -32,7 +32,7 @@ function layPrint(p, x, y) {
 }
 function finish(g) {            // настройки построенного по призраку
   const e = entAt(g.x, g.y); if (!e) return; S.ghosts.delete(ghostKey(g));
-  if (e.type !== g.type) return; e.d = g.d; if (g.io) e.io = g.io; if (g.con !== undefined) e.con |= g.con; if (g.req) e.req = {...g.req}; for (const k of ['po', 'pi', 'flt', 'lim']) if (g[k] !== undefined) e[k] = g[k]; if (g.rec && canMake(e.type, g.rec)) setRecipe(e, g.rec); dirty = true;
+  if (e.type !== g.type) return; e.d = g.d; if (g.io) e.io = g.io; if (g.con !== undefined) e.con |= g.con; if (g.req) e.req = {...g.req}; for (const k of ['po', 'pi', 'flt', 'lim', 'only', 'not']) if (g[k] !== undefined) e[k] = g[k]; if (g.rec && canMake(e.type, g.rec)) setRecipe(e, g.rec); dirty = true;
 }
 // Построить руками всё, до чего дотягивается персонаж и на что хватает вещей
 function buildNear() {
@@ -49,35 +49,41 @@ function robotRebuild() {
 }
 const portFor = (n, k, x, y, r) => { let b = null, bd = 1e9; for (const p of n.ports) if (p.on && (p.bag[k] || 0) > 0 && within(p, x, y, r)) { const d = Math.hypot(p.x + 2 - x, p.y + 2 - y); if (d < bd) { bd = d; b = p; } } return b; };
 const covered = (x, y) => botNets.find(n => n.ports.some(p => within(p, x, y, CONS)));
-function stockOf(n) { const m = new Map(); for (const c of n.chests) if (c.type !== 'requester') for (const i in c.inv) { if (!m.has(i)) m.set(i, []); m.get(i).push(c); } return m; }
+function stockOf(n, all) { const m = new Map(); for (const c of n.chests) if (c.type !== 'requester' && (all || c.type !== 'buffer'))      // запас из буфера идёт на стройку и игроку
+    for (const i in c.inv) { if (!m.has(i)) m.set(i, []); m.get(i).push(c); } return m; }
 function grab(m, i, want, x, y) {      // забрать из ближайшего сундука
-  const l = (m.get(i) || []).filter(c => c.inv[i] > 0); if (!l.length) return null; l.sort((a, b) => (a.type === 'storage' ? 0 : 1) - (b.type === 'storage' ? 0 : 1) || Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
+  const l = (m.get(i) || []).filter(c => c.inv[i] > 0); if (!l.length) return null; const turn = c => c.type === 'active' ? 0 : c.type === 'storage' ? 1 : 2; l.sort((a, b) => turn(a) - turn(b) || Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
   const c = l[0], n = Math.min(want, c.inv[i]); if (!(c.inv[i] -= n)) delete c.inv[i]; return {c, n};
 }
 const cargoMax = () => 1 + (S.tech.bot_cargo ? 1 : 0) + (S.tech.bot_cargo2 ? 1 : 0), botSpeed = b => (b.k === 'logi_bot' ? 3 : 3.6) * (1 + (S.tech.bot_speed ? .35 : 0) + (S.tech.bot_speed2 ? .4 : 0) + .65 * levelOf('bot_speed_inf'));
 function flyOut(p, k, job, hold, stops) { if (!--p.bag[k]) delete p.bag[k]; const b = {k, x: p.x + 2, y: p.y + 2, job, hold: hold || {}, way: stops, px: p.x, py: p.y, far: 0}; S.bots.push(b); return b; }
 function giveJobs(n) {                  // раз в полсекунды раздать работу
-  const stock = stockOf(n), at = c => [c.x + .5, c.y + .5]; let left = 8;
+  const stock = stockOf(n), all = n.chests.some(c => c.type === 'buffer') ? stockOf(n, true) : stock, at = c => [c.x + .5, c.y + .5]; let left = 8;
   if (n.ports.some(p => p.bag.build_bot > 0)) {
     for (const g of S.ghosts.values()) {
       if (left <= 0) break; if (g.bot) continue; const [w, h] = dims(g.type, g.d), x = g.x + w / 2, y = g.y + h / 2, p = portFor(n, 'build_bot', x, y, CONS); if (!p) continue;
-      const s = grab(stock, g.type, 1, x, y); if (!s) continue; g.bot = 1; flyOut(p, 'build_bot', {t: 'build', g}, {[g.type]: 1}, [at(s.c), [x, y]]); left--;
+      const s = grab(all, g.type, 1, x, y); if (!s) continue; g.bot = 1; flyOut(p, 'build_bot', {t: 'build', g}, {[g.type]: 1}, [at(s.c), [x, y]]); left--;
     }
     for (const e of S.ents) {
       if (left <= 0) break; if (e.bot || !(e.mark || (e.hp !== undefined && e.hp < maxHp(e)))) continue; const [x, y] = midE(e), p = portFor(n, 'build_bot', x, y, CONS); if (!p) continue;
       if (e.mark) { e.bot = 1; flyOut(p, 'build_bot', {t: 'take', e}, null, [[x, y]]); left--; continue; }
       if (p.bag.repair > 0) { if (!--p.bag.repair) delete p.bag.repair; e.bot = 1; flyOut(p, 'build_bot', {t: 'fix', e}, {repair: 1}, [[x, y]]); left--; continue; }
-      const s = grab(stock, 'repair', 1, x, y); if (s) { e.bot = 1; flyOut(p, 'build_bot', {t: 'fix', e}, {repair: 1}, [at(s.c), [x, y]]); left--; }
+      const s = grab(all, 'repair', 1, x, y); if (s) { e.bot = 1; flyOut(p, 'build_bot', {t: 'fix', e}, {repair: 1}, [at(s.c), [x, y]]); left--; }
     }
   }
   left = 12; const cm = cargoMax();
-  if (n.ports.some(p => p.bag.logi_bot > 0)) for (const c of n.chests) if (c.type === 'requester') for (const i in c.req || {}) {
+  if (n.ports.some(p => p.bag.logi_bot > 0)) for (const c of n.chests) if (c.req) for (const i in c.req) {
     let miss = c.req[i] - (c.inv[i] || 0); for (const b of S.bots) if (b.job && b.job.to === c) miss -= b.hold[i] || 0;
     while (miss > 0 && left-- > 0) { const p = portFor(n, 'logi_bot', c.x, c.y, 1e9), s = p && grab(stock, i, Math.min(cm, miss), c.x, c.y); if (!s) break; miss -= s.n; flyOut(p, 'logi_bot', {t: 'bring', to: c}, {[i]: s.n}, [at(s.c), at(c)]); }
   }
   if (S.tech.logistic_bots && n.ports.some(p => within(p, S.me.x, S.me.y, LOGI))) for (const i in S.wants) {
     let miss = S.wants[i] - (S.inv[i] || 0); for (const b of S.bots) if (b.job && b.job.t === 'me') miss -= b.hold[i] || 0;
-    while (miss > 0 && left-- > 0) { const p = portFor(n, 'logi_bot', S.me.x, S.me.y, 1e9), s = p && grab(stock, i, Math.min(cm, miss), S.me.x, S.me.y); if (!s) break; miss -= s.n; flyOut(p, 'logi_bot', {t: 'me'}, {[i]: s.n}, [at(s.c), [S.me.x, S.me.y]]); }
+    while (miss > 0 && left-- > 0) { const p = portFor(n, 'logi_bot', S.me.x, S.me.y, 1e9), s = p && grab(all, i, Math.min(cm, miss), S.me.x, S.me.y); if (!s) break; miss -= s.n; flyOut(p, 'logi_bot', {t: 'me'}, {[i]: s.n}, [at(s.c), [S.me.x, S.me.y]]); }
+  }
+  // Сундук выгрузки опустошается в ближайшие хранилища
+  for (const c of n.chests) if (c.type === 'active') for (const i in c.inv) while (left > 0 && c.inv[i] > 0) {
+    const to = n.chests.filter(q => q.type === 'storage' && room(q, i) >= cm).sort((p, q) => Math.hypot(p.x - c.x, p.y - c.y) - Math.hypot(q.x - c.x, q.y - c.y))[0], p = to && portFor(n, 'logi_bot', c.x, c.y, 1e9); if (!p) break;
+    const k = Math.min(cm, c.inv[i]); left--; if (!(c.inv[i] -= k)) delete c.inv[i]; flyOut(p, 'logi_bot', {t: 'bring', to}, {[i]: k}, [at(c), at(to)]);
   }
 }
 

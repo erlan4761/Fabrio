@@ -49,7 +49,7 @@ function drive(dt, vx, vy) {      // vx, vy — куда показывает д
     if (!(c.burn > 0)) { if (c.fuel && c.fuel.n) { const i = c.fuel.i; if (!--c.fuel.n) c.fuel = null; c.burn = ITEMS[i].fuel; c.hot = i === 'nuclear_fuel' ? 1.5 : i === 'rocket_fuel' ? 1.2 : 1; } else { gas = 0; why = 'Нет топлива: откройте машину и положите уголь'; } }
     if (gas) { c.burn = Math.max(0, c.burn - C.kw * dt * Math.abs(gas)); const t = C.turn * dt * (c.k === 'tank_car' ? 1 : Math.min(1, (Math.abs(c.v) + 1.5) / 5)); c.a = wrap(c.a + Math.max(-t, Math.min(t, d))); }
   }
-  const top = C.v * (c.hot || 1), goal = top * len, drag = 10 * dt;
+  const top = C.v * (c.hot || 1) * (.6 + .4 * paceAt(c.x, c.y)), goal = top * len, drag = 10 * dt;
   if (gas > 0 && c.v > goal) c.v = Math.max(goal, c.v - drag); else if (gas > 0) c.v = Math.min(goal, c.v + gas * C.acc * dt * (c.v < 0 ? 2.5 : 1)); else if (gas) c.v = Math.max(-top * .4, c.v + gas * C.acc * dt * (c.v > 0 ? 2.5 : 1)); else c.v = Math.abs(c.v) <= drag ? 0 : c.v - Math.sign(c.v) * drag;
   const n = Math.max(1, Math.ceil(Math.abs(c.v) * dt / .2)), x0 = c.x, y0 = c.y;
   for (let i = 0; i < n && c.v; i++) {

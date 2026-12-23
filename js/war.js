@@ -13,7 +13,7 @@ const GUNS = {smg: {rate: 10, range: 18}, combat_shotgun: {rate: 2, range: 15, s
 const gain = (k, l) => l.reduce((a, v, i) => a + (S.tech[k + (i + 1)] ? v : 0), 1), dmgUp = () => gain('damage', [.1, .1, .2, .2, .2, .4]) + .4 * levelOf('damage_inf'), rateUp = () => gain('rate', [.1, .2, .2, .3, .3, .4]);
 const ARMOR = {heavy_armor: [6, .3], light_armor: [3, .2]};
 const POLLUTE = {burner_drill: 12, drill: 10, furnace: 2, steel_furnace: 4, boiler: 30, assembler: 4, assembler2: 3, pumpjack: 10, refinery: 6, chem: 4, electric_furnace: 1, assembler3: 2, centrifuge: 4};   // в минуту
-const MAXHP = {burner_drill: 150, drill: 300, furnace: 200, steel_furnace: 300, assembler: 300, assembler2: 350, chest: 100, iron_chest: 200, steel_chest: 350, boiler: 200, engine: 400, turret: 400, laser: 1000, wall: 350, splitter: 170, fast_splitter: 180, big_pole: 150, lab: 150, pump: 150, inserter: 150, pumpjack: 200, refinery: 350, chem: 300, tank: 500, electric_furnace: 350, assembler3: 400, silo: 5000, station: 250, roboport: 500, reactor: 500, beacon: 200, radar: 250, centrifuge: 350, heat_pipe: 200, exchanger: 200, turbine: 300, provider: 350, storage: 350, requester: 350, solar: 200, accumulator: 150};
+const MAXHP = {burner_drill: 150, drill: 300, furnace: 200, steel_furnace: 300, assembler: 300, assembler2: 350, chest: 100, iron_chest: 200, steel_chest: 350, boiler: 200, engine: 400, turret: 400, laser: 1000, wall: 350, splitter: 170, fast_splitter: 180, big_pole: 150, lab: 150, pump: 150, inserter: 150, pumpjack: 200, refinery: 350, chem: 300, tank: 500, electric_furnace: 350, assembler3: 400, silo: 5000, station: 250, roboport: 500, reactor: 500, beacon: 200, radar: 250, centrifuge: 350, heat_pipe: 200, exchanger: 200, turbine: 300, provider: 350, storage: 350, requester: 350, active: 350, buffer: 350, gate: 350, substation: 200, express_splitter: 190, bulk_inserter: 160, solar: 200, accumulator: 150};
 const maxHp = e => MAXHP[e.type] || 100, HP = 250, SAFE = 130, NCELL = 64;
 Object.assign(events, {shot() {}, boom() {}, lost() {}, hurt() {}, died() {}, found() {}});
 let nestGrid = new Map(), alive = [];
@@ -250,7 +250,7 @@ function tickFoe(f) {
   for (const o of [0, .6, 1.2, 1.7, -.6, -1.2, -1.7, 2.4]) {
     const b = a + o * f.side, x = f.x + Math.cos(b) * st, y = f.y + Math.sin(b) * st, p = Math.floor(x + Math.cos(b) * F.r), q = Math.floor(y + Math.sin(b) * F.r);
     if (tile(p, q).water && !tile(Math.floor(f.x), Math.floor(f.y)).water) continue;
-    const e = entAt(p, q); if (e && !STEP_OVER.test(e.type)) { if (!me || o === 0) { f.tg = e; f.go = false; return; } continue; }
+    const e = entAt(p, q); if (e && (!STEP_OVER.test(e.type) || (e.type === 'gate' && !e.open))) { if (!me || o === 0) { f.tg = e; f.go = false; return; } continue; }
     if (o < 0) f.side = -f.side;
     f.x = x; f.y = y; f.a = b; break;
   }

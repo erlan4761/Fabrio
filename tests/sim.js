@@ -96,7 +96,7 @@ clear();Q('under',0,0,1);Q('under',3,0,1);const sp=Q('splitter',5,0,1);rebuild()
 {const s=saveData();loadData(s);rebuild();const z=saveData();ok(total()===2&&!!entAt(o2,o2).pair&&S.rp.green===3&&z.length===s.length,'save new things '+[total(),!!entAt(o2,o2).pair,S.rp.green,z.length,s.length]);if(z.length!==s.length){let k=0;while(z[k]===s[k])k++;console.log(s.slice(k-60,k+80),'|||',z.slice(k-60,k+80))};
 const old=JSON.parse(s);for(const k of ['tech','rq','rp'])delete old[k];old.goal=11;old.made={assembler:1};loadData(JSON.stringify(old));ok(S.tech.automation&&S.goal===9,'old save');}
 // все рецепты достижимы, у всех есть название и рисуемый вид
-for(const i in RECIPES)for(const q in RECIPES[i].in)if(!ITEMS[q])ok(0,'recipe '+i+' '+q);for(const b in BUILD)if(!ITEMS[b]||!RECIPES[b])ok(0,'no recipe '+b);
+for(const i in RECIPES)for(const q in RECIPES[i].in)if(!ITEMS[q])ok(0,'recipe '+i+' '+q);for(const b in BUILD)if(!ITEMS[b]||!RECIPES[b]&&b!=='brick')ok(0,'no recipe '+b);
 {clear();for(const t in TECH)S.tech[t]=true;S.inv={iron_plate:9999,copper_plate:9999,stone:999,coal:999,wood:999,steel:999,brick:999,plastic:99,sulfur:99,engine_unit:99,lds:999,proc_unit:999,electric_engine:999,battery:99,concrete:9999,steel:9999,adv_circuit:9999,accumulator:999,solar:999,rocket_fuel:999,u235:999,u238:999,explosives:999};for(const i in RECIPES)if(!RECIPES[i].by&&!planCraft(i,1))ok(0,'cannot craft '+i)}
 // разделитель: фильтр, главный выход и вход, ограничение сундука
 {let X,Y;for(let r=200;;r+=13){let g=1;for(let y=-2;y<4&&g;y++)for(let x=-2;x<12;x++)if(tile(r+x,y).water){g=0;break}if(g){X=r;Y=0;break}}
@@ -106,4 +106,4 @@ let e=mk();e.flt='gear';for(let t=0;t<30*12;t++){if(t%20===0)feed([[0,0,'gear'],
 e=mk();e.po=1;for(let t=0;t<30*5;t++){if(t%20===0)feed([[0,0,'gear']]);tick()}ok(cnt(1)>3&&!cnt(0),'главный выход: '+[cnt(0),cnt(1)]);for(let t=0;t<30*60;t++){if(t%20===0)feed([[0,0,'gear']]);tick()}ok(cnt(0)>3,'полный выход: лишнее уходит на второй '+cnt(0));
 const c=entAt(X+9,Y);c.lim=2;ok(room(c,'gear')===2*ITEMS.gear.stack&&room(c,'gear',true)===16*ITEMS.gear.stack,'сундук ограничен для машин');const q=saveData();loadData(q);ok(entAt(X+9,Y).lim===2&&entAt(X+4,Y).po===1,'настройки в сохранении')}
 `;
-globalThis.process=process;vm.runInThisContext(['data','sim','oil','rocket','war','edit','train','robot','atom','car'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test+test2);
+globalThis.process=process;vm.runInThisContext(['data','sim','floor','oil','rocket','war','edit','train','robot','atom','car'].map(f=>fs.readFileSync(d+f+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+test+test2);
