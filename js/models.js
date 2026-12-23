@@ -22,11 +22,11 @@ const MODELS = (() => {
   }).catch(() => {});
 
   // ---------- первая партия ----------
-  const C = 96, RAD = Math.PI / 2, up = 1 / Math.tan(52 * Math.PI / 180), api = {ready: null, belts: null};      // C — точек на клетку в листах, up — на сколько клеток вверх сдвигает высота
+  const C = 96, RAD = Math.PI / 2, up = 1 / Math.tan(52 * Math.PI / 180), api = {ready: null, belts: null, rail: null, car: null};      // C — точек на клетку в листах, up — на сколько клеток вверх сдвигает высота
   // Клетка k листа с размером w×h клеток: левый верхний угол в (x, y) клеток от угла постройки
   const cell = (g, img, k, cols, w, h, x, y) => g.drawImage(img, k % cols * w * C, Math.floor(k / cols) * h * C, w * C, h * C, x, y, w, h);
   // Кадр движения: r — рамка [x, y, ширина, высота, столбцов, кадров] в точках от угла картинки
-  const part = (g, img, r, k) => g.drawImage(img, k % r[4] * r[2], Math.floor(k / r[4]) * r[3], r[2], r[3], r[0] / C - .5, r[1] / C - .5, r[2] / C, r[3] / C);
+  const part = (g, img, r, k, hi = 0) => g.drawImage(img, k % r[4] * r[2], Math.floor(k / r[4]) * r[3], r[2], r[3], r[0] / C - .5, r[1] / C - .5 - hi, r[2] / C, r[3] / C);
   const turn = (s, v, n) => Math.floor((s * v / TAU % 1) * n);
   // Высокие постройки чуть уменьшены к нижнему краю, чтобы не закрывать то, что стоит сзади
   const fit = (g, w, h, k = .93) => { g.translate(w / 2, h + .1); g.scale(k, k); g.translate(-w / 2, -h - .1); };
@@ -115,6 +115,70 @@ const MODELS = (() => {
       api.belts = (g, d, from, ph, tier, x, y, k) => g.drawImage(L[tier], (d * 3 + (from === d ? 0 : from === (d + 1) % 4 ? 1 : 2)) * C + 1, ph * C + 1, C - 2, C - 2, x, y, k, k);
     })
   ];
+  // ---------- вторая партия ----------
+  const liquid = e => { const n = e.nodes && e.nodes.p.net; return n && (n.water ? 'water' : n.pool > 0 ? 'steam' : n.vol > .01 ? n.liq : null); };
+  const TINT = (g, x, y, r, c, a) => { g.save(); g.globalAlpha *= a; circ(g, x, y, r, c); g.restore(); };
+  jobs.push(
+    // Трубы: 16 сочетаний сторон, в глазке цвет жидкости
+    set(['pipe'], ['pipe'], img => {
+      LOOK.pipe = {still(g, m, x) { cell(g, img, x || 0, 8, 2, 2, -.5, -.5); }, live(g, e, now) { const f = liquid(e); if (!f) return; circ(g, .5, .22, .1, '#1c1a17'); circ(g, .5, .22, .07, e.nodes.p.net.mix && now % 600 < 300 ? '#ff3a20' : FLUIDS[f].c); }};
+    }),
+    set(['pipe_under'], ['pipe_under'], img => { LOOK.pipe_under = {still(g, m) { cell(g, img, m.d, 4, 2, 2, -.5, -.5); }}; }),
+    // Спуски под землю: выезд — та же крышка, развёрнутая назад
+    set(['under', 'fast_under', 'express_under'], ['hood'], img => { ['under', 'fast_under', 'express_under'].forEach((t, k) => { LOOK[t] = {still(g, m, io) { cell(g, img, k * 4 + (io === 'out' ? (m.d + 2) % 4 : m.d), 4, 2, 2.25, -.5, -.75); }}; }); }),
+    set(['splitter', 'fast_splitter', 'express_splitter'], ['bridge'], img => { ['splitter', 'fast_splitter', 'express_splitter'].forEach((t, k) => { LOOK[t] = {still(g, m) { const v = m.d & 1; cell(g, img, k * 4 + m.d, 4, 3, 3, v ? -1 : -.5, v ? -.5 : -1); }}; }); }),
+    set(['medium_pole'], ['poles1'], img => { LOOK.medium_pole = {still(g) { cell(g, img, 0, 1, 2, 2.25, -.5, -.75); }}; }),
+    set(['big_pole', 'substation'], ['poles2'], img => { ['big_pole', 'substation'].forEach((t, k) => { LOOK[t] = {still(g) { fit(g, 2, 2); cell(g, img, k, 2, 3, 3.25, -.5, -.75); }}; }); }),
+    // Цистерна: в окошке виден уровень
+    set(['tank'], ['tank'], img => {
+      LOOK.tank = {
+        quick: 1, still(g, m) { fit(g, 3, 3); cell(g, img, m.d & 1, 2, 4, 4.25, -.5, -.75); },
+        live(g, e) { const f = liquid(e); if (!f) return; const n = e.nodes.p.net, q = n.water ? 1 : Math.max(0, Math.min(1, n.vol / n.lcap)), h = .58 * up; g.save(); fit(g, 3, 3); const [x, y] = at(3, 3, 0, -.2, -1.265, .33); g.fillStyle = FLUIDS[f].c; g.fillRect(x - .1, y - h * q, .2, h * q); g.fillStyle = 'rgba(255,255,255,.4)'; g.fillRect(x - .1, y - h * q, .2, .03); g.fillRect(x - .075, y - h, .03, h); g.restore(); }
+      };
+    }),
+    set(['pump', 'mover'], ['pumps_v', 'pumps_h'], (v, h) => {
+      ['pump', 'mover'].forEach((t, k) => { LOOK[t] = {
+        quick: 1, still(g, m) { const o = m.d & 1; cell(g, o ? h : v, k * 2 + (m.d >> 1), 4, o ? 3 : 2, o ? 2.25 : 3.25, -.5, -.75); },
+        live(g, e) { const a = k && e.nodes ? moverEnd(e, 0) : null; if (a && a.liq) { const [x, y] = at(e.d & 1 ? 2 : 1, e.d & 1 ? 1 : 2, e.d, .2, -.42, .42); circ(g, x, y, .08, '#1c1a17'); circ(g, x, y, .055, FLUIDS[a.liq].c); } }
+      }; });
+    }),
+    set(['refinery'], ['refinery'], img => {
+      LOOK.refinery = {
+        quick: 1, still(g, m) { fit(g, 5, 5, .96); cell(g, img, m.d, 5, 6, 6.25, -.5, -.75); },
+        live(g, e, now) { if (!e.on) return; g.save(); fit(g, 5, 5, .96); g.save(); g.globalAlpha *= flick(now); cell(g, img, 4, 5, 6, 6.25, -.5, -.75); g.restore(); LOOK.shine(g, ...at(5, 5, 0, -1.35, -1.83, .42), .8, GLOW, flick(now)); LOOK.smoke(g, ...at(5, 5, 0, -1.75, -1, 1.85), now, 4, '#8d857a', 1.1); LOOK.smoke(g, ...at(5, 5, 0, .35, 1.1, 2.1), now + 700, 3, '#e6ded1', 1); g.restore(); }
+      };
+    }),
+    // Химзавод: крутится мешалка, раствор цвета жидкости из рецепта
+    set(['chem'], ['chem', 'chem-run'], (img, run) => {
+      LOOK.chem = {
+        quick: 1, still(g, m) { fit(g, 3, 3); cell(g, img, m.d & 1, 2, 4, 4, -.5, -.5); },
+        live(g, e, now, m, s) {
+          g.save(); fit(g, 3, 3); part(g, run, RUN['chem-run'], turn(s, .9, 24) % 8); const R = e.rec && RECIPES[e.rec], [x, y] = at(3, 3, 0, -.32, .25, .8);
+          if (R) {
+            const f = Object.keys(R.fout || {})[0] || Object.keys(R.fin || {})[0]; if (f) TINT(g, x, y, .62, FLUIDS[f].c, e.on ? .5 : .3);
+            if (e.on) for (let k = 0; k < 5; k++) { const q = (now / 1100 + k / 5) % 1; TINT(g, x + Math.sin(k * 2.4) * .42, y + Math.cos(k * 2.4) * .4, .03 + q * .07, '#ffffff', .5 * (1 - q)); }
+            circ(g, x, y, .36, 'rgba(18,16,14,.6)'); g.drawImage(itemIcon(e.rec), x - .32, y - .32, .64, .64);
+          }
+          g.restore();
+        }
+      };
+    }),
+    set(['pumpjack'], ['pumpjack', 'pumpjack-run'], (img, run) => {
+      LOOK.pumpjack = {quick: 1, still(g, m) { fit(g, 3, 3); cell(g, img, m.d, 4, 4, 4.25, -.5, -.75); }, live(g, e, now, m, s) { g.save(); fit(g, 3, 3); part(g, run, RUN['pumpjack-run'], turn(s, .45, 16), .25); g.restore(); }};
+    }),
+    // Путь: щебень, шпалы и рельсы отдельными слоями, чтобы развилки складывались из простых кусков
+    set(['rail'], ['rail'], img => {
+      const P = {'02': 0, '13': 1, '01': 2, '12': 3, '23': 4, '03': 5};
+      api.rail = (g, l) => { for (const k of [0, 1, 2]) for (const [a, b] of l) g.drawImage(img, P[a < b ? '' + a + b : '' + b + a] * 2 * C + 1, k * 2 * C + 1, 2 * C - 2, 2 * C - 2, 0, 0, 2, 2); };
+    }),
+    // Поезда: снимки под разными углами, между ними картинка доворачивается сама
+    set(['loco', 'wagon', 'tanker'], ['loco', 'wagon', 'tanker'], (...L) => {
+      const V = {loco: L[0], wagon: L[1], tanker: L[2]}, w = 4.6, h = 5.1, c = 72;
+      const draw = (g, t, a, x, y) => { const n = t === 'loco' ? 32 : 16, q = -a / TAU * 32, k = Math.round(q), i = (k % n + n) % n; g.save(); g.translate(x, y); g.rotate((k - q) / 32 * TAU); g.drawImage(V[t], i % 8 * Math.round(w * c), Math.floor(i / 8) * Math.round(h * c), Math.round(w * c), Math.round(h * c), -w / 2, -w / 2 - .5, w, h); g.restore(); };
+      api.car = (g, t, a, x, y) => V[t] ? (draw(g, t, a, x, y), true) : false;
+      for (const t in V) { LOOK.cars[t] = g => { g.save(); g.translate(1.5, 1.3); g.scale(.9, .9); draw(g, t, 0, 0, 0); g.restore(); }; cache.delete('car:' + t); }
+    })
+  );
   // Поворотная часть под углом a (по экранным осям): ближайший из 24 снимков и небольшой доворот вокруг оси на высоте z
   function spin(g, img, a, size, x, y, z) {
     const n = 24, q = -a / TAU * n, k = Math.round(q), i = (k % n + n) % n, w = Math.round((size) * C); g.save(); g.translate(x, y - z); g.rotate((k - q) / n * TAU); g.drawImage(img, i % 6 * w, Math.floor(i / 6) * w, w, w, -size / 2, z - size / 2, size, size); g.restore();

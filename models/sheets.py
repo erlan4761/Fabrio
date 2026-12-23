@@ -82,14 +82,17 @@ for q in (1, 2, 3): SHEETS[f'assembler{q}'] = (3, 3, 6, [lambda k=k, q=q: W.asse
 for q in range(3): SHEETS[f'belt{q}'] = (1, 1, 12, [lambda f=f, d=d, k=k, q=q: lane(f, d, k / 8, q) for k in range(8) for f, d in LANES])
 
 
+SCALE = {}                                         # точек на клетку, если не C
+
+
 def layout(name):
-    w, h, cols, F = SHEETS[name]; flat = name[:4] == 'belt'; sx, sy = (2, 2) if flat else (w + 1.7, h + 1.5); rows = math.ceil(len(F) / cols); return w, h, cols, F, sx, sy, cols * sx, rows * sy, flat
+    w, h, cols, F = SHEETS[name]; flat = name[:4] in ('belt', 'rail'); sx, sy = (w + 1, h + 1) if flat else (w + 1.7, h + 1.5 + max(0, TOP.get(name, 0) - .25)); rows = math.ceil(len(F) / cols); return w, h, cols, F, sx, sy, cols * sx, rows * sy, flat
 
 
 def shoot_sheet(name, out):
     w, h, cols, F, sx, sy, TW, TH, flat = layout(name); reset(3)
     for i, f in enumerate(F): random.seed(3); W.put(f, (i % cols + .5) * sx - TW / 2, TH / 2 - (i // cols + .5) * sy)
-    shoot(f'{out}/{name}.png', TW, TH, px=C, pad=0, up=0, samples=16, shadow=not flat)
+    shoot(f'{out}/{name}.png', TW, TH, px=SCALE.get(name, C), pad=0, up=0, samples=16, shadow=not flat)
 
 
 def pack(out):
@@ -99,7 +102,7 @@ def pack(out):
     to = lambda im, f, q=86: im.save(f'../img/{f}.webp', quality=q, method=6, alpha_quality=90)
 
     def cells(name):
-        w, h, cols, F, sx, sy, TW, TH, flat = layout(name); im = Image.open(f'{out}/{name}.png').convert('RGBA'); m = 0 if flat else .5; t = TOP.get(name, 0); cw, ch = round((w + 2 * m) * C), round((h + 2 * m + t) * C); L = []
+        w, h, cols, F, sx, sy, TW, TH, flat = layout(name); im = Image.open(f'{out}/{name}.png').convert('RGBA'); m = 0 if flat else .5; C = SCALE.get(name, globals()['C']); t = TOP.get(name, 0); cw, ch = round((w + 2 * m) * C), round((h + 2 * m + t) * C); L = []
         for i in range(len(F)): x, y = round(((i % cols + .5) * sx - w / 2 - m) * C), round(((i // cols + .5) * sy - h / 2 - m - t) * C); L.append(im.crop((x, y, x + cw, y + ch)))
         if flat: return L
         yy, xx = np.mgrid[:ch, :cw]; k = np.clip(np.minimum(np.minimum(xx, cw - 1 - xx), np.minimum(yy, ch - 1 - yy)) / 12, 0, 1)      # тень гаснет у края
@@ -141,10 +144,12 @@ def pack(out):
                 p = cells('ports')[q * 2 - 4:][:2]; o = over(*p); a = np.asarray(o).copy(); a[np.asarray(p[1])[..., 3] < 240] = 0; R.append(Image.fromarray(a))
             to(row(R), n); moving(n + '-run', L[0], L[:16], 4)
         if n[:4] == 'belt' and have(n): to(row(cells(n), 12), n, 88)
+    import sheets2; sheets2.pack(have, cells, over, row, moving, to)
     print(json.dumps(info))
 
 
 if __name__ == '__main__':
+    import sheets2; sheets2.add(SHEETS, TOP, SCALE)
     if sys.argv[1] == 'pack': pack(sys.argv[2])
     else:
         for n in sys.argv[3:]: shoot_sheet(n, sys.argv[2])

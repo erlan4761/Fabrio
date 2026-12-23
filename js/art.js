@@ -160,7 +160,7 @@ function trackPart(g, a, b, k) {      // k: 0 насыпь, 1 шпалы, 2 ре
 function drawTrack(g, m) {
   const w = ways(m), pairs = []; if (!w.length) pairs.push([3, 1]); else if (w.length === 1) pairs.push([w[0], opp(w[0])]);
   for (const a of w) for (const b of w) if (a < b) pairs.push([a, b]);
-  g.lineCap = 'butt'; for (const k of [0, 1, 2]) for (const [a, b] of pairs) trackPart(g, a, b, k);
+  g.lineCap = 'butt'; if (MODELS.rail) MODELS.rail(g, pairs); else for (const k of [0, 1, 2]) for (const [a, b] of pairs) trackPart(g, a, b, k);
   if (w.length === 1) { const d = opp(w[0]); g.save(); g.translate(1 + DX[d] * .82, 1 + DY[d] * .82); g.rotate(d * Math.PI / 2); rr(g, -.7, -.13, 1.4, .26, .04, '#33261b'); rr(g, -.66, -.11, 1.32, .16, .03, '#d8351c'); g.restore(); }
 }
 const carSprite = type => sprite('car:' + type, 3, 2, g => {       // нос вправо, центр в (1.5, 1)
@@ -209,7 +209,9 @@ function drawTrains(g, x0, y0, x1, y1, now, ui) {
   for (const t of S.trains) for (let k = t.cars.length - 1; k >= 0; k--) {
     const p = carPos(t, k), c = t.cars[k]; if (p.x < x0 - 3 || p.x > x1 + 3 || p.y < y0 - 3 || p.y > y1 + 3) continue;
     if (k) { const [a, b] = railPos(t, t.s - CARLEN * k + .3), [q, w] = railPos(t, t.s - CARLEN * k - .4); g.strokeStyle = '#1c1410'; g.lineWidth = .2; g.beginPath(); g.moveTo(a, b); g.lineTo(q, w); g.stroke(); }
-    g.save(); g.translate(p.x, p.y); g.rotate(p.a + (c.back ? Math.PI : 0)); g.drawImage(carSprite(c.type), -2, -1.5, 4, 3); g.restore();
+    const solid = MODELS.car?.(g, c.type, p.a + (c.back ? Math.PI : 0), p.x, p.y);      // объёмная модель: груз, дым и метки рисуются на высоте кузова
+    if (solid) p.y -= c.type === 'wagon' ? .55 : .9;
+    else { g.save(); g.translate(p.x, p.y); g.rotate(p.a + (c.back ? Math.PI : 0)); g.drawImage(carSprite(c.type), -2, -1.5, 4, 3); g.restore(); }
     if (c.type === 'wagon') { const l = Object.keys(c.inv).slice(0, 2), u = Math.cos(p.a), v = Math.sin(p.a); l.forEach((i, n) => { for (const e of l.length > 1 ? [0] : [-.62, .62]) { const o = l.length > 1 ? (n ? .62 : -.62) : e; g.drawImage(itemIcon(i), p.x + u * o - .42, p.y + v * o - .42, .84, .84); } }); }
     else if (c.type === 'arty_wagon') LOOK.gunOf(g, c, p.x, p.y, c.aim ?? p.a);
     else if (c.type === 'tanker') { if (c.liq) for (const o of [-.95, 0, .95]) { circ(g, p.x + Math.cos(p.a) * o, p.y + Math.sin(p.a) * o - .06, .13, FLUIDS[c.liq].c); } }
