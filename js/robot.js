@@ -4,7 +4,7 @@ const LOGI = 25, CONS = 55, BOTS = ['build_bot', 'logi_bot'], LOGCHEST = /^(prov
 let ports = [], botNets = [];
 
 // ---------- чертежи ----------
-const SETS = ['type', 'd', 'rec', 'io', 'con', 'req'];
+const SETS = ['type', 'd', 'rec', 'io', 'con', 'req', 'po', 'pi', 'flt', 'lim'];
 const pick = (o, x, y) => { const r = {x, y}; for (const k of SETS) if (o[k] !== undefined && o[k] !== null) r[k] = o[k]; return JSON.parse(JSON.stringify(r)); };
 function normal(l) {      // сдвинуть к нулю; с рельсами только на чётное число клеток
   const rails = l.some(e => e.type === 'rail' || e.type === 'station'); let a = Math.min(...l.map(e => e.x)), b = Math.min(...l.map(e => e.y)); if (rails) { a = Math.floor(a / 2) * 2; b = Math.floor(b / 2) * 2; }
@@ -32,7 +32,7 @@ function layPrint(p, x, y) {
 }
 function finish(g) {            // настройки построенного по призраку
   const e = entAt(g.x, g.y); if (!e) return; S.ghosts.delete(ghostKey(g));
-  if (e.type !== g.type) return; e.d = g.d; if (g.io) e.io = g.io; if (g.con !== undefined) e.con |= g.con; if (g.req) e.req = {...g.req}; if (g.rec && canMake(e.type, g.rec)) setRecipe(e, g.rec); dirty = true;
+  if (e.type !== g.type) return; e.d = g.d; if (g.io) e.io = g.io; if (g.con !== undefined) e.con |= g.con; if (g.req) e.req = {...g.req}; for (const k of ['po', 'pi', 'flt', 'lim']) if (g[k] !== undefined) e[k] = g[k]; if (g.rec && canMake(e.type, g.rec)) setRecipe(e, g.rec); dirty = true;
 }
 // Построить руками всё, до чего дотягивается персонаж и на что хватает вещей
 function buildNear() {

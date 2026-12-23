@@ -299,7 +299,7 @@ function combat(dt, now) {
   $('nade').hidden = sh || !(S.inv.grenade > 0); if (ui.alarm && now - ui.alarm.t > 6000) ui.alarm = null; $('alarm').hidden = !ui.alarm; $('toast').classList.toggle('low', !!ui.alarm);
 }
 // ---------- нижняя панель ----------
-const ORDER = ['turret', 'wall', 'belt', 'fast_belt', 'under', 'fast_under', 'splitter', 'fast_splitter', 'burner_inserter', 'inserter', 'long_inserter', 'fast_inserter', 'burner_drill', 'drill', 'pumpjack', 'furnace', 'steel_furnace', 'electric_furnace', 'assembler', 'assembler2', 'assembler3', 'refinery', 'chem', 'tank', 'centrifuge', 'beacon', 'silo', 'lab', 'chest', 'iron_chest', 'steel_chest', 'pole', 'medium_pole', 'big_pole', 'pump', 'pipe', 'pipe_under', 'boiler', 'engine', 'reactor', 'heat_pipe', 'exchanger', 'turbine', 'solar', 'accumulator', 'lamp', 'radar', 'roboport', 'provider', 'storage', 'requester', 'rail', 'station', 'loco', 'wagon'];
+const ORDER = ['turret', 'laser', 'wall', 'belt', 'fast_belt', 'under', 'fast_under', 'splitter', 'fast_splitter', 'burner_inserter', 'inserter', 'long_inserter', 'fast_inserter', 'burner_drill', 'drill', 'pumpjack', 'furnace', 'steel_furnace', 'electric_furnace', 'assembler', 'assembler2', 'assembler3', 'refinery', 'chem', 'tank', 'centrifuge', 'beacon', 'silo', 'lab', 'chest', 'iron_chest', 'steel_chest', 'pole', 'medium_pole', 'big_pole', 'pump', 'pipe', 'pipe_under', 'boiler', 'engine', 'reactor', 'heat_pipe', 'exchanger', 'turbine', 'solar', 'accumulator', 'lamp', 'radar', 'roboport', 'provider', 'storage', 'requester', 'rail', 'station', 'loco', 'wagon'];
 function bar() {
   if (ui.build && !g1 && !(S.inv[ui.build] > 0)) { ui.build = ui.ghost = ui.brec = null; }      // закончилось: убрать из рук
   const own = ORDER.filter(i => S.inv[i] > 0 || i === ui.build);
@@ -355,6 +355,12 @@ function takeOut(e, g, i) {
   const o = e[g]; if (!o) return; const one = /^(fuel|in|out|out2|cell|ammo)$/.test(g), have = one ? o.i === i ? o.n : 0 : o[i] || 0, n = amount(have); if (!n) return;
   if (one) { if (!(o.n -= n)) e[g] = null; } else if (!(o[i] -= n)) delete o[i]; give(i, n);
 }
+// Стороны разделителя словами, как они видны на экране
+function splitHTML(e) {
+  const w = [['Слева', 'Справа'], ['Сверху', 'Снизу'], ['Справа', 'Слева'], ['Снизу', 'Сверху']][e.d], l = [[w[0], 0], ['Поровну', ''], [w[1], 1]]; if (e.d > 1) l.reverse();
+  const row = (n, k) => `<div class="amt even"><span>${n}</span>${l.map(([t, v]) => `<button data-po="${k}" data-v2="${v}" class="${(e[k] ?? '') === v ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+  return `<h3>Что пропускать первым</h3>${row('Выход', 'po')}${row('Вход', 'pi')}<h3>Фильтр</h3><div class="chips"><button data-page="filter" aria-label="Выбрать предмет">${e.flt ? img(e.flt) : '<b>+</b>'}</button>${e.flt ? '<button data-fl="" aria-label="Убрать фильтр">✕</button>' : ''}</div><p class="dim2">${e.flt ? `${ITEMS[e.flt].n} идёт только на выход «${w[e.po || 0].toLowerCase()}», остальное на другой.` : 'Выбранный предмет пойдёт только на один выход, остальное на другой.'}</p>`;
+}
 const fits = (e, i) => MODS[i] && !(e.type === 'beacon' && MODS[i].prod);
 const kw = v => v >= 1000 ? (v / 1000).toFixed(1).replace('.', ',') + ' МВт' : Math.round(v) + ' кВт';
 function status(e) {
@@ -372,6 +378,7 @@ function status(e) {
   if (e.type === 'wall') return ['', 'Задерживает жуков'];
   if (e.type === 'roboport' && e.on) return botCount(e.bn || {ports: [e]}, 'build_bot') + botCount(e.bn || {ports: [e]}, 'logi_bot') + S.bots.length ? e.net.sat < .99 ? ['bad', `Мало энергии: заряжает на ${Math.round(e.net.sat * 100)}%`] : ['ok', 'Работает'] : ['bad', 'Положите роботов'];
   if (LOGCHEST.test(e.type) && !e.bn) return ['bad', 'Не в зоне дронстанции: роботы сюда не летают'];
+  if (e.type === 'laser' && e.on) return e.net.sat < .99 ? ['bad', `Мало энергии: ${Math.round(e.net.sat * 100)}%`] : ['ok', e.tg && !e.tg.dead ? 'Стреляет' : 'На страже'];
   if (e.type === 'turret') return e.stat ? ['bad', 'Нет патронов: положите магазин'] : ['ok', e.tg ? 'Стреляет' : 'На страже'];
   if (e.type === 'station') return e.rail ? ['ok', `Станция ${e.no}. Поездов в расписании: ${S.trains.filter(t => t.plan.some(p => p.no === e.no)).length}`] : ['bad', 'Рядом нет рельсов: поставьте вплотную к пути'];
   if (e.type === 'rail') { const n = ways(links(e)).length; return ['', n > 2 ? 'Развилка' : n === 2 ? 'Участок пути' : 'Конец пути']; }
@@ -390,7 +397,7 @@ function status(e) {
   if (/^pipe/.test(e.type)) return e.nodes?.p.net.water ? ['ok', 'В трубе вода'] : e.nodes?.p.net.pool > 0 ? ['ok', 'В трубе пар'] : ['', 'Труба пустая'];
   if (KD(e.type) === 'under' && !e.pair) return ['bad', e.io === 'in' ? 'Это вход. Поставьте выход дальше по стрелке' : 'Это выход, но входа позади нет'];
   if (isLane(e)) return ['', `Две полосы, ${BUILD[e.type].v * 8} предметов в секунду`];
-  if (KD(e.type) === 'chest') return ['', `Занято ${Object.keys(e.inv).reduce((a, i) => a + Math.ceil(e.inv[i] / ITEMS[i].stack), 0)} из ${BUILD[e.type].slots} ячеек`];
+  if (KD(e.type) === 'chest') return ['', `Занято ${Object.keys(e.inv).reduce((a, i) => a + Math.ceil(e.inv[i] / ITEMS[i].stack), 0)} из ${e.lim ?? BUILD[e.type].slots} ячеек`];
   const slow = el && e.net && e.net.sat < .99 && e.on;
   return {power: ['bad', el ? (e.net ? 'В сети нет тока' : 'Нет тока: поставьте рядом столб') : 'Нет топлива: положите уголь или дерево'], full: /drill/.test(e.type) && KD(entAt(...drillOut(e))?.type || 'chest') === 'burner_drill' ? ['ok', 'Соседний бур заполнен, ждёт'] : ['bad', /inserter/.test(e.type) ? 'Ждёт места, куда положить' : /drill/.test(e.type) ? 'Некуда класть: поставьте впереди конвейер, сундук или печь' : 'Некуда выдавать: заберите готовое'], input: ['', /inserter/.test(e.type) ? 'Ждёт предмет' : e.type === 'lab' ? 'Ждёт колбы: ' + TECH[S.rq[0]].packs.map(p => ITEMS[p].n.toLowerCase()).join(', ') : 'Ждёт сырьё'], empty: ['bad', 'Руда под буром закончилась'], recipe: ['bad', 'Выберите рецепт'], study: ['bad', 'Выберите, что изучать'], target: ['bad', 'По стрелке нет постройки']}[e.stat] || (slow ? ['bad', `Мало энергии: работает на ${Math.round(e.net.sat * 100)}%`] : ['ok', 'Работает']);
 }
@@ -416,8 +423,8 @@ function recipeRow(i, attr, count) {
 // Вкладки крафта; внутри каждой ряды по смыслу
 const TABS = [['log', 'Логистика', 'belt', [['chest', 'iron_chest', 'steel_chest', 'tank'], ['belt', 'under', 'splitter', 'fast_belt', 'fast_under', 'fast_splitter'], ['burner_inserter', 'inserter', 'long_inserter', 'fast_inserter'], ['pole', 'medium_pole', 'big_pole', 'lamp', 'pipe', 'pipe_under', 'concrete'], ['rail', 'station', 'loco', 'wagon'], ['roboport', 'build_bot', 'logi_bot', 'provider', 'storage', 'requester']]],
   ['prod', 'Производство', 'assembler', [['repair', 'boiler', 'engine', 'pump', 'solar', 'accumulator'], ['reactor', 'heat_pipe', 'exchanger', 'turbine'], ['burner_drill', 'drill', 'pumpjack'], ['furnace', 'steel_furnace', 'electric_furnace'], ['assembler', 'assembler2', 'assembler3', 'refinery', 'chem', 'centrifuge', 'lab'], ['speed_module', 'speed_module2', 'speed_module3', 'prod_module', 'prod_module2', 'prod_module3', 'eff_module', 'eff_module2', 'eff_module3', 'beacon'], ['silo', 'satellite']]],
-  ['inter', 'Детали', 'gear', [['stick', 'gear', 'cable', 'circuit', 'adv_circuit', 'proc_unit'], ['plastic', 'sulfur', 'battery', 'solid', 'rocket_fuel'], ['engine_unit', 'electric_engine', 'robot_frame', 'lds'], ['uranium', 'fuel_cell', 'reprocess', 'kovarex', 'nuclear_fuel'], ['red', 'green', 'blue', 'purple', 'yellow']]],
-  ['war', 'Бой', 'turret', [['pistol', 'smg', 'mag', 'pmag', 'grenade'], ['light_armor', 'heavy_armor'], ['turret', 'wall', 'radar']]]];
+  ['inter', 'Детали', 'gear', [['stick', 'gear', 'cable', 'circuit', 'adv_circuit', 'proc_unit'], ['plastic', 'sulfur', 'battery', 'solid', 'rocket_fuel'], ['engine_unit', 'electric_engine', 'robot_frame', 'lds'], ['uranium', 'fuel_cell', 'reprocess', 'kovarex', 'nuclear_fuel'], ['red', 'green', 'black', 'blue', 'purple', 'yellow']]],
+  ['war', 'Бой', 'turret', [['pistol', 'smg', 'shotgun', 'combat_shotgun'], ['mag', 'pmag', 'umag', 'shell', 'pshell', 'grenade'], ['light_armor', 'heavy_armor'], ['turret', 'laser', 'wall', 'radar']]]];
 const MAKER = {chem: 'в химзаводе', refinery: 'на нефтезаводе', silo: 'в шахте', centrifuge: 'в центрифуге', assembler: 'в сборочном автомате'};
 // Сколько раз хватит материалов; считаем не чаще двух раз в секунду
 const maxMemo = new Map(); let maxAt = 0;
@@ -437,9 +444,9 @@ function craftHTML() {
 function bagHTML() {
   const cells = []; for (const i of bagList()) { let n = S.inv[i]; const st = ITEMS[i].stack; for (let k = 0; n > 0 && k < 40; k++) { const q = k === 39 ? n : Math.min(n, st); cells.push([i, q]); n -= q; } }
   const total = Math.max(80, Math.ceil(cells.length / 8) * 8), i = S.inv[ui.item] > 0 ? ui.item : null; ui.item = i;
-  const best = o => Object.keys(o).find(q => S.inv[q] > 0), worn = [['Броня', best(ARMOR)], ['Оружие', best(GUNS)], ['Патроны', S.inv.pmag > 0 ? 'pmag' : S.inv.mag > 0 ? 'mag' : null]];
-  const about = q => { const d = ITEMS[q], a = []; if (BUILD[q]) a.push(BUILD[q].d); if (d.fuel) a.push(`Топливо: ${d.fuel / 1000} МДж.`); if (ARMOR[q]) a.push(`Гасит ${ARMOR[q][0]} урона и ещё ${ARMOR[q][1] * 100}%. Лучшая броня надета сама.`); if (GUNS[q]) a.push('Кнопка огня появится рядом с врагами.'); if (AMMO[q]) a.push(`Урон ${AMMO[q]}. Подходит к оружию и турелям.`); if (MODS[q]) a.push('Вставляется в машины.'); const to = Object.keys(RECIPES).filter(r => RECIPES[r].in[q] && unlocked(r)).slice(0, 8); return `<p class="dim2">${a.join(' ')}</p>${to.length ? `<div class="opens"><span>Нужен для:</span>${to.map(r => img(r)).join('')}</div>` : ''}`; };
-  return `<div class="worn">${worn.map(([n, q]) => `<div><div class="sl${q ? '' : ' empty'}">${q ? img(q) : ''}</div><span>${n}</span></div>`).join('')}<div class="hp"><span>Здоровье ${Math.ceil(S.hp)} из ${HP}</span><div class="prog"><i style="width:${S.hp / HP * 100}%"></i></div></div></div>
+  const best = o => Object.keys(o).find(q => S.inv[q] > 0), worn = [['Броня', best(ARMOR)], ['Оружие', gun()], ['Патроны', gun() && ammoFor(gun())]];
+  const about = q => { const d = ITEMS[q], a = []; if (BUILD[q]) a.push(BUILD[q].d); if (d.fuel) a.push(`Топливо: ${d.fuel / 1000} МДж.`); if (ARMOR[q]) a.push(`Гасит ${ARMOR[q][0]} урона и ещё ${ARMOR[q][1] * 100}%. Лучшая броня надета сама.`); if (GUNS[q]) a.push(`Стреляет на ${GUNS[q].range} клеток.${GUNS[q].shot ? ' Бьёт веером, лучше всего вблизи.' : ''} Кнопка огня появится рядом с врагами.`); if (SHELLS[q]) a.push(`${SHELLS[q][0]} дробин по ${SHELLS[q][1]} урона. Подходит к дробовикам.`); if (AMMO[q]) a.push(`Урон ${AMMO[q]}. Подходит к оружию и турелям.`); if (MODS[q]) a.push('Вставляется в машины.'); const to = Object.keys(RECIPES).filter(r => RECIPES[r].in[q] && unlocked(r)).slice(0, 8); return `<p class="dim2">${a.join(' ')}</p>${to.length ? `<div class="opens"><span>Нужен для:</span>${to.map(r => img(r)).join('')}</div>` : ''}`; };
+  return `<div class="worn">${worn.map(([n, q]) => { const pick = n === 'Оружие' && guns().length > 1; return `<div><${pick ? 'button data-a="gun" aria-label="Сменить оружие"' : 'div'} class="sl${q ? '' : ' empty'}">${q ? img(q) : ''}</${pick ? 'button' : 'div'}><span>${pick ? 'Сменить' : n}</span></div>`; }).join('')}<div class="hp"><span>Здоровье ${Math.ceil(S.hp)} из ${HP}</span><div class="prog"><i style="width:${S.hp / HP * 100}%"></i></div></div></div>
   <div class="tip about">${i ? `<strong>${ITEMS[i].n}: ${S.inv[i]}</strong>${about(i)}${BUILD[i] ? `<div class="row"><button data-put="${i}" class="go">Строить</button></div>` : ''}` : `<p>${cells.length ? 'Нажмите на предмет, чтобы узнать о нём. Второе нажатие берёт постройку в руку.' : 'Пусто. Удерживайте палец на руде или дереве, чтобы собрать ресурсы.'}</p>`}</div>
   <div class="deep"><div class="slots8">${cells.map(([q, n]) => `<button class="sl${q === i ? ' sel' : ''}" data-i="${q}" aria-label="${ITEMS[q].n}">${img(q)}<b>${num(n)}</b></button>`).join('')}${'<div class="sl empty"></div>'.repeat(total - cells.length)}</div></div>`;
 }
@@ -501,6 +508,7 @@ function drawSheet(force) {
     if (e.dead) return closeSheet();
     const b = BUILD[e.type], [c, s] = status(e); t = ITEMS[e.type].n;
     if (ui.page === 'ask') { t = 'Что приносить'; h = askHTML(e.req); }
+    else if (ui.page === 'filter') { t = 'Фильтр'; h = `<div class="deep"><div class="slots8">${Object.keys(ITEMS).filter(i => unlocked(i)).map(i => `<button data-fl="${i}" class="sl${e.flt === i ? ' sel' : ''}" aria-label="${ITEMS[i].n}">${img(i)}</button>`).join('')}</div></div><div class="row"><button data-page="">Назад</button></div>`; }
     else if (ui.picking) {
       const l = Object.keys(RECIPES).filter(i => canMake(e.type, i)), ord = TABS.flatMap(t => t[3].flat()), at = i => { const k = ord.indexOf(i); return k < 0 ? 999 : k; }; l.sort((a, b) => at(a) - at(b));
       if (!l.includes(ui.want)) ui.want = l.includes(e.rec) ? e.rec : null;
@@ -512,7 +520,7 @@ function drawSheet(force) {
       if (e.hp !== undefined && e.hp < maxHp(e)) h += `<p>Прочность ${Math.ceil(e.hp)} из ${maxHp(e)}</p>`;
       if (e.type === 'turret') cells.push(cell('ammo', e.ammo, 'Магазины'), `<div class="cell"><span>Патроны</span><div class="box">${e.rounds || 0}</div></div>`);
       if (KD(e.type) === 'furnace') cells.push(cell('in', e.in, 'Сырьё')); if (e.type === 'reactor') cells.push(cell('cell', e.cell, 'Стержни'), cell('out', e.out, 'Отработано'));
-      if (e.type === 'lab') for (const i of PACKS) if (i === 'red' || S.tech[i]) cells.push(cell('inp', {i, n: e.inp[i] || 0}, {red: 'Красные', green: 'Зелёные', blue: 'Синие', purple: 'Фиолетовые', yellow: 'Жёлтые', space: 'Космос'}[i]).replace('<div class="box"></div>', `<div class="box dim">${img(i)}</div>`));
+      if (e.type === 'lab') for (const i of PACKS) if (i === 'red' || S.tech[i]) cells.push(cell('inp', {i, n: e.inp[i] || 0}, {red: 'Красные', green: 'Зелёные', blue: 'Синие', purple: 'Фиолетовые', yellow: 'Жёлтые', space: 'Космос', black: 'Военные'}[i]).replace('<div class="box"></div>', `<div class="box dim">${img(i)}</div>`));
       if (e.rec && RECIPES[e.rec].fin) h += recipeRow(e.rec, '');
       if (isAsm(e.type) && e.rec) for (const i in RECIPES[e.rec].in) cells.push(cell('inp', {i, n: e.inp[i] || 0}, 'Нужно ' + RECIPES[e.rec].in[i]).replace('<div class="box"></div>', `<div class="box dim">${img(i)}</div>`));
       if (KD(e.type) === 'chest') for (const i in e.inv) cells.push(cell('inv', {i, n: e.inv[i]}, 'Забрать'));
@@ -527,6 +535,7 @@ function drawSheet(force) {
       if (KD(e.type) === 'pole' && e.net) { const n = e.net, q = n.accs.reduce((a, o) => a + o.charge, 0); h += `<ul class="dim2"><li>Пар: до ${kw(n.steam)}</li><li>Солнце: ${kw(n.sun)} из ${kw(n.suns * 60)}, сейчас ${dayPart()}</li><li>Аккумуляторы: ${n.accs.length ? `${(q / 1000).toFixed(1).replace('.', ',')} из ${n.accs.length * 5} МДж` : 'нет'}</li></ul>`; }
       if (e.type === 'silo') h += `<div class="prog"><i style="width:${Math.min(100, e.parts || 0)}%"></i></div>`;
       if (modSlots(e) && (e.mods || e.bcs || bagList(i => fits(e, i)).length)) { const m = e.mods || [], f = modEff(e), free = m.length < modSlots(e); h += `<h3>Модули ${m.length} из ${modSlots(e)}</h3><div class="chips">${m.map((i, k) => `<button data-u="${k}" class="on" aria-label="Вынуть: ${ITEMS[i].n}">${img(i)}</button>`).join('')}${free ? bagList(i => fits(e, i)).map(i => `<button data-w="${i}" aria-label="Вставить: ${ITEMS[i].n}">${img(i)}<b>+</b></button>`).join('') : ''}</div>${(m.length || e.bcs) && e.type !== 'beacon' ? `<p class="dim2">${e.bcs ? `Маяков рядом: ${e.bcs.length}. ` : ''}Скорость ${Math.round(f.speed * 100)}%, расход тока ${Math.round(f.kw * 100)}%${f.prod ? `, бесплатная продукция ${Math.round(f.prod * 100)}%` : m.some(i => MODS[i].prod) ? '. На этот рецепт продуктивность не действует' : ''}</p>` : ''}`; }
+      if (KD(e.type) === 'splitter') h += splitHTML(e); if (KD(e.type) === 'chest') h += `<div class="amt even"><span>Ячеек для машин: ${e.lim ?? b.slots}</span><button data-li="-5">−5</button><button data-li="-1">−1</button><button data-li="1">+1</button><button data-li="5">+5</button></div>`;
       if (e.type === 'roboport') h += portHTML(e); if (e.type === 'requester') h += '<h3>Роботы приносят сюда</h3>' + wantHTML(e.req);
       if (acc.length) h += `<h3>Положить из инвентаря</h3><div class="chips">${acc.map(i => `<button data-p="${i}">${img(i)}<b>${num(S.inv[i])}</b></button>`).join('')}</div>`;
       else if (b.burner && !e.fuel) h += '<p>В инвентаре нет угля и дерева.</p>';
@@ -575,6 +584,10 @@ $('body').addEventListener('click', ev => {
   else if (q.a === 'go') closeSheet();
   else if (q.z) ui.mapz = Math.max(.35, Math.min(4, ui.mapz * q.z));
   else if (q.a === 'war') setWar(!S.war);
+  else if (q.a === 'gun') { const g = nextGun(); toast('В руках: ' + ITEMS[g].n.toLowerCase()); }
+  else if (q.po) { const k = q.po, v = q.v2; if (v === '') delete e[k]; else e[k] = +v; }
+  else if (q.fl !== undefined) { if (q.fl) e.flt = q.fl; else delete e.flt; ui.page = ''; }
+  else if (q.li) { const m = BUILD[e.type].slots, v = Math.max(0, Math.min(m, (e.lim ?? m) + +q.li)); if (v === m) delete e.lim; else e.lim = v; }
   else if (q.a === 'fix') { if (S.inv.repair > 0) { S.inv.repair--; e.hp = Math.min(maxHp(e), e.hp + 600); if (e.hp === maxHp(e)) delete e.hp; } }
   else if (q.s) study(q.s);
   else if (q.a === 'sci') return openSheet('sci');

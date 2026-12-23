@@ -30,6 +30,7 @@ const ITEMS = {
   assembler2: {n: 'Сборочный автомат 2', stack: 50}, steel_furnace: {n: 'Стальная печь', stack: 50},
   turret: {n: 'Пулемётная турель', stack: 50}, wall: {n: 'Каменная стена', stack: 100},
   mag: {n: 'Магазин патронов', stack: 100}, pmag: {n: 'Бронебойный магазин', stack: 100}, grenade: {n: 'Граната', stack: 100},
+  umag: {n: 'Урановый магазин', stack: 100}, shell: {n: 'Патроны для дробовика', stack: 100}, pshell: {n: 'Бронебойная дробь', stack: 100}, shotgun: {n: 'Дробовик', stack: 5}, combat_shotgun: {n: 'Боевой дробовик', stack: 5}, laser: {n: 'Лазерная турель', stack: 50}, black: {n: 'Военная колба', stack: 200},
   pistol: {n: 'Пистолет', stack: 5}, smg: {n: 'Пистолет-пулемёт', stack: 5},
   light_armor: {n: 'Лёгкая броня', stack: 1}, heavy_armor: {n: 'Тяжёлая броня', stack: 1}, repair: {n: 'Ремкомплект', stack: 100},
   engine_unit: {n: 'Мотор', stack: 50}, plastic: {n: 'Пластик', stack: 100}, sulfur: {n: 'Сера', stack: 50}, solid: {n: 'Твёрдое топливо', stack: 50, fuel: 12000},
@@ -51,7 +52,7 @@ const ITEMS = {
 
 // Жидкости живут только в трубах, цистернах и машинах
 const FLUIDS = {water: {n: 'Вода', c: '#4fb0c8'}, steam: {n: 'Пар', c: '#e8e8e0'}, crude: {n: 'Сырая нефть', c: '#3a2b3f'}, gas: {n: 'Нефтяной газ', c: '#b36ad6'}, light: {n: 'Лёгкая нефть', c: '#e8ab35'}, heavy: {n: 'Тяжёлая нефть', c: '#c4512a'}, acid: {n: 'Серная кислота', c: '#cfe03a'}, lube: {n: 'Смазка', c: '#3f9a4a'}};
-const PACKS = ['red', 'green', 'blue', 'purple', 'yellow', 'space'];
+const PACKS = ['red', 'green', 'blue', 'purple', 'yellow', 'space', 'black'];
 
 // Постройки: размеры для направления 0; kw — потребление; ports — выходы труб [x, y, сторона, жидкость]
 const BUILD = {
@@ -107,6 +108,7 @@ const BUILD = {
   heat_pipe: {w: 1, h: 1, line: 1, d: 'Проводит тепло от реактора к теплообменникам. Ведите пальцем.'},
   exchanger: {w: 3, h: 2, dir: 1, ports: [[0, 1, 3, 'w'], [2, 1, 1, 'w'], [1, 0, 0, 's']], d: 'Тепло входит сзади, вода с боков, пар выходит спереди. Работает от 500 градусов, на реактор нужно 4 штуки.'},
   turbine: {w: 3, h: 5, dir: 1, power: 5820, ports: [[1, 0, 0, 's'], [1, 4, 2, 's']], d: 'До 5,8 МВт на горячем паре теплообменника. От пара из бойлера только 1,8 МВт.'},
+  laser: {w: 2, h: 2, kw: 24, electric: 1, d: 'Стреляет лучом на 24 клетки, патроны не нужны. В бою берёт 1,2 МВт.'},
   turret: {w: 2, h: 2, d: 'Сама стреляет по врагам в радиусе 18 клеток. Патроны можно положить рукой или манипулятором.'},
   wall: {w: 1, h: 1, line: 1, d: 'Задерживает жуков. Ведите пальцем, чтобы построить ряд.'},
   pole: {w: 1, h: 1, reach: 7.5, cover: 2.5, d: 'Питает постройки в зоне 5 на 5. Провод тянется сам на 7 клеток.'},
@@ -139,6 +141,9 @@ const RECIPES = {
   pipe_under: {t: .5, n: 2, in: {pipe: 10, iron_plate: 5}},
   assembler2: {t: .5, n: 1, in: {assembler: 1, circuit: 3, gear: 5, steel: 2}}, steel_furnace: {t: 3, n: 1, in: {steel: 6, brick: 10}},
   mag: {t: 1, n: 1, in: {iron_plate: 4}}, pmag: {t: 6, n: 2, in: {mag: 2, steel: 1, copper_plate: 2}}, grenade: {t: 8, n: 1, in: {iron_plate: 5, coal: 10}},
+  shotgun: {t: 10, n: 1, in: {iron_plate: 15, gear: 5, copper_plate: 10, wood: 5}}, combat_shotgun: {t: 10, n: 1, in: {steel: 15, gear: 5, copper_plate: 10, wood: 10}},
+  shell: {t: 3, n: 1, in: {copper_plate: 2, iron_plate: 2}}, pshell: {t: 8, n: 2, in: {shell: 2, steel: 1, copper_plate: 2}}, umag: {t: 10, n: 1, in: {pmag: 1, u238: 1}},
+  laser: {t: 20, n: 1, in: {steel: 20, circuit: 20, battery: 12}}, black: {t: 10, n: 2, in: {pmag: 1, grenade: 1, wall: 2}},
   pistol: {t: 5, n: 1, in: {iron_plate: 5, copper_plate: 5}}, smg: {t: 10, n: 1, in: {iron_plate: 10, gear: 10, copper_plate: 5}},
   turret: {t: 8, n: 1, in: {iron_plate: 20, gear: 10, copper_plate: 10}}, wall: {t: .5, n: 1, in: {brick: 5}},
   light_armor: {t: 3, n: 1, in: {iron_plate: 40}}, heavy_armor: {t: 8, n: 1, in: {copper_plate: 100, steel: 50}}, repair: {t: .5, n: 1, in: {circuit: 2, gear: 2}},
@@ -180,11 +185,27 @@ const TECH = {
   steel: {n: 'Выплавка стали', cost: 50, t: 5, packs: ['red'], need: [], open: ['steel', 'steel_chest']},
   turrets: {n: 'Турели', cost: 10, t: 10, packs: ['red'], need: [], open: ['turret']},
   walls: {n: 'Каменные стены', cost: 10, t: 10, packs: ['red'], need: [], open: ['wall']},
-  military: {n: 'Военное дело', cost: 10, t: 15, packs: ['red'], need: [], open: ['smg']},
+  military: {n: 'Военное дело', cost: 10, t: 15, packs: ['red'], need: [], open: ['smg', 'shotgun', 'shell']},
   green: {n: 'Зелёная наука', cost: 75, t: 5, packs: ['red'], need: [], open: ['green']},
   axe: {n: 'Стальная кирка', made: ['steel', 50], need: ['steel'], open: [], note: 'Ручная добыча вдвое быстрее'},
   heavy: {n: 'Тяжёлая броня', cost: 30, t: 30, packs: ['red'], need: ['military', 'steel'], open: ['heavy_armor']},
   military2: {n: 'Военное дело 2', cost: 20, t: 15, packs: ['red', 'green'], need: ['military', 'steel', 'green'], open: ['pmag', 'grenade']},
+  black: {n: 'Военная наука', cost: 30, t: 15, packs: ['red', 'green'], need: ['military2', 'walls'], open: ['black']},
+  military3: {n: 'Военное дело 3', cost: 100, t: 60, packs: ['red', 'green', 'black', 'blue'], need: ['black', 'blue'], open: ['pshell']}, military4: {n: 'Военное дело 4', cost: 150, t: 45, packs: ['red', 'green', 'black', 'blue', 'yellow'], need: ['military3', 'yellow'], open: ['combat_shotgun']},
+  laser: {n: 'Лазерные турели', cost: 150, t: 30, packs: ['red', 'green', 'black', 'blue'], need: ['black', 'blue', 'battery', 'turrets'], open: ['laser']}, uranium_ammo: {n: 'Урановые патроны', cost: 1000, t: 45, packs: ['red', 'green', 'black', 'blue', 'yellow'], need: ['military4', 'uranium'], open: ['umag']},
+  damage1: {n: 'Урон оружия 1', cost: 100, t: 30, packs: ['red'], need: ['military'], open: [], icon: 'pmag', note: 'Пули и дробь бьют на 10% сильнее, турели тоже'},
+  rate1: {n: 'Темп стрельбы 1', cost: 100, t: 30, packs: ['red'], need: ['military'], open: [], icon: 'turret', note: 'Оружие и турели стреляют на 10% чаще'},
+  damage2: {n: 'Урон оружия 2', cost: 200, t: 30, packs: ['red', 'green'], need: ['damage1', 'green'], open: [], icon: 'pmag', note: 'Пули и дробь бьют на 10% сильнее, турели тоже'},
+  rate2: {n: 'Темп стрельбы 2', cost: 200, t: 30, packs: ['red', 'green'], need: ['rate1', 'green'], open: [], icon: 'turret', note: 'Оружие и турели стреляют на 20% чаще'},
+  damage3: {n: 'Урон оружия 3', cost: 300, t: 60, packs: ['red', 'green', 'black'], need: ['damage2', 'black'], open: [], icon: 'pmag', note: 'Пули и дробь бьют на 20% сильнее, турели тоже'},
+  rate3: {n: 'Темп стрельбы 3', cost: 300, t: 60, packs: ['red', 'green', 'black'], need: ['rate2', 'black'], open: [], icon: 'turret', note: 'Оружие и турели стреляют на 20% чаще'},
+  damage4: {n: 'Урон оружия 4', cost: 400, t: 60, packs: ['red', 'green', 'black'], need: ['damage3'], open: [], icon: 'pmag', note: 'Пули и дробь бьют на 20% сильнее, турели тоже'},
+  rate4: {n: 'Темп стрельбы 4', cost: 400, t: 60, packs: ['red', 'green', 'black'], need: ['rate3'], open: [], icon: 'turret', note: 'Оружие и турели стреляют на 30% чаще'},
+  damage5: {n: 'Урон оружия 5', cost: 500, t: 60, packs: ['red', 'green', 'black', 'blue'], need: ['damage4', 'blue'], open: [], icon: 'pmag', note: 'Пули и дробь бьют на 20% сильнее, турели тоже'},
+  rate5: {n: 'Темп стрельбы 5', cost: 500, t: 60, packs: ['red', 'green', 'black', 'blue'], need: ['rate4', 'blue'], open: [], icon: 'turret', note: 'Оружие и турели стреляют на 30% чаще'},
+  damage6: {n: 'Урон оружия 6', cost: 600, t: 60, packs: ['red', 'green', 'black', 'blue', 'yellow'], need: ['damage5', 'yellow'], open: [], icon: 'pmag', note: 'Пули и дробь бьют на 40% сильнее, турели тоже'},
+  rate6: {n: 'Темп стрельбы 6', cost: 600, t: 60, packs: ['red', 'green', 'black', 'blue', 'yellow'], need: ['rate5', 'yellow'], open: [], icon: 'turret', note: 'Оружие и турели стреляют на 40% чаще'},
+  damage_inf: {n: 'Урон оружия', cost: 1000, twice: 1, t: 60, packs: ['red', 'green', 'black', 'blue', 'yellow', 'space'], need: ['damage6', 'space'], open: [], icon: 'umag', note: 'Каждый уровень даёт ещё 40% урона. Уровней сколько угодно'},
   automation2: {n: 'Автоматизация 2', cost: 40, t: 15, packs: ['red', 'green'], need: ['automation', 'steel', 'green'], open: ['assembler2']},
   smelting: {n: 'Улучшенная плавка', cost: 75, t: 30, packs: ['red', 'green'], need: ['steel', 'green'], open: ['steel_furnace']},
   power: {n: 'Дальние линии', cost: 120, t: 30, packs: ['red', 'green'], need: ['steel', 'green'], open: ['medium_pole', 'big_pole']},
@@ -303,4 +324,6 @@ const GOALS = [
   ['Запустите атомный реактор', () => S.ents.some(e => e.type === 'reactor' && e.on)],
   ['Получите ток от паровой турбины', () => S.ents.some(e => e.type === 'turbine' && e.load > .02)],
   ['Поставьте маяк с модулями', () => S.ents.some(e => e.type === 'beacon' && e.on && e.mods)],
+  ['Сделайте 10 военных колб', () => S.made.black >= 10],
+  ['Поставьте лазерную турель и подведите ток', () => S.ents.some(e => e.type === 'laser' && e.on)],
 ];

@@ -18,6 +18,8 @@ const SOUNDS = {          // [что, параметры]: noise — шум че
   win: [392, 523, 659, 784, 1047, 1319].map((f, i) => ['tone', {t: i * .17, f: [f, f], d: .6, v: .24, w: 'triangle'}]),
   gun: [['noise', {f: [3200, 500], q: .7, d: .07, v: .55}], ['tone', {f: [380, 110], d: .06, v: .35, w: 'square'}]],
   acid: [['noise', {f: [700, 1900], q: 5, d: .26, v: .5}]],
+  laser: [['tone', {f: [1500, 420], d: .13, v: .16, w: 'sawtooth'}]],
+  blast: [['noise', {f: [1800, 180], q: .5, d: .2, v: .8}], ['tone', {f: [220, 60], d: .14, v: .4, w: 'square'}]],
   nade: [['noise', {f: [600, 1500], q: 2, d: .2, v: .25}]],
   boom: [['noise', {f: [1500, 120], q: .5, d: .75, v: 1}], ['tone', {f: [190, 45], d: .5, v: .7}]],
   goo: [['noise', {f: [1300, 260], q: 3, d: .2, v: .6}], ['tone', {f: [300, 120], d: .15, v: .25, w: 'sawtooth'}]],
@@ -26,7 +28,7 @@ const SOUNDS = {          // [что, параметры]: noise — шум че
   alarm: [0, .22, .44].map(t => ['tone', {t, f: [880, 660], d: .17, v: .22, w: 'square'}]),
   dead: [440, 349, 262, 175].map((f, i) => ['tone', {t: i * .2, f: [f, f * .97], d: .4, v: .3, w: 'triangle'}]),
 };
-const PAUSE = {gun: .06, hit: .15, goo: .05, acid: .12, boom: .08, craft: .12, tap: .03, place: .04, remove: .04, no: .3, alarm: 9, ouch: .15};      // не чаще, секунды
+const PAUSE = {gun: .06, laser: .07, hit: .15, goo: .05, acid: .12, boom: .08, craft: .12, tap: .03, place: .04, remove: .04, no: .3, alarm: 9, ouch: .15};      // не чаще, секунды
 const VOL = [0, .25, .6, 1], VOLN = ['Выкл', 'Тихо', 'Средне', 'Громко'];
 const snd = {ac: null, out: null, noise: null, loops: {}, last: {}, live: 0, vol: 2};
 try { const v = localStorage.getItem('fabrio-sound'); if (v !== null && VOL[+v] !== undefined) snd.vol = +v; } catch {}
@@ -113,5 +115,5 @@ addEventListener('click', e => { if (e.target.closest?.('button')) play('tap'); 
 document.addEventListener('visibilitychange', () => { if (!snd.ac) return; if (document.hidden) snd.ac.suspend()?.catch?.(() => {}); else wakeSound(); });
 events.sfx = (n, x, y, w) => play(n, x, y, w > 2 ? 1.2 : 1);
 const also = (n, f) => { const was = events[n]; events[n] = (...a) => { was(...a); f(...a); }; };
-also('shot', (x, y, c, d, k) => play(k, x, y, k === 'gun' ? .6 : 1));
+also('shot', (x, y, c, d, k) => k !== 'pellet' && play(k, x, y, k === 'gun' ? .6 : 1));
 also('boom', (x, y, r, k) => play(k === 'goo' ? 'goo' : 'boom', x, y, Math.min(1.3, .5 + r * .25)));

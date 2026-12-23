@@ -289,7 +289,7 @@ function room(e, i, hand) {      // сколько предмета i приме
   if (KD(e.type) === 'chest') {
     let used = 0; for (const q in e.inv) used += Math.ceil(e.inv[q] / ITEMS[q].stack);
     const st = ITEMS[i].stack, n = e.inv[i] || 0;
-    return (b.slots - used) * st + (Math.ceil(n / st) * st - n);
+    return Math.max(0, (hand ? b.slots : Math.min(b.slots, e.lim ?? b.slots)) - used) * st + (Math.ceil(n / st) * st - n);      // ограничение не касается рук
   }
   let r = 0;
   if (b.burner && FUEL(i)) r = slotRoom(e.fuel, i, hand ? 50 : 5);
@@ -334,10 +334,11 @@ function laneFor(b, d, far) {    // полоса при укладке в нап
   if (d === left) return far ? 0 : 1; if (d === right) return far ? 1 : 0; return 1;
 }
 // b.outs — куда уходят предметы: {to, side}; side < 0 значит прямо, иначе полоса, на которую попадаем сбоку
-function tickSeg(b, v, alt) {
-  const outs = b.outs || [], len = b.len || 1;
+// У разделителя own: po — главный выход, pi — главный вход, flt — предмет, который идёт только на главный выход
+function tickSeg(b, v, alt, own) {
+  const outs = b.outs || [], len = b.len || 1, sp = own && own.sub ? own : null, first = sp && sp.pi !== undefined && b !== sp.sub[sp.pi] ? sp.sub[sp.pi] : null;
   for (let s = 0; s < 2; s++) {
-    const l = b.l[s];
+    const l = b.l[s], wait = first && first.l[s].length && first.l[s][0].p > .6;
     for (let k = 0; k < l.length; k++) {
       const o = l[k]; if (o.t === S.t) continue;
       let max = len - .125;
@@ -345,9 +346,10 @@ function tickSeg(b, v, alt) {
       else if (outs.length) { max = 0; for (const q of outs) { const t = q.to.l[s]; max = Math.max(max, q.side < 0 && t.length ? t[t.length - 1].p + len - .25 : 99); } }
       const p = Math.max(o.p, Math.min(o.p + v, max));
       if (p >= len && !k && outs.length) {
-        const f = alt && outs.length > 1 ? alt[s] : 0; let done = false;
+        const f = sp && sp.po !== undefined ? Math.max(0, outs.findIndex(q => q.sub === sp.po)) : alt && outs.length > 1 ? alt[s] : 0; let done = false;
         for (let i = 0; i < outs.length && !done; i++) {
           const j = (f + i) % outs.length, q = outs[j];
+          if (wait || (sp && sp.flt && (o.i === sp.flt) !== (q.sub === (sp.po || 0)))) continue;
           if (q.side < 0 ? beltPut(q.to, s, p - len, o.i, S.t) : beltPut(q.to, q.side, .5, o.i, S.t)) { done = true; if (alt) alt[s] = (j + 1) % outs.length; }
         }
         if (done) { l.shift(); k--; continue; }
@@ -376,7 +378,7 @@ function rebuild() {
     e.from = e.d;
     if (e.sub) {
       const outs = [];
-      e.sub.forEach((s, i) => { const [a, b] = rot(e.type, i, 0, e.d), t = {outs}; link(t, e.x + a + DX[e.d], e.y + b + DY[e.d], e.d); s.outs = outs; s.len = 1; });
+      e.sub.forEach((s, i) => { const [a, b] = rot(e.type, i, 0, e.d), t = {outs}; const n = outs.length; link(t, e.x + a + DX[e.d], e.y + b + DY[e.d], e.d); if (outs[n]) outs[n].sub = i; s.outs = outs; s.len = 1; });
       continue;
     }
     e.outs = []; e.len = 1;
@@ -395,7 +397,7 @@ function rebuild() {
     while (st.length) {
       const [s, o] = st[st.length - 1], next = seen.has(s) ? null : s.outs.find(q => !seen.has(q.to) && !open.has(q.to));
       if (next) { st.push([next.to, next.own || next.to]); open.add(next.to); continue; }
-      st.pop(); if (!seen.has(s)) { seen.add(s); laneOrder.push([s, BUILD[o.type].v * DT, o.alt]); }
+      st.pop(); if (!seen.has(s)) { seen.add(s); laneOrder.push([s, BUILD[o.type].v * DT, o.alt, o]); }
     }
   }
   railRebuild(); robotRebuild(); heatRebuild(); beaconRebuild();
@@ -633,7 +635,7 @@ function tickInserter(e) {
 function tick() {
   if (dirty) rebuild();
   S.t++;
-  for (const [s, v, alt] of laneOrder) tickSeg(s, v, alt);
+  for (const [s, v, alt, own] of laneOrder) tickSeg(s, v, alt, own);
   for (const e of S.ents) {
     if (BUILD[e.type].electric) e.use = 0;
     switch (KD(e.type)) {
@@ -665,7 +667,7 @@ function newGame(seed) {
   S = {seed: seed ?? Math.floor(Math.random() * 1e9), t: 0, ents: [], wires: [], inv: {burner_drill: 1, furnace: 1, iron_plate: 8, wood: 2}, made: {}, auto: {}, queue: [], mined: new Map(), wells: new Map(), goal: 0, tech: {}, rq: [], rp: {}, mode: S?.mode || 1, wreck: true, lv: {}, cam: {x: 0, y: 0, z: 34}};
   nestGrid = new Map(); resetWorld(); warInit({}); trainInit({}); robotInit({}); S.ground = new Map(); S.me = {...freeSpot(.5, .5), fx: 0, fy: 1};
 }
-const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt', 'hp', 'ammo', 'rounds', 'rk', 'fl', 'mods', 'bonus', 'parts', 'charge', 'con', 'no', 'bag', 'req', 'mark', 'out2', 'cell', 'sat', 'auto', 'temp', 'near'];
+const KEEP = ['type', 'x', 'y', 'd', 'fuel', 'burn', 'prog', 'in', 'out', 'rec', 'inp', 'hold', 'a', 'cur', 'inv', 'st', 'io', 'alt', 'hp', 'ammo', 'rounds', 'rk', 'fl', 'mods', 'bonus', 'parts', 'charge', 'con', 'no', 'bag', 'req', 'mark', 'out2', 'cell', 'sat', 'auto', 'temp', 'near', 'po', 'pi', 'flt', 'lim'];
 function packEnt(e) {
   const o = {}; for (const k of KEEP) if (e[k] !== undefined && e[k] !== null) o[k] = typeof e[k] === 'number' ? Math.round(e[k] * 1e3) / 1e3 : e[k];
   const ls = segsOf(e).flatMap(s => s.l); if (ls.some(l => l.length)) o.l = ls.map(l => l.map(q => [q.i, Math.round(q.p * 1e3) / 1e3]));

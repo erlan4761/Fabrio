@@ -5,13 +5,15 @@ const FOES = [
   {n: 'Малый жук', hp: 15, dmg: 7, v: 6, cost: 4, r: .32, arm: [0, 0]}, {n: 'Средний жук', hp: 75, dmg: 15, v: 7.2, cost: 20, r: .48, arm: [4, .1]},
   {n: 'Большой жук', hp: 375, dmg: 30, v: 6.9, cost: 80, r: .7, arm: [8, .1]}, {n: 'Гигантский жук', hp: 3000, dmg: 90, v: 7.5, cost: 400, r: 1, arm: [12, .1]},
   {n: 'Малый плевун', hp: 10, dmg: 12, v: 5.5, cost: 4, r: .32, arm: [0, 0], range: 11}, {n: 'Средний плевун', hp: 50, dmg: 24, v: 5, cost: 12, r: .48, arm: [0, 0], range: 12},
-  {n: 'Большой плевун', hp: 200, dmg: 36, v: 4.5, cost: 30, r: .7, arm: [0, 0], range: 13},
+  {n: 'Большой плевун', hp: 200, dmg: 36, v: 4.5, cost: 30, r: .7, arm: [0, 0], range: 13}, {n: 'Гигантский плевун', hp: 1500, dmg: 60, v: 4.5, cost: 200, r: 1, arm: [0, 0], range: 14},
 ];
-const NEST = {hive: {hp: 350, size: 3, arm: [2, .15]}, worm: {hp: 200, size: 2, arm: [0, 0], range: 16, dmg: 20}};
-const AMMO = {mag: 5, pmag: 8}, MAGSIZE = 10, GUNS = {smg: {rate: 10, range: 18}, pistol: {rate: 4, range: 15}};
+const NEST = {hive: {hp: 350, size: 3, arm: [2, .15]}, worm: {hp: 200, size: 2, arm: [0, 0], range: 16, dmg: 20}, worm2: {hp: 500, size: 2, arm: [5, 0], range: 19, dmg: 28}, worm3: {hp: 1500, size: 2, arm: [10, 0], range: 24, dmg: 42}, worm4: {hp: 3000, size: 2, arm: [10, 0], range: 30, dmg: 56}};
+const AMMO = {umag: 24, pmag: 8, mag: 5}, SHELLS = {pshell: [18, 12], shell: [12, 8]}, MAGSIZE = 10;      // дробь: сколько дробин и урон каждой
+const GUNS = {smg: {rate: 10, range: 18}, combat_shotgun: {rate: 2, range: 15, shot: 1.5}, shotgun: {rate: 1.5, range: 15, shot: 1}, pistol: {rate: 4, range: 15}};
+const gain = (k, l) => l.reduce((a, v, i) => a + (S.tech[k + (i + 1)] ? v : 0), 1), dmgUp = () => gain('damage', [.1, .1, .2, .2, .2, .4]) + .4 * levelOf('damage_inf'), rateUp = () => gain('rate', [.1, .2, .2, .3, .3, .4]);
 const ARMOR = {heavy_armor: [6, .3], light_armor: [3, .2]};
 const POLLUTE = {burner_drill: 12, drill: 10, furnace: 2, steel_furnace: 4, boiler: 30, assembler: 4, assembler2: 3, pumpjack: 10, refinery: 6, chem: 4, electric_furnace: 1, assembler3: 2, centrifuge: 4};   // в минуту
-const MAXHP = {burner_drill: 150, drill: 300, furnace: 200, steel_furnace: 300, assembler: 300, assembler2: 350, chest: 100, iron_chest: 200, steel_chest: 350, boiler: 200, engine: 400, turret: 400, wall: 350, splitter: 170, fast_splitter: 180, big_pole: 150, lab: 150, pump: 150, inserter: 150, pumpjack: 200, refinery: 350, chem: 300, tank: 500, electric_furnace: 350, assembler3: 400, silo: 5000, station: 250, roboport: 500, reactor: 500, beacon: 200, radar: 250, centrifuge: 350, heat_pipe: 200, exchanger: 200, turbine: 300, provider: 350, storage: 350, requester: 350, solar: 200, accumulator: 150};
+const MAXHP = {burner_drill: 150, drill: 300, furnace: 200, steel_furnace: 300, assembler: 300, assembler2: 350, chest: 100, iron_chest: 200, steel_chest: 350, boiler: 200, engine: 400, turret: 400, laser: 1000, wall: 350, splitter: 170, fast_splitter: 180, big_pole: 150, lab: 150, pump: 150, inserter: 150, pumpjack: 200, refinery: 350, chem: 300, tank: 500, electric_furnace: 350, assembler3: 400, silo: 5000, station: 250, roboport: 500, reactor: 500, beacon: 200, radar: 250, centrifuge: 350, heat_pipe: 200, exchanger: 200, turbine: 300, provider: 350, storage: 350, requester: 350, solar: 200, accumulator: 150};
 const maxHp = e => MAXHP[e.type] || 100, HP = 250, SAFE = 130, NCELL = 64;
 Object.assign(events, {shot() {}, boom() {}, lost() {}, hurt() {}, died() {}, found() {}});
 let nestGrid = new Map(), alive = [];
@@ -20,14 +22,14 @@ const unK = k => [Math.floor(k / 4194304) - 1e6, k % 4194304 - 1e6];
 function warInit(o) {      // поля, которых нет в старых сохранениях, получают начальные значения
   S.war = o.war ?? true; S.hp = o.hp ?? HP; S.evo = o.evo || 0; S.kills = o.kills || 0; S.hives = o.hives || 0; S.calm = 99;
   S.pol = new Map(o.pol || []); S.seen = new Set(o.seen || []); S.ncells = new Set(o.ncells || []);
-  S.nests = o.nests || []; S.foes = o.foes || []; S.wait = o.wait || []; S.raid = o.raid || 0; S.corpses = o.corpses || []; S.mag = o.mag || null;
+  S.nests = o.nests || []; S.foes = o.foes || []; S.wait = o.wait || []; S.raid = o.raid || 0; S.corpses = o.corpses || []; S.mag = o.mag || null; S.shell = o.shell || null; S.gun = o.gun || null; S.exp = o.exp ?? 2400;
   if (o.hp === undefined) { S.inv.pistol = 1; S.inv.mag = (S.inv.mag || 0) + 10; }
   nestGrid = new Map(); for (const n of S.nests) nestTiles(n, true);
 }
-const warSave = () => ({war: S.war, hp: Math.round(S.hp), evo: S.evo, kills: S.kills, hives: S.hives, mag: S.mag, raid: Math.round(S.raid), wait: S.wait, corpses: S.corpses,
+const warSave = () => ({war: S.war, hp: Math.round(S.hp), evo: S.evo, kills: S.kills, hives: S.hives, mag: S.mag, shell: S.shell, gun: S.gun, exp: Math.round(S.exp), raid: Math.round(S.raid), wait: S.wait, corpses: S.corpses,
   pol: [...S.pol].map(([k, v]) => [k, Math.round(v * 10) / 10]), seen: [...S.seen], ncells: [...S.ncells],
   nests: S.nests.map(({k, x, y, hp, ab}) => ({k, x, y, hp: Math.round(hp), ab: Math.round(ab || 0)})),
-  foes: S.foes.map(({k, x, y, hp, m, hx, hy, path}) => ({k, x: +x.toFixed(2), y: +y.toFixed(2), hp: Math.round(hp), m, hx, hy, path}))});
+  foes: S.foes.map(({k, x, y, hp, m, hx, hy, path, to, cap}) => ({to, cap, k, x: +x.toFixed(2), y: +y.toFixed(2), hp: Math.round(hp), m, hx, hy, path}))});
 
 // ---------- загрязнение ----------
 const polKey = (x, y) => K(Math.floor(x / CH), Math.floor(y / CH));
@@ -65,7 +67,27 @@ function settle(a, b) {          // заселить клетку карты, е
   if (d < SAFE || hash(a, b, 103) > Math.min(.75, .35 + d / 1500)) return;
   if (S.ents.some(e => Math.hypot(e.x - x, e.y - y) < 45)) return;
   const n = 1 + Math.floor(hash(a, b, 104) * 2.5 + d / 400), w = Math.floor(hash(a, b, 105) * 3);
-  for (let i = 0; i < n + w; i++) for (let q = 0; q < 6; q++) { const t = hash(a * 31 + i, b * 17 + q, 106) * 6.283, r = i ? 4 + hash(a + i, b + q, 107) * 6 : q * 2; if (addNest(i < n ? 'hive' : 'worm', Math.round(x + Math.cos(t) * r), Math.round(y + Math.sin(t) * r))) break; }
+  for (let i = 0; i < n + w; i++) for (let q = 0; q < 6; q++) { const t = hash(a * 31 + i, b * 17 + q, 106) * 6.283, r = i ? 4 + hash(a + i, b + q, 107) * 6 : q * 2; if (addNest(i < n ? 'hive' : wormKind(hash(a + i, b, 108), d), Math.round(x + Math.cos(t) * r), Math.round(y + Math.sin(t) * r))) break; }
+}
+// Чем дальше развились жуки и чем дальше гнездо от старта, тем крупнее черви
+function wormKind(r, d) { const e = S.evo + Math.max(0, d - 400) / 2500; return e > .9 && r < .4 ? 'worm4' : e > .5 && r < .6 ? 'worm3' : e > .3 && r < .8 ? 'worm2' : 'worm'; }
+// Жуки сами основывают новые гнёзда: отряд из 5–20 идёт на 3–5 участков от старого и превращается в гнёзда и червей
+function expand() {
+  if (--S.exp > 0) return; S.exp = (10 + 50 * (1 - S.evo) ** 2) * 60 * (.8 + Math.random() * .4);
+  const hives = S.nests.filter(n => n.k === 'hive'); if (!hives.length || S.foes.length > 80) return;
+  for (let q = 0; q < 40; q++) {
+    const h = hives[Math.floor(Math.random() * hives.length)], a = Math.random() * 6.283, r = CH * (3 + Math.random() * 2), x = Math.round(h.x + Math.cos(a) * r), y = Math.round(h.y + Math.sin(a) * r);
+    if (S.nests.some(n => Math.hypot(n.x - x, n.y - y) < CH) || S.ents.some(e => Math.hypot(e.x - x, e.y - y) < 45)) continue;
+    let wet = 0; for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) if (tile(x + (i - 4) * 4, y + (j - 4) * 4).water) wet++; if (wet > 12 || tile(x, y).water) continue;
+    const path = landPath(h.x + 1, h.y + 1, x, y); if (!path) continue;
+    const n = 5 + Math.floor(Math.random() * (1 + 15 * S.evo)); for (let i = 0; i < n; i++) Object.assign(spawn(pickFoe(), h, 'e'), {to: [x, y], cap: 2 + Math.ceil(n / 4), path: path.map(p => [p[0] + Math.random() * 3 - 1.5, p[1] + Math.random() * 3 - 1.5])});
+    return;
+  }
+}
+function foundNest(f) {      // дошёл до места: становится гнездом, червём или сторожем
+  const [x, y] = f.to, near = S.nests.filter(n => Math.hypot(n.x - x, n.y - y) < 16).length;
+  if (near < f.cap) for (let q = 0; q < 10; q++) { const a = Math.random() * 6.283, r = near || q ? 3 + Math.random() * 7 : 0; if (addNest(!near || Math.random() < .6 ? 'hive' : wormKind(Math.random(), Math.hypot(x, y)), Math.round(x + Math.cos(a) * r), Math.round(y + Math.sin(a) * r))) { f.dead = true; return; } }
+  f.m = 'i'; f.hx = x; f.hy = y; delete f.to;
 }
 function scout() {
   const {x, y} = S.me, a = Math.floor(x / NCELL), b = Math.floor(y / NCELL);
@@ -75,7 +97,7 @@ function scout() {
   for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) S.seen.add(K(p + i, q + j));
 }
 function pickFoe() {
-  const e = S.evo, over = (a, m) => e > a ? (e - a) * m : 0, w = [Math.max(.05, 1 - e * 1.6), over(.2, 2), over(.5, 2), over(.9, 5), e > .25 ? .25 : 0, over(.4, 1), over(.5, 1)];
+  const e = S.evo, over = (a, m) => e > a ? (e - a) * m : 0, w = [Math.max(.05, 1 - e * 1.6), over(.2, 2), over(.5, 2), over(.9, 5), e > .25 ? .25 : 0, over(.4, 1), over(.5, 1), over(.9, 3)];
   let r = Math.random() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < w.length; i++) if ((r -= w[i]) < 0) return i; return 0;
 }
 function spawn(k, n, m) {
@@ -141,7 +163,7 @@ function hitMe(d) {
   if (S.hp > 0) return;
   while (S.queue.length) cancelCraft(0);
   const inv = {}; for (const i in S.inv) if (S.inv[i] > 0) inv[i] = S.inv[i];
-  if (S.mag) { inv[S.mag.i] = (inv[S.mag.i] || 0); S.mag = null; }
+  if (S.mag) { inv[S.mag.i] = (inv[S.mag.i] || 0); S.mag = null; } S.shell = null;
   S.corpses.push({x: S.me.x, y: S.me.y, inv}); S.inv = {pistol: 1, mag: 10}; S.hp = HP;
   Object.assign(S.me, freeSpot(.5, .5)); for (const f of S.foes) { f.tg = null; f.mad = 0; } events.died();
 }
@@ -151,15 +173,28 @@ function nearestFoe(x, y, r) {
   if (!b) for (const n of S.nests) { const [p, q] = mid(n), d = Math.hypot(p - x, q - y) - NEST[n.k].size / 2; if (d < bd) { bd = d; b = n; } }
   return b;
 }
-const gun = () => Object.keys(GUNS).find(i => S.inv[i] > 0);
+// Оружие: выбранное игроком, а если к нему нет патронов, то первое, к которому они есть
+const loads = g => GUNS[g].shot ? SHELLS : AMMO, slotFor = g => GUNS[g].shot ? 'shell' : 'mag', ammoFor = g => Object.keys(loads(g)).find(i => S.inv[i] > 0) || (S[slotFor(g)]?.n ? S[slotFor(g)].i : null);
+const guns = () => Object.keys(GUNS).filter(i => S.inv[i] > 0);
+function gun() { const l = guns(), a = l.includes(S.gun) ? S.gun : l[0]; return a && !ammoFor(a) && l.find(ammoFor) || a; }
+function nextGun() { const l = guns(); if (l.length) S.gun = l[(l.indexOf(gun()) + 1) % l.length]; return S.gun; }
 let gunCd = 0;
 function shoot(dt) {             // вызывается, пока нажата кнопка огня
-  gunCd -= dt; const g = gun(); if (!g) return 'Нет оружия';
-  const t = nearestFoe(S.me.x, S.me.y, GUNS[g].range); if (!t) return 'Рядом нет врагов';
+  gunCd -= dt; const g = gun(); if (!g) return 'Нет оружия'; const G = GUNS[g], m = slotFor(g);
+  const t = nearestFoe(S.me.x, S.me.y, G.range); if (!t) return 'Рядом нет врагов';
   const [x, y] = mid(t), l = Math.hypot(x - S.me.x, y - S.me.y) || 1; S.me.fx = (x - S.me.x) / l; S.me.fy = (y - S.me.y) / l;
   if (gunCd > 0) return null;
-  if (!S.mag || !S.mag.n) { const i = S.inv.pmag > 0 ? 'pmag' : S.inv.mag > 0 ? 'mag' : null; if (!i) return 'Кончились патроны'; S.inv[i]--; S.mag = {i, n: MAGSIZE}; }
-  S.mag.n--; gunCd = Math.max(gunCd, -dt) + 1 / GUNS[g].rate; events.shot(S.me.x + S.me.fx * .5, S.me.y - .45, x, y, 'gun'); hitFoe(t, AMMO[S.mag.i]); return null;
+  if (!S[m] || !S[m].n) { const i = Object.keys(loads(g)).find(i => S.inv[i] > 0); if (!i) return 'Кончились патроны'; S.inv[i]--; S[m] = {i, n: MAGSIZE}; }
+  S[m].n--; gunCd = Math.max(gunCd, -dt) + 1 / G.rate / rateUp();
+  if (G.shot) scatter(Math.atan2(y - S.me.y, x - S.me.x), G, SHELLS[S[m].i]); else { events.shot(S.me.x + S.me.fx * .5, S.me.y - .45, x, y, 'gun'); hitFoe(t, AMMO[S[m].i] * dmgUp()); } return null;
+}
+function scatter(a, G, [n, dmg]) {      // каждая дробина летит по своему лучу до первого врага
+  const {x, y} = S.me, d = dmg * G.shot * dmgUp(); events.sfx('blast');
+  for (let q = 0; q < n; q++) {
+    const b = a + (q / (n - 1) - .5) * .5 + (Math.random() - .5) * .06, u = Math.cos(b), v = Math.sin(b); let best = null, bl = G.range + 1;
+    for (const o of [...S.foes, ...S.nests]) { if (o.dead) continue; const [p, w] = mid(o), R = o.k in NEST ? NEST[o.k].size / 2 : FOES[o.k].r, f = (p - x) * u + (w - y) * v - R * .5; if (f > -1 && f < bl && Math.abs((p - x) * v - (w - y) * u) < R + .1) { bl = f; best = o; } }
+    if (q % 2 === 0) events.shot(x + u * .5, y - .4 + v * .5, x + u * bl, y + v * bl, 'pellet'); if (best) hitFoe(best, d);
+  }
 }
 function grenade() {
   const t = nearestFoe(S.me.x, S.me.y, 15); if (!(S.inv.grenade > 0)) return 'Нет гранат'; if (!t) return 'Рядом нет врагов';
@@ -172,19 +207,25 @@ function tickTurret(e) {
   if (!e.rounds) { if (!e.ammo || !e.ammo.n) { e.stat = 'power'; e.rk = null; return; } e.rk = e.ammo.i; e.rounds = MAGSIZE; if (!--e.ammo.n) e.ammo = null; }
   if (!e.tg || e.tg.dead) return;
   const [x, y] = mid(e.tg); e.aim = Math.atan2(y - e.y - 1, x - e.x - 1);
-  if (e.cd <= 0) { e.cd = .1; e.rounds--; events.shot(e.x + 1 + Math.cos(e.aim) * .9, e.y + .8 + Math.sin(e.aim) * .9, x, y, 'gun'); hitFoe(e.tg, AMMO[e.rk]); }
+  if (e.cd <= 0) { e.cd = Math.max(e.cd, -DT) + .1 / rateUp(); e.rounds--; events.shot(e.x + 1 + Math.cos(e.aim) * .9, e.y + .8 + Math.sin(e.aim) * .9, x, y, 'gun'); hitFoe(e.tg, AMMO[e.rk] * dmgUp() ** 2); }      // турелям наука прибавляет дважды, как в Factorio
+}
+function tickLaser(e) {      // 800 кДж на выстрел, без цели почти не ест
+  if ((S.t + e.x) % 6 === 0 || (e.tg && e.tg.dead)) e.tg = nearestFoe(e.x + 1, e.y + 1, 24);
+  const aim = e.tg && !e.tg.dead, v = e.net ? e.net.sat : 0; e.use = (aim ? 1200 : 24) * DT; e.on = v > 0; e.stat = v ? '' : 'power'; e.cd = Math.max(0, (e.cd || 0) - DT * v); if (!v || !aim) return;
+  const [x, y] = mid(e.tg); e.aim = Math.atan2(y - e.y - 1, x - e.x - 1);
+  if (e.cd <= 0) { e.cd = 1 / 1.5; events.shot(e.x + 1 + Math.cos(e.aim) * .7, e.y + .7 + Math.sin(e.aim) * .7, x, y, 'laser'); hitFoe(e.tg, 20, true); }
 }
 
 // ---------- жуки ----------
 const distEnt = (f, e) => Math.hypot(Math.max(e.x - f.x, 0, f.x - e.x - e.w), Math.max(e.y - f.y, 0, f.y - e.y - e.h));
 function think(f) {              // выбор цели, несколько раз в секунду
   const m = Math.hypot(S.me.x - f.x, S.me.y - f.y), home = Math.hypot(S.me.x - f.hx, S.me.y - f.hy);
-  if (m < (f.mad > 0 ? 40 : 14) && (f.m === 'a' || home < 45)) { f.tg = S.me; return; }
+  if (m < (f.mad > 0 ? 40 : 14) && (f.m !== 'i' || home < 45)) { f.tg = S.me; return; }
   if (f.tg === S.me) f.tg = null;
-  if (f.m === 'i') return;
+  if (f.m !== 'a') return;
   if (f.tg && !f.tg.dead) return; f.tg = null;
   let b = null, bd = f.path && f.path.length > 1 ? 14 : 30;
-  for (const e of S.ents) { if (e.type === 'rail') continue; const mil = e.type === 'turret'; if (!mil && f.path && f.path.length > 1) continue; const d = distEnt(f, e) - (mil ? 10 : POLLUTE[e.type] ? 5 : 0); if (d < bd) { bd = d; b = e; } }
+  for (const e of S.ents) { if (e.type === 'rail') continue; const mil = /^(turret|laser)$/.test(e.type); if (!mil && f.path && f.path.length > 1) continue; const d = distEnt(f, e) - (mil ? 10 : POLLUTE[e.type] ? 5 : 0); if (d < bd) { bd = d; b = e; } }
   f.tg = b;
   if (!b && !(f.path && f.path.length)) f.idle = (f.idle || 0) + 1;      // цель пропала: ищем новую или уходим
   if (f.idle > 3) { f.idle = 0; let t = null, d0 = 200; for (const e of S.ents) if (POLLUTE[e.type]) { const d = distEnt(f, e); if (d < d0) { d0 = d; t = e; } } f.path = t && landPath(f.x, f.y, t.x, t.y); if (!f.path) f.dead = true; }
@@ -202,6 +243,7 @@ function tickFoe(f) {
     }
     gx = me ? t.x : Math.max(t.x, Math.min(f.x, t.x + t.w)); gy = me ? t.y : Math.max(t.y, Math.min(f.y, t.y + t.h));
   } else if (f.path && f.path.length) { [gx, gy] = f.path[0]; if (Math.hypot(gx - f.x, gy - f.y) < 1.5) { f.path = f.path.slice(1); return; } }
+  else if (f.m === 'e') return foundNest(f);
   else if (f.m === 'i' && Math.hypot(f.hx - f.x, f.hy - f.y) > 7) { gx = f.hx; gy = f.hy; } else { f.go = false; return; }
   const a = Math.atan2(gy - f.y, gx - f.x), st = F.v * DT; f.go = true; f.side = f.side || (Math.random() < .5 ? 1 : -1);
   for (const o of [0, .6, 1.2, 1.7, -.6, -1.2, -1.7, 2.4]) {
@@ -217,10 +259,10 @@ function tickNests() {
   for (const n of S.nests) {
     const [x, y] = mid(n), d = Math.hypot(S.me.x - x, S.me.y - y);
     if (n.hp < NEST[n.k].hp) n.hp = Math.min(NEST[n.k].hp, n.hp + 1.2 / 5);
-    if (n.k === 'worm') {
-      n.cd = (n.cd || 0) - .2; if (n.cd > 0) continue; let t = d < NEST.worm.range ? S.me : null;
-      if (!t) for (const e of S.ents) if (e.type !== 'rail' && distEnt({x, y}, e) < NEST.worm.range) { t = e; break; }
-      if (t) { const p = t === S.me ? t.x : t.x + t.w / 2, q = t === S.me ? t.y : t.y + t.h / 2; n.a = Math.atan2(q - y, p - x); n.cd = 2; events.shot(x, y - .8, p, q, 'acid'); if (t === S.me) hitMe(NEST.worm.dmg); else hitEnt(t, NEST.worm.dmg); }
+    if (n.k !== 'hive') {
+      n.cd = (n.cd || 0) - .2; if (n.cd > 0) continue; let t = d < NEST[n.k].range ? S.me : null;
+      if (!t) for (const e of S.ents) if (e.type !== 'rail' && distEnt({x, y}, e) < NEST[n.k].range) { t = e; break; }
+      if (t) { const p = t === S.me ? t.x : t.x + t.w / 2, q = t === S.me ? t.y : t.y + t.h / 2; n.a = Math.atan2(q - y, p - x); n.cd = 2; events.shot(x, y - .8, p, q, 'acid'); if (t === S.me) hitMe(NEST[n.k].dmg); else hitEnt(t, NEST[n.k].dmg); }
     } else if (d < 50) {
       n.cd = (n.cd ?? 1) - .2; if (n.cd > 0) continue; n.cd = 6 - 3.5 * S.evo;
       if (S.foes.length < 120 && S.foes.filter(f => f.m === 'i' && f.hx === x && f.hy === y).length < 5) spawn(pickFoe(), n, 'i');
@@ -230,10 +272,11 @@ function tickNests() {
 function tickWar() {
   if (S.t % 30 === 0) { tickPollution(); scout(); }
   if (S.t % 32 === 0) spreadPollution();
-  for (const e of S.ents) if (e.type === 'turret') tickTurret(e);
+  for (const e of S.ents) if (e.type === 'turret') tickTurret(e); else if (e.type === 'laser') tickLaser(e);
   S.calm += DT; if (S.calm > 10 && S.hp < HP) S.hp = Math.min(HP, S.hp + 9 * DT);
   for (let i = S.corpses.length - 1; i >= 0; i--) { const c = S.corpses[i]; if (Math.hypot(c.x - S.me.x, c.y - S.me.y) < 1.6) { S.corpses.splice(i, 1); for (const q in c.inv) give(q, c.inv[q]); events.found(); } }
   if (!S.war) return;
+  if (S.t % 30 === 0) expand();
   if (S.t % 32 === 0) feedNests();
   if (S.raid > 0 && (S.raid -= DT) <= 0) launch();
   if (S.t % 6 === 0) tickNests();
