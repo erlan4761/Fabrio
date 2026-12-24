@@ -69,8 +69,9 @@ function logicPage(e) {
   return ['Число', `<div class="lgv">${row ? img(row[0]) : ''}<strong>${v === '-' ? '−0' : sgn(v)}</strong></div><div class="lgk three">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '±', '0', '⌫'].map(d => `<button data-lg="d|${d}">${d}</button>`).join('')}</div><div class="row"><button data-lg="z" class="go">Готово</button>${row ? '<button data-lg="q">Убрать сигнал</button>' : '<button data-lg="g">Взять сигнал вместо числа</button>'}</div>`];
 }
 function openNum(v) { ui.lg.v = String(typeof v === 'number' ? v : 0); ui.lg.fresh = 1; ui.page = 'lgn'; }
+const LOOKS = ['s', 'b', 'c', 'n', 'g', 'o', 'd', 'w'];      // только листают страницы, постройку не меняют
 function logicClick(s, e) {
-  const [k, a, b] = s.split('|'), c = ccOf(e), q = ui.lg || {}, go = (p, f) => { ui.lg = {p, f}; $('body').scrollTop = 0; }, done = () => { ui.page = ''; $('body').scrollTop = 0; };
+  const [k, a, b] = s.split('|'), look = LOOKS.includes(k), c = look ? e.cc || {} : ccOf(e), q = ui.lg || {}, go = (p, f) => { ui.lg = {p, f}; $('body').scrollTop = 0; }, done = () => { ui.page = ''; $('body').scrollTop = 0; };
   if (k === 's') { go(a, b); ui.page = 'lgs'; }
   else if (k === 'b') { const f = b || 'b'; go(a, f); const v = partOf(e, a)[f]; if (typeof v === 'number' || v === undefined && f === 'b') openNum(v); else ui.page = 'lgs'; }
   else if (k === 'c') { go('c', +a); openNum(c.l[+a][1]); }
@@ -82,8 +83,8 @@ function logicClick(s, e) {
   else if (k === 'z') { const n = whole(+q.v || 0); if (q.p === 'c') c.l[q.f][1] = n; else partOf(e, q.p, true)[q.f] = n; done(); }
   else if (k === 'q') { c.l.splice(q.f, 1); done(); } else if (k === 'x') delete c[a]; else if (k === 'v') c.tone = a; else if (k === 'r') { if (+a) c.read = +a; else delete c.read; }
   else if (k === 't') { if (a === 'pw') { e.pw = e.pw ? 0 : 1; play('set'); } else if (c[a]) delete c[a]; else c[a] = 1; }
-  else if (k === 'w') ui.page = 'lgt'; else if (k === 'y') { const t = $('say').value.trim(); if (t) c.say = t; else delete c.say; done(); }
-  e.lnok = undefined; if (!Object.keys(c).length) delete e.cc; dirty = true;
+  else if (k === 'w') ui.page = 'lgt'; else if (k === 'y') { const t = said('say').trim(); if (t) c.say = t; else delete c.say; done(); }
+  if (look) return; e.lnok = undefined; if (!Object.keys(c).length) delete e.cc; dirty = true;
 }
 
 // ---------- динамики ----------

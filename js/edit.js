@@ -1,11 +1,11 @@
 'use strict';
 // Действия игрока с постройками: с записью для отмены и с копированием рецепта. Без рисования и интерфейса.
-const hist = {of: null, list: [], open: false};      // list: шаги; в шаге всё, что сделано одним движением пальца
+// S.past: {list: шаги; в шаге всё, что сделано одним движением пальца, open: шаг ещё не закончен}
 const ATONCE = 50;
-function undoSteps() { if (hist.of !== S) { hist.of = S; hist.list = []; hist.open = false; } return hist.list; }
-const newStep = () => { hist.open = false; };
+const pastOf = () => S.past || (S.past = {list: [], open: false}), undoSteps = () => pastOf().list;
+function newStep() { pastOf().open = false; }
 function note(r) {
-  const l = undoSteps(); if (!hist.open) { l.push([]); hist.open = true; if (l.length > ATONCE) l.shift(); }
+  const h = pastOf(), l = h.list; if (!h.open) { l.push([]); h.open = true; if (l.length > ATONCE) l.shift(); }
   l[l.length - 1].push(r);
 }
 const at = (x, y) => [x + .5, y + .5], midOf = e => [e.x + e.w / 2, e.y + e.h / 2];

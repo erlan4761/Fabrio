@@ -24,11 +24,12 @@ function mapBar() {
   $('maplegend').hidden = !$('tools').hidden || !!ui.sheet;
   setHTML($('maplegend'), LEGEND.map(([c, n]) => `<span><i style="background:${c}"></i>${n}</span>`).join('') + (S.war ? `<span>Развитие жуков: ${Math.round(S.evo * 100)}%, убито ${S.kills}, гнёзд уничтожено ${S.hives}</span>` : ''));
 }
+function clearAims() { S.aims = []; }
 $('mapui').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !ui.map) return; const q = b.dataset;
   if (q.mp === 'x') return closeMap(); if (q.mp === 'in' || q.mp === 'out') zoomAt(W / 2, H / 2, S.cam.z * (q.mp === 'in' ? 1.6 : 1 / 1.6));
   else if (q.mp === 'me') { S.cam.x = S.me.x; S.cam.y = S.me.y; } else if (q.mp === 'plans') { if (ui.sheet === 'plans') closeSheet(); else openSheet('plans'); }
-  else if (q.mp === 'undo') undoLast(); else if (q.mp === 'unaim') S.aims = [];
+  else if (q.mp === 'undo') undoLast(); else if (q.mp === 'unaim') clearAims();
   else { const id = q.mp === 'aim' ? true : +q.spi, on = ui.aim !== id; setBuild(null); closeSheet(); ui.aim = on && id; if (on) toast(id === true ? 'Нажмите на карту, куда стрелять' : 'Нажмите на карту, куда идти'); }
   mapBar();
 });

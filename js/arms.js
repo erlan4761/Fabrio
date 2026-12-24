@@ -13,9 +13,9 @@ const steps = (k, l, each) => gain(k, l) + each * levelOf(k + '_inf');
 const boomUp = () => steps('explo', [.25, .2, .2, .2, .2, .4], .4), flameUp = () => steps('flame', [.2, .2, .2, .3, .3, .4], .2), laserUp = () => steps('beam', [.2, .2, .3, .4, .5, .7], .7), laserRate = () => gain('beamrate', [.1, .2, .3, .3, .4, .4, .5]);
 const petMax = () => 10 + [5, 5, 10, 10].reduce((a, v, i) => a + (S.tech['follow' + (i + 1)] ? v : 0), 0) + 10 * levelOf('follow_inf'), artyRange = m => m * (1 + .3 * levelOf('arty_range_inf'));
 
-function armsInit(o) { S.clouds = o.clouds || []; S.shots = o.shots || []; S.pets = (o.pets || []).map(p => ({...p, cd: 0})); S.aims = o.aims || []; S.cap = o.cap || null; S.pick = o.pick || {}; S.rkt = o.rkt || null; S.flame = o.flame || null; suitInit(o); }
+function armsInit(o) { angryAt = -1e9; S.clouds = o.clouds || []; S.shots = o.shots || []; S.pets = (o.pets || []).map(p => ({...p, cd: 0})); S.aims = o.aims || []; S.cap = o.cap || null; S.pick = o.pick || {}; S.rkt = o.rkt || null; S.flame = o.flame || null; suitInit(o); }
 const armsSave = () => ({...suitSave(), cap: S.cap, pick: S.pick, rkt: S.rkt, flame: S.flame, aims: S.aims, clouds: S.clouds.map(c => ({...c, x: +c.x.toFixed(1), y: +c.y.toFixed(1), t: +c.t.toFixed(1)})),
-  shots: S.shots.map(({k, i, x, y, tx, ty}) => ({k, i, x: +x.toFixed(1), y: +y.toFixed(1), tx: +tx.toFixed(1), ty: +ty.toFixed(1)})), pets: S.pets.map(({k, x, y, t, hp}) => ({k, x: +x.toFixed(1), y: +y.toFixed(1), t: +t.toFixed(1), hp}))});
+  shots: S.shots.map(({k, i, x, y, tx, ty}) => ({k, i, x: +x.toFixed(1), y: +y.toFixed(1), tx: +tx.toFixed(1), ty: +ty.toFixed(1)})), pets: S.pets.map(({k, x, y, t, hp, o}) => ({k, o, x: +x.toFixed(1), y: +y.toFixed(1), t: +t.toFixed(1), hp}))});
 
 // ---------- взрывы, огонь и облака ----------
 const every = f => { for (const o of [...S.foes, ...S.nests]) if (!o.dead) f(o, ...mid(o)); };
@@ -78,8 +78,8 @@ function nextCap() { const l = caps(); if (l.length) S.cap = l[(l.indexOf(capNow
 function throwCap() {
   const i = capNow(); if (!i) return 'Нет капсул'; if (i === 'grenade') return grenade(); if (i === 'zap_remote') return zap();
   if (PETS[i]) {
-    const P = PETS[i], {x, y} = S.me; if (P.follow && S.pets.filter(p => PETS[p.k].follow).length + P.n > petMax()) return 'Больше дронов за вами не полетит';
-    S.inv[i]--; for (let k = 0; k < P.n; k++) S.pets.push({k: i, x: x + Math.cos(k * 2.1) * 1.5 + S.me.fx * (P.follow ? 0 : 5), y: y + Math.sin(k * 2.1) * 1.5 + S.me.fy * (P.follow ? 0 : 5), t: P.life, hp: P.hp, cd: 0}); events.sfx('launch'); return null;
+    const P = PETS[i], {x, y} = S.me; if (P.follow && S.pets.filter(p => (p.o || 0) === who && PETS[p.k].follow).length + P.n > petMax()) return 'Больше дронов за вами не полетит';
+    S.inv[i]--; for (let k = 0; k < P.n; k++) S.pets.push({k: i, x: x + Math.cos(k * 2.1) * 1.5 + S.me.fx * (P.follow ? 0 : 5), y: y + Math.sin(k * 2.1) * 1.5 + S.me.fy * (P.follow ? 0 : 5), t: P.life, hp: P.hp, cd: 0, o: who || undefined}); events.sfx('launch'); return null;
   }
   const t = nearestFoe(S.me.x, S.me.y, i === 'cluster' ? 20 : 25); if (!t) return 'Рядом нет врагов'; const [x, y] = mid(t); S.inv[i]--; events.shot(S.me.x, S.me.y - .4, x, y, 'nade');
   if (i === 'cluster') for (let k = 0; k < 8; k++) { const a = k * .8, r = k ? 2 + (k % 3) * 1.6 : 0; blast(x + Math.cos(a) * r, y + Math.sin(a) * r, 6.5, 35 * boomUp()); }
@@ -89,7 +89,7 @@ function throwCap() {
 function tickPets() {
   let n = 0; for (const p of S.pets) {
     const P = PETS[p.k]; p.t -= DT; p.cd = Math.max(0, p.cd - DT); if (p.hp <= 0 || p.t <= 0) { p.dead = true; continue; }
-    if (P.follow) { const a = S.t / 40 + n++ * 2.4, gx = S.me.x + Math.cos(a) * 2.4, gy = S.me.y - .5 + Math.sin(a) * 1.8, k = Math.min(1, 5 * DT); p.x += (gx - p.x) * k; p.y += (gy - p.y) * k; }
+    if (P.follow) { const a = S.t / 40 + n++ * 2.4, m = meOf(p.o || 0), gx = m.x + Math.cos(a) * 2.4, gy = m.y - .5 + Math.sin(a) * 1.8, k = Math.min(1, 5 * DT); p.x += (gx - p.x) * k; p.y += (gy - p.y) * k; }
     if ((S.t + n * 3) % 6 === 0 || (p.tg && p.tg.dead)) p.tg = nearestFoe(p.x, p.y, P.range); if (!p.tg || p.tg.dead || p.cd > 0) continue;
     const [x, y] = mid(p.tg); p.cd = 1 / P.rate; events.shot(p.x, p.y, x, y, p.k === 'defender' ? 'gun' : p.k === 'destroyer' ? 'spark' : 'laser'); hitFoe(p.tg, P.dmg * (p.k === 'defender' ? dmgUp() : laserUp()), p.k !== 'defender');
   }
@@ -110,7 +110,7 @@ function tickFlameTurret(e) {      // бьёт вперёд в пределах 
   const good = (o, p, q) => { const d = Math.hypot(p - x0, q - y0) - sizeOf(o); return d < 30 && d > 5 && Math.abs(wrap(Math.atan2(q - y0, p - x0) - face)) < Math.PI / 3; };
   if ((S.t + e.x) % 6 === 0 || (e.tg && (e.tg.dead || !good(e.tg, ...mid(e.tg))))) { e.tg = null; let bd = 1e9; every((o, p, q) => { const d = Math.hypot(p - x0, q - y0) + (o.k in NEST ? 100 : 0); if (d < bd && good(o, p, q)) { bd = d; e.tg = o; } }); }
   if (!e.tg || e.tg.dead) return; const [x, y] = mid(e.tg); e.aim = Math.atan2(y - y0, x - x0); e.on = true; const oil = net.liq; takePipe(net, .1);      // 3 в секунду
-  if ((S.t + e.x) % 3 === 0) spray(x0 + Math.cos(face) * .55 + Math.cos(e.aim) * 1.22, y0 - .78 + Math.sin(face) * .55 + Math.sin(e.aim) * 1.22, e.tg, 9 * OILS[oil] * flameUp() ** 2);
+  if ((S.t + e.x) % 3 === 0) spray(x0 + Math.cos(face) * .55 + Math.cos(e.aim) * 1.22, y0 - .78 + Math.sin(face) * .55 + Math.sin(e.aim) * 1.22, e.tg, 9 * OILS[oil] * sq(flameUp()));
 }
 // Орудие само обстреливает разведанные гнёзда, а по карте бьёт куда укажут
 function artyTarget(x0, y0) {

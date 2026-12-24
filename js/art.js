@@ -254,7 +254,7 @@ function drawAuto(g, k, aim, me) {
 const floorSprite = (t, i, j) => sprite(`f:${t}:${i}:${j}`, 1, 1, g => { g.translate(-i, -j); drawFloor(g, t, i, j); });
 function drawCars(g, x0, y0, x1, y1, now) {
   for (const c of S.cars) {
-    if (c.k === 'spidertron' || c.x < x0 - 3 || c.x > x1 + 3 || c.y < y0 - 3 || c.y > y1 + 3) continue; const on = S.drive === c.id;
+    if (c.k === 'spidertron' || c.x < x0 - 3 || c.x > x1 + 3 || c.y < y0 - 3 || c.y > y1 + 3) continue; const on = driverOf(c) >= 0;
     if (on && Math.abs(c.v) > 1) for (let n = 0; n < 4; n++) { const q = (now / 500 + n / 4) % 1; g.globalAlpha = (1 - q) * .3; circ(g, c.x - Math.cos(c.a) * (1.1 + q * 1.6), c.y - Math.sin(c.a) * (1.1 + q * 1.6), .15 + q * .4, '#d8ccb4'); g.globalAlpha = 1; }
     const aim = on && c.aim !== undefined && S.war && nearestFoe(c.x, c.y, carRange(c)) ? c.aim - c.a : 0; if (!MODELS.auto?.(g, c.k, c.x, c.y, c.a, aim, on, c.v, now)) { g.save(); g.translate(c.x, c.y); g.rotate(c.a); drawAuto(g, c.k, aim, on); g.restore(); } if (c.hp < CARS[c.k].hp) bar2(g, c.x - .7, c.y - 1.7, 1.4, c.hp / CARS[c.k].hp);
   }
@@ -644,6 +644,7 @@ function paintMap(g, w, h, z, mx, my, ms) {
   for (const c of S.cars) { if (c.go) { g.strokeStyle = '#ff8a2b'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(c.x), Y(c.y)); g.lineTo(X(c.go[0]), Y(c.go[1])); g.stroke(); } circ(g, X(c.x), Y(c.y), 5, '#1c1410'); circ(g, X(c.x), Y(c.y), 3.6, '#ff8a2b'); }
   for (const [x, y] of S.aims) { g.strokeStyle = '#ffd34d'; g.lineWidth = 2; g.beginPath(); g.arc(X(x), Y(y), 6, 0, TAU); g.moveTo(X(x) - 9, Y(y)); g.lineTo(X(x) + 9, Y(y)); g.moveTo(X(x), Y(y) - 9); g.lineTo(X(x), Y(y) + 9); g.stroke(); }
   for (const s of S.shots) circ(g, X(s.x), Y(s.y), 3, '#ffd34d');
+  if (mates) mapMates(g, X, Y);
   g.save(); g.translate(X(S.me.x), Y(S.me.y)); g.rotate(Math.atan2(S.me.fy, S.me.fx)); g.beginPath(); for (const [x, y] of [[8, 0], [-6, -6], [-3, 0], [-6, 6]]) g.lineTo(x, y); g.closePath(); g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = '#1c1410'; g.stroke(); g.fillStyle = '#fff'; g.fill(); g.restore();      // стрелка смотрит туда же, куда персонаж
   return more;
 }
@@ -737,14 +738,14 @@ function drawWorld(g, W, H, dpr, now, ui) {
   drawClouds(g, false, x0, y0, x1, y1, now); drawFoes(g, x0, y0, x1, y1, now); drawClouds(g, true, x0, y0, x1, y1, now);
   const my = Math.floor(S.me.y);
   for (let y = Math.floor(y0) - 1; y <= y1 + 1; y++) {
-   if (y === my && !leaving() && !S.ride && !S.drive) drawMe(g, S.me, now, ui.mine);
+   if (y === my && !leaving() && !S.ride && !S.drive) drawMe(g, S.me, now, ui.mine); if (mates) drawMates(g, y, now);
    for (let x = Math.floor(x0) - 1; x <= x1 + 1; x++) { const t = tile(x, y); if (t.tree) { const s = t.tree === CLIFF ? 1 : 1 + (hash(x, y, 44) - .5) * .4; if (NAT.on && t.tree !== CLIFF) { drawWild(g, t.tree, Math.floor(hash(x, y, 45) * TREEV), x + .5, y + .78, s); continue; } g.drawImage(treeSprite(t.tree, Math.floor(hash(x, y, 45) * TREEV)), x + .5 - 1.5 * s, y + .3 - 1.7 * s, 3 * s, 3 * s); } }
   }
   for (const e of rest) if (KD(e.type) === 'pole') g.drawImage(entSprite(e.type, 0), e.x - .5, e.y - .5, e.w + 1, e.h + 1);
   g.lineWidth = .05; g.strokeStyle = '#c4622a';
   for (const [a, b] of S.wires) { if (a.dead || b.dead || Math.max(a.x, b.x) < x0 - 3 || Math.min(a.x, b.x) > x1 + 3 || Math.max(a.y, b.y) < y0 - 5 || Math.min(a.y, b.y) > y1 + 5) continue; const [ax, ay] = wireTop(a, b), [bx, by] = wireTop(b, a); g.beginPath(); g.moveTo(ax, ay); g.quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 + .3 + Math.hypot(ax - bx, ay - by) * .04, bx, by); g.stroke(); }
   if (S.links.length) drawLinks(g, x0, y0, x1, y1);
-  if (S.cars.length) drawSpiders(g, x0, y0, x1, y1, now); drawBots(g, x0, y0, x1, y1, now); drawSuit(g, now); drawPets(g, now); drawShots(g, now);
+  if (S.cars.length) drawSpiders(g, x0, y0, x1, y1, now); drawBots(g, x0, y0, x1, y1, now); drawSuit(g, now); if (mates) drawDue(g); drawPets(g, now); drawShots(g, now);
   drawFx(g, now, vis);
   if (ui.span && ui.ghost) { const e = ui.span.e, q = ui.ghost, w = BUILD[ui.build || e.type].w, ax = e.x + e.w / 2, ay = e.y - .28, bx = q.x + w / 2, by = q.y - .28; g.lineWidth = .07; g.strokeStyle = ui.span.far ? '#ff5a40' : '#ffd34d'; g.beginPath(); g.moveTo(ax, ay); g.quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 + .3 + Math.hypot(ax - bx, ay - by) * .04, bx, by); g.stroke(); }
   if (flight) drawFlight(g, now);

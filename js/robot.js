@@ -98,19 +98,21 @@ function giveJobs(n) {                  // раз в полсекунды раз
     let miss = c.req[i] - (c.inv[i] || 0); for (const b of S.bots) if (b.job && b.job.to === c) miss -= b.hold[i] || 0;
     while (miss > 0 && left-- > 0) { const p = portFor(n, 'logi_bot', c.x, c.y, 1e9), s = p && grab(stock, i, Math.min(cm, miss), c.x, c.y); if (!s) break; miss -= s.n; flyOut(p, 'logi_bot', {t: 'bring', to: c}, {[i]: s.n}, [at(s.c), at(c)]); }
   }
+  eachMate(() => {
   if (S.tech.logistic_bots && n.ports.some(p => within(p, S.me.x, S.me.y, LOGI))) for (const i in S.wants) {
     if (bagRoom(i) <= 0) continue;
-    let miss = S.wants[i] - (S.inv[i] || 0); for (const b of S.bots) if (b.job && b.job.t === 'me') miss -= b.hold[i] || 0;
-    while (miss > 0 && left-- > 0) { const p = portFor(n, 'logi_bot', S.me.x, S.me.y, 1e9), s = p && grab(all, i, Math.min(cm, miss), S.me.x, S.me.y); if (!s) break; miss -= s.n; flyOut(p, 'logi_bot', {t: 'me'}, {[i]: s.n}, [at(s.c), [S.me.x, S.me.y]]); }
+    let miss = S.wants[i] - (S.inv[i] || 0); for (const b of S.bots) if (b.job && b.job.t === 'me' && (b.job.k || 0) === who) miss -= b.hold[i] || 0;
+    while (miss > 0 && left-- > 0) { const p = portFor(n, 'logi_bot', S.me.x, S.me.y, 1e9), s = p && grab(all, i, Math.min(cm, miss), S.me.x, S.me.y); if (!s) break; miss -= s.n; flyOut(p, 'logi_bot', {t: 'me', k: who}, {[i]: s.n}, [at(s.c), [S.me.x, S.me.y]]); }
   }
   // Лишнее сверх нормы забирают у игрока. Вещи уходят из инвентаря сразу, поэтому второй робот за ними не полетит
   if (S.tech.logistic_bots && !S.creative && n.ports.some(p => within(p, S.me.x, S.me.y, LOGI))) for (const i in S.tops) {
     let over = (S.inv[i] || 0) - topOf(i);
     while (over > 0 && left > 0) {
       const to = storeFor(n, i, S.me.x, S.me.y), p = to && portFor(n, 'logi_bot', S.me.x, S.me.y, 1e9); if (!p) break;
-      const k = Math.min(cm, over, room(to, i)); left--; over -= k; S.inv[i] -= k; flyOut(p, 'logi_bot', {t: 'toss', to}, {[i]: k}, [[S.me.x, S.me.y], at(to)]);
+      const k = Math.min(cm, over, room(to, i)); left--; over -= k; S.inv[i] -= k; flyOut(p, 'logi_bot', {t: 'toss', to, k: who}, {[i]: k}, [[S.me.x, S.me.y], at(to)]);
     }
   }
+  });
   // Сундук выгрузки опустошается в ближайшие хранилища
   for (const c of n.chests) if (c.type === 'active') for (const i in c.inv) while (left > 0 && c.inv[i] > 0) {
     const to = storeFor(n, i, c.x, c.y, cm), p = to && portFor(n, 'logi_bot', c.x, c.y, 1e9); if (!p) break;
@@ -137,7 +139,7 @@ function arrive(b) {                 // долетел до последней �
   } else if (j && j.t === 'fix') { const e = j.e; delete e.bot; if (!e.dead) { e.hp = Math.min(maxHp(e), (e.hp ?? maxHp(e)) + 600); if (e.hp >= maxHp(e)) delete e.hp; b.hold = {}; } }
   else if (j && j.t === 'take') { const e = j.e; delete e.bot; if (!e.dead && e.mark && !(e.type === 'rail' && taken(e.x, e.y))) { b.hold = takeDown(e); events.sfx('remove', b.x, b.y); } }
   else if (j && j.t === 'cut') { const f = j.f; delete f.bot; if (S.fell.get(K(f.x, f.y)) !== f) {} else if (tile(f.x, f.y).tree === CLIFF) { if (b.hold.cliff_bomb) { b.hold = {}; blowCliff(f.x, f.y); } } else { const rock = isRock(tile(f.x, f.y).tree); b.hold = cut(f.x, f.y) || {}; events.sfx(rock ? 'pick' : 'chop', b.x, b.y); } }
-  else if (j && j.t === 'me') { for (const i in b.hold) { const n = Math.min(b.hold[i], bagRoom(i)); if (n > 0) { give(i, n); if (!(b.hold[i] -= n)) delete b.hold[i]; } } }
+  else if (j && j.t === 'me') asMate(j.k || 0, () => { for (const i in b.hold) { const n = Math.min(b.hold[i], bagRoom(i)); if (n > 0) { give(i, n); if (!(b.hold[i] -= n)) delete b.hold[i]; } } });
   else if (j) { const c = j.to; if (!c.dead) for (const i in b.hold) { const n = Math.min(b.hold[i], room(c, i)); if (n > 0) { c.inv[i] = (c.inv[i] || 0) + n; if (!(b.hold[i] -= n)) delete b.hold[i]; } } }
   if (loaded(b) && !b.own) {                   // лишнее отнести в хранилище, а если его нет, отдать игроку
     const n = homeOf(b)?.bn, i = Object.keys(b.hold)[0], c = !b.gave && n && storeFor(n, i, b.x, b.y);
@@ -148,7 +150,7 @@ function arrive(b) {                 // долетел до последней �
 }
 function tickBot(b) {
   if (!b.way.length) return arrive(b); if (b.back) homeward(b);
-  if (b.job && b.job.t === 'me' && b.way.length === 1 || b.job && b.job.t === 'toss' && b.way.length === 2) b.way[0] = [S.me.x, S.me.y];
+  if (b.job && b.job.t === 'me' && b.way.length === 1 || b.job && b.job.t === 'toss' && b.way.length === 2) { const m = meOf(b.job.k || 0); b.way[0] = [m.x, m.y]; }
   const [x, y] = b.way[0], dx = x - b.x, dy = y - b.y, d = Math.hypot(dx, dy), st = botSpeed(b) * (b.own ? 2.5 : 1) * DT; b.far += Math.min(d, st); b.a = Math.atan2(dy, dx);
   if (d > st) { b.x += dx / d * st; b.y += dy / d * st; return; }
   if (b.back) { landBot(b); return; } b.x = x; b.y = y; b.way.shift(); if (b.way.length) return;

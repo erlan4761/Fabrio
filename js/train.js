@@ -155,7 +155,7 @@ function backUp2(t) { const n = {...t, cars: []}; n.s = 2; if (!backUp(n, lenOf(
 function dropCar(t, k = t.cars.length - 1) {
   const c = t.cars[k]; if (!c) return; const r = contents(c); for (const i in r) give(i, r[i]); give(c.type, 1);
   if (k === 0) t.s -= CARLEN; t.cars.splice(k, 1); t.go = null; dockT = true;
-  if (!t.cars.length || !t.cars.some(q => q.type === 'loco')) { while (t.cars.length) dropCar(t, t.cars.length - 1); const n = S.trains.indexOf(t); if (n >= 0) S.trains.splice(n, 1); if (S.ride === t.id) getOff(); return; }
+  if (!t.cars.length || !t.cars.some(q => q.type === 'loco')) { while (t.cars.length) dropCar(t, t.cars.length - 1); const n = S.trains.indexOf(t); if (n >= 0) S.trains.splice(n, 1); eachMate(() => { if (S.ride === t.id) getOff(); }); return; }
   t.tr.length = Math.min(t.tr.length, Math.max(1, Math.ceil(t.s / 2 - 1e-6))); t.res = undefined; trim(t);
 }
 
@@ -270,18 +270,19 @@ function tickTrain(t) {
 // Движущийся поезд бьёт носом персонажа и машины, а вагоны просто отталкивают вбок
 const RUNOVER = 25, inCar = (p, x, y, r) => { const dx = x - p.x, dy = y - p.y, u = dx * Math.cos(p.a) + dy * Math.sin(p.a), v = dy * Math.cos(p.a) - dx * Math.sin(p.a); return Math.abs(u) < 1.6 + r && Math.abs(v) < .85 + r ? [u, v] : null; };
 function runOver(t) {
-  const walks = !S.ride && !S.drive && !leaving();
   for (let k = 0; k < t.cars.length; k++) {
     const p = carPos(t, k), aside = (o, h, r, no) => { for (const q of h[1] < 0 ? [-1, 1] : [1, -1]) { const w = q * (.95 + r) - h[1], x = o.x - Math.sin(p.a) * w, y = o.y + Math.cos(p.a) * w; if (!no(x, y)) { o.x = x; o.y = y; return true; } } return false; };
-    const h = walks && inCar(p, S.me.x, S.me.y, .2);
+    eachMate(() => {
+    const h = !S.ride && !S.drive && !leaving() && inCar(p, S.me.x, S.me.y, .2);
     if (h) {
       if (!aside(S.me, h, .2, stuck)) { for (let r = 1.2; r < 6; r += .4) { const q = freeSpot(S.me.x - Math.sin(p.a) * r, S.me.y + Math.cos(p.a) * r); if (!inCar(p, q.x, q.y, .2)) { Object.assign(S.me, q); break; } } }
       if (!k && h[0] > .3 && !(S.t < t.hitMe)) { t.hitMe = S.t + 15; events.sfx('hit', p.x, p.y); if (S.creative && !S.frail) events.spared(); else hitMe(RUNOVER * t.v, false, 'train'); }
     }
+    });
     for (const c of [...S.cars]) {
-      if (c.k === 'spidertron') continue; const r = CARS[c.k].r * .8, o = inCar(p, c.x, c.y, r); if (!o) continue;
-      if (!k && o[0] > .3 && !(S.t < c.struck)) { c.struck = S.t + 15; events.sfx('hit', c.x, c.y); if (S.drive === c.id && S.creative && !S.frail) events.spared(); hurtCar(c, soak(RUNOVER * t.v, CARS[c.k].phys)); }
-      if (c.dead) continue; c.v = 0; c.go = null; aside(c, o, r, (x, y) => blockedAt(c, x, y)); if (S.drive === c.id) { S.me.x = c.x; S.me.y = c.y; }
+      if (c.k === 'spidertron') continue; const dr = driverOf(c), r = CARS[c.k].r * .8, o = inCar(p, c.x, c.y, r); if (!o) continue;
+      if (!k && o[0] > .3 && !(S.t < c.struck)) { c.struck = S.t + 15; events.sfx('hit', c.x, c.y); if (dr >= 0 && S.creative && !S.frail) events.spared(); hurtCar(c, soak(RUNOVER * t.v, CARS[c.k].phys)); }
+      if (c.dead) continue; c.v = 0; c.go = null; aside(c, o, r, (x, y) => blockedAt(c, x, y)); if (dr >= 0) { const m = meOf(dr); m.x = c.x; m.y = c.y; }
     }
   }
 }
