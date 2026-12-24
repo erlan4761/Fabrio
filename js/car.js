@@ -93,12 +93,12 @@ function carShoot(dt) {
   const [x, y] = t ? mid(t) : [c.x + Math.cos(c.a) * ahead, c.y + Math.sin(c.a) * ahead], a = c.aim = Math.atan2(y - c.y, x - c.x); if (gunCd > 0) return null; const jet = fireOn(c), slot = big ? 'shell' : jet ? 'tank' : 'mag', set = big ? CANNON : jet ? FLAMES : AMMO;
   if (!c[slot] || !c[slot].n) { const i = carStock(c, set); if (!i) return c.k === 'tank_car' ? 'Стрелять нечем: положите снаряды или магазины в танк' : 'Стрелять нечем: положите магазины в машину'; carTake(c, i); c[slot] = {i, n: big ? 1 : jet ? 50 : MAGSIZE}; }
   const i = c[slot].i; c[slot].n--; gunCd = Math.max(gunCd, -dt) + 1 / (big ? .67 * shellRate() : jet ? 10 : 15 * rateUp());
-  if (jet && !t) { events.shot(c.x + Math.cos(a) * 1.4, c.y - .3 + Math.sin(a) * 1.4, x, y, 'flame'); return null; }
-  if (jet) { spray(c.x + Math.cos(a) * 1.4, c.y - .3 + Math.sin(a) * 1.4, t, FLAMES[i] * flameUp()); return null; }
-  if (!big) { events.shot(c.x + Math.cos(a), c.y - .3 + Math.sin(a), x, y, 'gun'); if (t) hitFoe(t, AMMO[i] * dmgUp()); return null; }
+  if (jet && !t) { events.shot(c.x + Math.cos(a) * 1.8, c.y - .9 + Math.sin(a) * 1.8, x, y, 'flame'); return null; }
+  if (jet) { spray(c.x + Math.cos(a) * 1.8, c.y - .9 + Math.sin(a) * 1.8, t, FLAMES[i] * flameUp()); return null; }
+  if (!big) { events.shot(c.x + Math.cos(a) * (c.k === 'car' ? .7 : 1.8), c.y - .9 + Math.sin(a) * (c.k === 'car' ? .7 : 1.8), x, y, 'gun'); if (t) hitFoe(t, AMMO[i] * dmgUp()); return null; }
   // Снаряд пробивает врагов на прямой, пока не потратит весь урон, и взрывается на последнем
   const G = CANNON[i], u = Math.cos(a), v = Math.sin(a), far = Math.hypot(x - c.x, y - c.y), row = [...S.foes, ...S.nests].map(o => { const [p, q] = mid(o); return [o, (p - c.x) * u + (q - c.y) * v, Math.abs((p - c.x) * v - (q - c.y) * u), p, q]; }).filter(([o, l, w]) => l > 0 && l < 31 && w < (o.k in NEST ? NEST[o.k].size / 2 : FOES[o.k].r) + .3).sort((p, q) => p[1] - q[1]);
   let left = G.dmg * shellUp(), ex = x, ey = y; for (const [o, l, , p, q] of row) { if (/eshell$/.test(i) && l > far + .5) break; const h = o.hp; hitFoe(o, left); ex = p; ey = q; if ((left -= h) <= 0 || /eshell$/.test(i)) break; }
-  events.shot(c.x + u * 1.8, c.y - .3 + v * 1.8, ex, ey, 'cannon'); events.boom(ex, ey, G.r * .7, 'fire'); events.sfx('boom', ex, ey);
+  events.shot(c.x + u * 1.8, c.y - .9 + v * 1.8, ex, ey, 'cannon'); events.boom(ex, ey, G.r * .7, 'fire'); events.sfx('boom', ex, ey);
   for (const o of [...S.foes, ...S.nests]) { const [p, q] = mid(o); if (Math.hypot(p - ex, q - ey) < G.r + (o.k in NEST ? 1 : FOES[o.k].r)) hitFoe(o, G.boom * shellUp(), true); } return null;
 }

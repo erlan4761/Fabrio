@@ -256,7 +256,7 @@ function drawCars(g, x0, y0, x1, y1, now) {
   for (const c of S.cars) {
     if (c.k === 'spidertron' || c.x < x0 - 3 || c.x > x1 + 3 || c.y < y0 - 3 || c.y > y1 + 3) continue; const on = S.drive === c.id;
     if (on && Math.abs(c.v) > 1) for (let n = 0; n < 4; n++) { const q = (now / 500 + n / 4) % 1; g.globalAlpha = (1 - q) * .3; circ(g, c.x - Math.cos(c.a) * (1.1 + q * 1.6), c.y - Math.sin(c.a) * (1.1 + q * 1.6), .15 + q * .4, '#d8ccb4'); g.globalAlpha = 1; }
-    g.save(); g.translate(c.x, c.y); g.rotate(c.a); drawAuto(g, c.k, on && c.aim !== undefined && S.war && nearestFoe(c.x, c.y, carRange(c)) ? c.aim - c.a : 0, on); g.restore(); if (c.hp < CARS[c.k].hp) bar2(g, c.x - .7, c.y - 1.7, 1.4, c.hp / CARS[c.k].hp);
+    const aim = on && c.aim !== undefined && S.war && nearestFoe(c.x, c.y, carRange(c)) ? c.aim - c.a : 0; if (!MODELS.auto?.(g, c.k, c.x, c.y, c.a, aim, on, c.v, now)) { g.save(); g.translate(c.x, c.y); g.rotate(c.a); drawAuto(g, c.k, aim, on); g.restore(); } if (c.hp < CARS[c.k].hp) bar2(g, c.x - .7, c.y - 1.7, 1.4, c.hp / CARS[c.k].hp);
   }
 }
 // Одна клетка дорожки; рисунок зависит от места, чтобы плитка не повторялась
@@ -381,7 +381,7 @@ function entSprite(type, d, extra = 0) {
     if (type === 'rail') drawTrack(g, extra);
     if (type === 'station') { body(g, .1, .5, 1.8, 1.4, .12, '#a9a493', '#6b6757', '#2f2c22'); bolts(g, .3, .72, 1.4, .92); rr(g, .93, -.2, .14, 1.4, .04, '#2a3349'); rr(g, .35, -.45, 1.3, .72, .1, '#14201d'); rr(g, .4, -.41, 1.2, .6, .08, '#d8351c'); }
     if (isAuto(type)) { g.save(); g.translate(W / 2, H / 2); if (type === 'spidertron') g.scale(.95, .95); drawAuto(g, type, 0); g.restore(); }
-    if (isCar(type)) { g.save(); g.scale(.66, .66); g.drawImage(carSprite(type), -.48, 0, 4, 3); if (type === 'arty_wagon') LOOK.gunOf(g, {}, 1.5, 1.4, -.5); g.restore(); }
+    if (isCar(type)) { g.save(); g.scale(.66, .66); g.drawImage(carSprite(type), -.48, 0, 4, 3); if (type === 'arty_wagon') LOOK.gunOf(g, {}, 1.5, MODELS.gun?.() ? .9 : 1.4, -.2); g.restore(); }
     if (type === 'laser') { body(g, .1, .16, 1.8, 1.74, .4, '#b3a09c', '#6d5a57', '#2a1618'); bolts(g, .34, .4, 1.32, 1.2); circ(g, 1, 1, .62, '#2a1618'); }
     if (type === 'turret') { body(g, .1, .16, 1.8, 1.74, .3, '#9aa88f', '#5f6c57', '#2c3428'); bolts(g, .32, .38, 1.36, 1.24); circ(g, 1, 1, .62, '#2c3428'); }
     if (isFloor(type)) { drawFloor(g, type, 0, 0); return; }

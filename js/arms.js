@@ -110,7 +110,7 @@ function tickFlameTurret(e) {      // бьёт вперёд в пределах 
   const good = (o, p, q) => { const d = Math.hypot(p - x0, q - y0) - sizeOf(o); return d < 30 && d > 5 && Math.abs(wrap(Math.atan2(q - y0, p - x0) - face)) < Math.PI / 3; };
   if ((S.t + e.x) % 6 === 0 || (e.tg && (e.tg.dead || !good(e.tg, ...mid(e.tg))))) { e.tg = null; let bd = 1e9; every((o, p, q) => { const d = Math.hypot(p - x0, q - y0) + (o.k in NEST ? 100 : 0); if (d < bd && good(o, p, q)) { bd = d; e.tg = o; } }); }
   if (!e.tg || e.tg.dead) return; const [x, y] = mid(e.tg); e.aim = Math.atan2(y - y0, x - x0); e.on = true; const oil = net.liq; takePipe(net, .1);      // 3 в секунду
-  if ((S.t + e.x) % 3 === 0) spray(x0 + Math.cos(e.aim) * 1.3, y0 - .2 + Math.sin(e.aim) * 1.3, e.tg, 9 * OILS[oil] * flameUp() ** 2);
+  if ((S.t + e.x) % 3 === 0) spray(x0 + Math.cos(face) * .55 + Math.cos(e.aim) * 1.22, y0 - .78 + Math.sin(face) * .55 + Math.sin(e.aim) * 1.22, e.tg, 9 * OILS[oil] * flameUp() ** 2);
 }
 // Орудие само обстреливает разведанные гнёзда, а по карте бьёт куда укажут
 function artyTarget(x0, y0) {
@@ -119,7 +119,8 @@ function artyTarget(x0, y0) {
 }
 function fireArty(e, x0, y0, take) {      // e хранит паузу и поворот ствола
   e.cd = Math.max(0, (e.cd || 0) - DT); if (e.cd > 0 || (S.t + Math.floor(x0)) % 10) return false; const t = artyTarget(x0, y0); if (!t) { e.busy = false; return false; }
-  e.busy = true; e.aim = Math.atan2(t[1] - y0, t[0] - x0); e.cd = 1 / .3 / (1 + levelOf('arty_rate_inf')); take(); S.shots.push({k: 'shell', x: x0 + Math.cos(e.aim) * 2.4, y: y0 + Math.sin(e.aim) * 2.4, tx: t[0], ty: t[1]}); events.sfx('cannon', x0, y0); events.boom(x0 + Math.cos(e.aim) * 2.6, y0 - .3 + Math.sin(e.aim) * 2.6, .9, 'fire'); return true;
+  e.busy = true; e.aim = Math.atan2(t[1] - y0, t[0] - x0); e.cd = 1 / .3 / (1 + levelOf('arty_rate_inf')); take(); const [far, high] = e.type === 'arty' ? [2.3, 1.7] : [1.45, 1.45], mx = x0 + Math.cos(e.aim) * far, my = y0 - high + Math.sin(e.aim) * far;      // конец ствола на картинке
+  S.shots.push({k: 'shell', x: mx, y: my, tx: t[0], ty: t[1]}); events.sfx('cannon', x0, y0); events.boom(mx, my, .9, 'fire'); return true;
 }
 function tickArms() {
   tickShots(); tickSuits(); if (S.t % 6 === 0) burnFoes(6 * DT); if (S.pets.length) tickPets();
