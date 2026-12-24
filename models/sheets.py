@@ -82,7 +82,7 @@ for q in (1, 2, 3): SHEETS[f'assembler{q}'] = (3, 3, 6, [lambda k=k, q=q: W.asse
 for q in range(3): SHEETS[f'belt{q}'] = (1, 1, 12, [lambda f=f, d=d, k=k, q=q: lane(f, d, k / 8, q) for k in range(8) for f, d in LANES])
 
 
-LOW = {'silo', 'rocket', 'radar_head'}               # высокие: клетка опущена, чтобы верхний ряд не срезался краем снимка
+LOW = {'silo', 'rocket', 'radar_head', 'arty_head', 'reactor', 'turbine', 'flame_head'}               # высокие: клетка опущена, чтобы верхний ряд не срезался краем снимка
 sink = lambda n: max(0, TOP.get(n, 0) - .25) / 2 if n in LOW else 0
 SCALE = {}                                         # точек на клетку, если не C
 
@@ -94,7 +94,7 @@ def layout(name):
 def shoot_sheet(name, out):
     w, h, cols, F, sx, sy, TW, TH, flat = layout(name); reset(3)
     for i, f in enumerate(F): random.seed(3); W.put(f, (i % cols + .5) * sx - TW / 2, TH / 2 - (i // cols + .5) * sy - sink(name))
-    shoot(f'{out}/{name}.png', TW, TH, px=SCALE.get(name, C), pad=0, up=0, samples=16, shadow=not flat and name not in ('bots', 'rocket'))
+    shoot(f'{out}/{name}.png', TW, TH, px=SCALE.get(name, C), pad=0, up=0, samples=16, shadow=not flat and name not in ('bots', 'rocket', 'driver'))
 
 
 def pack(out):
@@ -148,12 +148,13 @@ def pack(out):
     import sheets2; sheets2.pack(have, cells, over, row, moving, to)
     import sheets3; boxes = json.loads(open('../js/boxes.js').read().split('=', 1)[1].rstrip().rstrip(';')) if os.path.exists('../js/boxes.js') else {}; sheets3.pack(have, cells, SHEETS, TOP, SCALE, C, to, boxes)
     import sheets4; sheets4.pack(have, cells, over, SHEETS, TOP, SCALE, to, boxes)
+    import sheets5; sheets5.pack(have, cells, over, SHEETS, TOP, SCALE, to, boxes)
     open('../js/boxes.js', 'w').write('// Собрано models/sheets.py, руками не править: рамки кадров в img/. Точек на клетку, затем на каждый кадр x, y, ширина, высота, сдвиг\nconst BOX = ' + json.dumps(boxes, separators=(',', ':')).replace('],', '],\n') + ';\n')
     print(json.dumps(info))
 
 
 if __name__ == '__main__':
-    import sheets2, sheets3, sheets4; sheets2.add(SHEETS, TOP, SCALE); sheets3.add(SHEETS, TOP, SCALE); sheets4.add(SHEETS, TOP, SCALE)
+    import sheets2, sheets3, sheets4, sheets5; sheets2.add(SHEETS, TOP, SCALE); sheets3.add(SHEETS, TOP, SCALE); sheets4.add(SHEETS, TOP, SCALE); sheets5.add(SHEETS, TOP, SCALE)
     if sys.argv[1] == 'pack': pack(sys.argv[2])
     else:
         for n in sys.argv[3:]: shoot_sheet(n, sys.argv[2])

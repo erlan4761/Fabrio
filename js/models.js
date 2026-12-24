@@ -1,9 +1,10 @@
 'use strict';
 // Постройки из объёмных моделей: картинки сняты в Blender (папка models) и лежат в img. Пока они не загрузились, видна старая рисовка из looks.js.
+const forgetIcon = t => { if (typeof pic !== 'undefined') delete pic[t]; };      // значок в меню: внутри MODELS имя pic занято
 const MODELS = (() => {
   const v = /\?v=\d+/.exec(document.currentScript?.src || '')?.[0] || '';      // тот же номер версии, что у скрипта: новые картинки не берутся из старого кэша
   const load = f => picLoad(f + v).then(i => { i.box = BOX[f.replace('.webp', '')]; return i; });
-  const fresh = t => { for (const k of [...cache.keys()]) if (k === 'i:' + t || k.startsWith(`e:${t}:`)) cache.delete(k); if (typeof pic !== 'undefined') delete pic[t]; };
+  const fresh = t => { for (const k of [...cache.keys()]) if (k === 'i:' + t || k.startsWith(`e:${t}:`)) cache.delete(k); forgetIcon(t); };
   // Бур «Краб»: корпус 4×4 клетки на каждое направление (с трубами для урана и без), ротор — 12 кадров на 60 градусов
   const drill = Promise.all([load('drill.webp'), load('drill-rotor.webp')]).then(([body, rotor]) => {
     const fit = g => { g.translate(1.5, 3.1); g.scale(.93, .93); g.translate(-1.5, -3.1); };      // чуть меньше, чтобы верх не закрывал конвейер сзади
@@ -22,7 +23,7 @@ const MODELS = (() => {
   }).catch(() => {});
 
   // ---------- первая партия ----------
-  const C = 96, RAD = Math.PI / 2, up = 1 / Math.tan(52 * Math.PI / 180), api = {ready: null, belts: null, rail: null, car: null, me: null, foe: null, worm: null, nest: null, fallen: null, wreck: null};      // C — точек на клетку в листах, up — на сколько клеток вверх сдвигает высота
+  const C = 96, RAD = Math.PI / 2, up = 1 / Math.tan(52 * Math.PI / 180), api = {ready: null, belts: null, rail: null, car: null, me: null, foe: null, worm: null, nest: null, fallen: null, wreck: null, auto: null, gun: null};      // C — точек на клетку в листах, up — на сколько клеток вверх сдвигает высота
   // Клетка k листа с размером w×h клеток: левый верхний угол в (x, y) клеток от угла постройки
   const cell = (g, img, k, cols, w, h, x, y) => g.drawImage(img, k % cols * w * C, Math.floor(k / cols) * h * C, w * C, h * C, x, y, w, h);
   // Кадр движения: r — рамка [x, y, ширина, высота, столбцов, кадров] в точках от угла картинки
@@ -177,7 +178,7 @@ const MODELS = (() => {
     set(['loco', 'wagon', 'tanker'], ['loco', 'wagon', 'tanker'], (...L) => {
       const V = {loco: L[0], wagon: L[1], tanker: L[2]};
       const draw = (g, t, a, x, y) => { const n = t === 'loco' ? 32 : 16, q = -a / TAU * 32, k = Math.round(q), i = (k % n + n) % n; g.save(); g.translate(x, y); g.rotate((k - q) / 32 * TAU); pic(g, V[t], i, 0, 0); g.restore(); };
-      api.car = (g, t, a, x, y) => V[t] ? (draw(g, t, a, x, y), true) : false;
+      api.car = (g, t, a, x, y) => V[t] ? (draw(g, t, a, x, y), true) : t === 'arty_wagon' && api.gun() ? (flat(g, a, x, y), true) : false;
       for (const t in V) { LOOK.cars[t] = g => { g.save(); g.translate(1.5, 1.3); g.scale(.9, .9); draw(g, t, 0, 0, 0); g.restore(); }; cache.delete('car:' + t); }
     })
   );
@@ -188,8 +189,9 @@ const MODELS = (() => {
   // ---------- третья партия: персонаж, жуки, черви, гнездо, корабль ----------
   // Листы тяжёлые, поэтому грузятся, когда понадобятся: броня — когда надета, крупные жуки — когда встретились. До загрузки рисуется прежний вид
   // Лист, который минуту не был нужен, выгружается, чтобы не занимать память телефона
+  const RIDE = {car: 'car', car_gun: 'car', tank_car: 'tank_car', tank_head: 'tank_car', arty_wagon: 'arty_wagon', arty_head: 'arty_wagon'};      // чей значок перерисовать, когда лист загрузился
   const got = {}, seen = {}, keep = 60000; let swept = 0;
-  const lazy = n => { seen[n] = performance.now(); if (got[n] === undefined) { got[n] = null; load(n + '.webp').then(i => i.decode ? i.decode().then(() => i, () => i) : i).then(i => { got[n] = i; }, () => {}); } return got[n]; };
+  const lazy = n => { seen[n] = performance.now(); if (got[n] === undefined) { got[n] = null; load(n + '.webp').then(i => i.decode ? i.decode().then(() => i, () => i) : i).then(i => { got[n] = i; if (RIDE[n]) { cache.delete('car:' + RIDE[n]); fresh(RIDE[n]); } }, () => {}); } return got[n]; };
   const sweep = now => { if (now - swept < 10000) return; swept = now; for (const n in got) if (got[n] && now - seen[n] > keep) { got[n].src = ''; delete got[n]; } };
   const put = (g, n, i, x, y, k = 1) => { const img = lazy(n); if (!img) return false; pic(g, img, i, x, y, k); return true; };
   // Номер снимка для угла a и остаток, на который картинку надо довернуть
@@ -303,6 +305,68 @@ const MODELS = (() => {
     for (const [x, y, k] of [[0, -1.05, 1.3], [-.81, -.9, 1], [.81, -.9, 1]]) { const h = (2.6 + .35 * Math.sin(now / 23 + x * 9)) * f * k; for (const [w, l, c] of [[.34, 1, '255,96,24'], [.22, .72, '255,170,60'], [.12, .45, '255,244,205']]) { const q = g.createLinearGradient(0, y, 0, y + h * l); q.addColorStop(0, `rgba(${c},.95)`); q.addColorStop(.5, `rgba(${c},.55)`); q.addColorStop(1, `rgba(${c},0)`); g.fillStyle = q; g.beginPath(); g.moveTo(x - w * k * .7, y); g.quadraticCurveTo(x - w * k * 1.5, y + h * l * .4, x, y + h * l); g.quadraticCurveTo(x + w * k * 1.5, y + h * l * .4, x + w * k * .7, y); g.fill(); } }
     puff(g, 0, -.4, 2.2 * f, '255,150,60', .4); g.restore(); return true;
   };
+  // ---------- пятая партия: атом, огнемёт, артиллерия, машина, танк, лампа, динамик, мина ----------
+  const heat = e => e.hn ? Math.max(0, Math.min(1, (e.hn.T - 120) / 700)) : 0, fade = (g, a, f) => { g.save(); g.globalAlpha *= a; f(); g.restore(); };
+  late(['reactor'], ['reactor'], img => {
+    LOOK.reactor = {quick: 1, still(g) { whole(g, img, 0, 5, 5); }, live(g, e, now) {
+      tops(g, img, 0, 5, 5); const q = heat(e), [x, y] = at(5, 5, 0, 0, 0, 1.5); if (e.on) fade(g, .85 + .15 * Math.sin(now / 300), () => whole(g, img, 1, 5, 5));
+      if (q) for (const [a, b] of [[-1.35, -2.4], [1.35, -2.4], [-2.4, -1.35], [2.4, -1.35], [-2.4, 1.35], [2.4, 1.35]]) LOOK.shine(g, ...at(5, 5, 0, a, b, .3), .3, 'rgba(255,130,50,.6)', q); if (e.on) LOOK.shine(g, x, y, 1.9, 'rgba(120,255,70,.4)', .6 + .15 * Math.sin(now / 300));
+    }}; badge('reactor', 5, 5, .9, g => { whole(g, img, 0, 5, 5); whole(g, img, 1, 5, 5); });
+  });
+  late(['heat_pipe'], ['heat_pipe'], img => {
+    LOOK.heat_pipe = {quick: 1, still(g, m, x) { whole(g, img, x & 15, 1, 1); }, live(g, e) { const q = heat(e); if (!q) return; const y = .5 - .37 * up; circ(g, .5, y, .13, `rgba(255,${Math.round(90 + 140 * q)},${Math.round(40 + 90 * q)},${.35 + .65 * q})`); LOOK.shine(g, .5, y, .42, 'rgba(255,140,50,.6)', q); }};
+    badge('heat_pipe', 1, 1, 0, g => whole(g, img, 10, 1, 1));
+  });
+  // Теплообменник: рёбра раскаляются вместе с теплотрубой
+  late(['exchanger'], ['exchanger'], img => {
+    LOOK.exchanger = {quick: 1, still(g, m) { whole(g, img, m.d, m.W, m.H); }, live(g, e, now, m) { tops(g, img, m.d, m.W, m.H); const q = heat(e); if (q) fade(g, q * (.92 + .08 * Math.sin(now / 240)), () => whole(g, img, 4 + m.d, m.W, m.H)); }}; badge('exchanger', 3, 2, .3);
+  });
+  // Турбина: у лежачей и стоячей по корпусу и пять положений лопаток
+  late(['turbine'], ['turbine'], img => {
+    LOOK.turbine = {quick: 1, still(g, m) { whole(g, img, (m.d & 1) * 6, m.W, m.H); }, live(g, e, now, m, s) { const i = (m.d & 1) * 6, k = Math.floor(s * 1.2) % 6; if (k > 0) whole(g, img, i + k, m.W, m.H); tops(g, img, i, m.W, m.H); }};
+    badge('turbine', 5, 3, .2, g => whole(g, img, 6, 5, 3));
+  });
+  late(['centrifuge'], ['centrifuge'], img => {
+    LOOK.centrifuge = {quick: 1, still(g) { whole(g, img, 0, 3, 3); }, live(g, e, now, m, s) {
+      tops(g, img, 0, 3, 3); if (e.on) { whole(g, img, 1 + turn(s, 2, 8), 3, 3); for (const a of [90, 210, 330]) LOOK.shine(g, ...at(3, 3, 0, Math.cos(a / 180 * Math.PI) * .68, Math.sin(a / 180 * Math.PI) * .68, 1.2), .6, 'rgba(120,255,70,.4)', .6 + .2 * Math.sin(now / 200 + a)); }
+      if (e.rec) { const [x, y] = at(3, 3, 0, 0, -.5, 1); circ(g, x, y, .42, 'rgba(18,16,14,.66)'); g.drawImage(itemIcon(e.rec), x - .38, y - .38, .76, .76); }
+    }}; badge('centrifuge', 3, 3, .75, g => { whole(g, img, 0, 3, 3); whole(g, img, 1, 3, 3); });
+  });
+  late(['flame_turret'], ['flame_base', 'flame_head'], (img, head) => {
+    const gun = (g, m, a) => { const [x, y] = at(m.W, m.H, m.d, 0, .55, 0); spin(g, head, a, x, y, up); return [x + Math.cos(a) * 1.22, y - up + Math.sin(a) * 1.22]; };
+    LOOK.flame_turret = {quick: 1, still(g, m) { whole(g, img, m.d, m.W, m.H); }, live(g, e, now, m) { tops(g, img, m.d, m.W, m.H); const [x, y] = gun(g, m, e.aim ?? (m.d - 1) * RAD); if (e.on) LOOK.shine(g, x, y, .6, 'rgba(255,170,60,.95)', .8 + Math.sin(now / 40) * .2); }};
+    badge('flame_turret', 2, 3, 1, g => { whole(g, img, 0, 2, 3); gun(g, {W: 2, H: 3, d: 0}, -1); });
+  });
+  // Орудие: одно на турель и вагон; при выстреле откатывается назад. x, y — земля под осью, z — высота оси, k — размер
+  const cannon = (g, img, e, a, x, y, z, k) => {
+    const b = Math.min(1, Math.max(0, ((e.cd || 0) - 2.6) / .75)) * .24 * k, q = -a / TAU * 24, i = Math.round(q);
+    g.save(); g.translate(x - Math.cos(a) * b, y - z - Math.sin(a) * b); g.scale(k, k); g.rotate((i - q) / 24 * TAU); pic(g, img, (i % 24 + 24) % 24, 0, 1.18 * up); g.restore();
+  };
+  late(['arty'], ['arty_base', 'arty_head'], (img, head) => {
+    LOOK.arty = {quick: 1, still(g) { whole(g, img, 0, 3, 3); }, live(g, e) { cannon(g, head, e, e.aim ?? -RAD / 2, 1.5, 1.5, 1.18 * up, 1); }}; badge('arty', 3, 3, 1.5, g => { whole(g, img, 0, 3, 3); cannon(g, head, {}, -.8, 1.5, 1.5, 1.18 * up, 1); });
+  });
+  api.gun = () => { const a = lazy('arty_wagon'), b = lazy('arty_head'); return !!(a && b); };
+  const flat = (g, a, x, y) => { const q = -a / TAU * 32, k = Math.round(q); g.save(); g.translate(x, y); g.rotate((k - q) / 32 * TAU); put(g, 'arty_wagon', (k % 16 + 16) % 16, 0, 0); g.restore(); };
+  // Машина и танк: корпус в 32 поворотах, оружие отдельно в 24, водитель в 16. a — куда смотрит нос, aim — оружие относительно носа
+  api.auto = (g, k, x, y, a, aim, me, v = 0, now = 0) => {
+    if (k !== 'car' && k !== 'tank_car') return false; const tank = k === 'tank_car', arms = tank ? 'tank_head' : 'car_gun', A = lazy(k), B = lazy(arms); if (!A || !B) return false;
+    if (Math.abs(v) > 1) y += Math.sin(now / 45) * (tank ? .008 : .014); const q = -a / TAU * 32, i = Math.round(q); g.save(); g.translate(x, y); g.rotate((i - q) / 32 * TAU); pic(g, A, (i % 32 + 32) % 32, 0, 0); g.restore();
+    const w = a + aim, u = Math.cos(a), t = Math.sin(a), o = tank ? -.08 : -.25, gx = x + u * o, gy = y + t * o, man = (px, py, r) => { put(g, 'driver', facing(-r, 16)[0], px, py); };
+    if (me && !tank) man(x - u * .3, y - t * .3 - .62 * up, a); spin(g, B, w, gx, gy - (tank ? .94 : 1.07) * up, 0); if (me && tank) man(gx - Math.cos(w) * .18 + Math.sin(w) * .14, gy - Math.sin(w) * .18 - Math.cos(w) * .14 - 1.4 * up, w); return true;
+  };
+  for (const k of ['car', 'tank_car']) { const o = LOOK.autos[k]; LOOK.autos[k] = (g, aim, me) => { if (!api.auto(g, k, 0, k === 'car' ? .2 : .1, 0, aim, me)) o(g, aim, me); }; }
+  { const o = LOOK.cars.arty_wagon, f = LOOK.gunOf; LOOK.cars.arty_wagon = g => { if (!api.gun()) return o(g); g.save(); g.translate(1.5, 1.3); g.scale(.9, .9); flat(g, 0, 0, 0); g.restore(); }; LOOK.gunOf = (g, c, x, y, a) => api.gun() ? cannon(g, got.arty_head, c, a, x, y + .9, 1.215 * up, .63) : f(g, c, x, y, a); }
+  late(['lamp'], ['lamp'], img => {
+    LOOK.lamp = {quick: 1, still(g) { whole(g, img, 0, 1, 1); }, live(g, e) {
+      tops(g, img, 0, 1, 1); if (!e.on) return; whole(g, img, 1, 1, 1); const y = .5 - .62 * up, c = e.hue && !/white|yellow/.test(e.hue) ? HUES9[e.hue][1] : null; if (c) { circ(g, .5, y, .19, c); circ(g, .44, y - .07, .06, '#ffffffb0'); } LOOK.shine(g, .5, y, .65, c || 'rgba(255,225,140,.75)', c ? .5 : .8);
+    }}; badge('lamp', 1, 1, .3, g => { whole(g, img, 0, 1, 1); whole(g, img, 1, 1, 1); });
+  });
+  late(['speaker'], ['speaker'], img => {
+    LOOK.speaker = {quick: 1, still(g) { whole(g, img, 0, 1, 1); }, live(g, e, now) { tops(g, img, 0, 1, 1); if (!e.ring) return; const y = .5 - .96 * up, r = .55 + now / 500 % .4; g.strokeStyle = 'rgba(255,220,120,.85)'; g.lineWidth = .05; for (const s of [0, Math.PI]) { g.beginPath(); g.arc(.5, y, r, s - .5, s + .5); g.stroke(); } }}; badge('speaker', 1, 1, .5);
+  });
+  late(['landmine'], ['landmine'], img => {
+    LOOK.landmine = {quick: 1, still(g) { whole(g, img, 0, 1, 1); }, live(g, e, now) { const ok = (e.arm || 0) >= 60, y = .5 - .25 * up; if (ok && now % 1000 >= 500) return; const c = ok ? '#ff4a2a' : '#ffd34d'; circ(g, .5, y, .055, c); LOOK.shine(g, .5, y, .25, c, .7); }}; badge('landmine', 1, 1, 0);
+  });
   jobs.push(...['hero-base', 'wreck'].map(n => load(n + '.webp').then(i => { got[n] = i; seen[n] = performance.now(); })));
   api.ready = Promise.all([drill, ...jobs.map(j => j.catch(() => {}))]);
   return api;
