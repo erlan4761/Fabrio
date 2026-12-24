@@ -29,4 +29,4 @@ function undoFloor(r) {
   if (S.floor.get(k) !== r.type) return null; setFloor(r.x, r.y); give(r.type, 1); if (r.was && S.inv[r.was] > 0) { S.inv[r.was]--; setFloor(r.x, r.y, r.was); } return null;
 }
 // Ворота сами открываются перед персонажем и машиной
-function tickGate(e) { if (S.t % 3) return; const c = driven(); e.guest = Math.hypot(e.x + .5 - S.me.x, e.y + .5 - S.me.y) < (c ? 4 + Math.abs(c.v) * .4 : 3); e.open = e.guest || e.yes === true; }
+function tickGate(e) { if (S.t % 3) return; e.guest = false; eachMate(() => { const c = driven(); if (Math.hypot(e.x + .5 - S.me.x, e.y + .5 - S.me.y) < (c ? 4 + Math.abs(c.v) * .4 : 3)) e.guest = true; }); e.open = e.guest || e.yes === true; }

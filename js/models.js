@@ -197,7 +197,7 @@ const MODELS = (() => {
   let look = 0, side = 0;
   api.me = (g, m, now, dig, armed) => {
     sweep(performance.now()); const n = 'hero-' + (worn() || 'base').replace('_armor', ''), key = BOX[n] ? n : 'hero-base', want = dig ? Math.atan2(dig.y + .5 - m.y, dig.x + .5 - m.x) : Math.atan2(m.fy, m.fx);
-    const d = Math.atan2(Math.sin(want - look), Math.cos(want - look)); look += d * .3; const q = look / TAU * 8; if (Math.abs(((q - side) % 8 + 12) % 8 - 4) > .6) side = Math.round(q);      // на границе двух сторон не мигает
+    look = m.look ?? want; side = m.side ?? Math.round(look / TAU * 8); const d = Math.atan2(Math.sin(want - look), Math.cos(want - look)); look = m.look = look + d * .3; const q = look / TAU * 8; if (Math.abs(((q - side) % 8 + 12) % 8 - 4) > .6) side = Math.round(q); m.side = side;      // на границе двух сторон не мигает
     const w = Math.floor((m.step || 0) / TAU * 8 + .5) % 8, row = dig ? 18 + Math.round(Math.abs(Math.sin(now / 150)) * 5) : (armed ? 9 : 0) + (m.go ? 1 + w : 0), i = row * 8 + (side % 8 + 8) % 8;
     return put(g, key, i, m.x, m.y + .1) || key !== 'hero-base' && put(g, 'hero-base', i, m.x, m.y + .1);
   };

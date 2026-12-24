@@ -34,10 +34,10 @@ function dropEq(s, n) { const o = s.l[n]; if (!o) return; s.l.splice(n, 1); give
 
 // ---------- работа костюма ----------
 // Хозяин костюма: персонаж или паукотрон
-const meHost = () => ({x: S.me.x, y: S.me.y, inv: S.inv, suit: mySuit(), id: 'me'});
-const hostOf = id => { if (id === 'me') return meHost(); const c = S.cars.find(c => c.id === id); return c ? {x: c.x, y: c.y, inv: c.inv, suit: c.suit, id} : null; };
-function hostGive(h, i, n) { if (!h || h.id === 'me') give(i, n); else h.inv[i] = (h.inv[i] || 0) + n; }
-function hostTake(h, i) { if (!(--h.inv[i] > 0) && h.id !== 'me') delete h.inv[i]; }
+const meHost = () => ({x: S.me.x, y: S.me.y, inv: S.inv, suit: mySuit(), id: who ? 'me' + who : 'me'}), isMe = id => /^me/.test(id);
+const hostOf = id => { if (isMe(id)) return asMate(+id.slice(2) || 0, meHost); const c = S.cars.find(c => c.id === id); return c ? {x: c.x, y: c.y, inv: c.inv, suit: c.suit, id} : null; };
+function hostGive(h, i, n) { if (!h || isMe(h.id)) asMate(h && +h.id.slice(2) || 0, () => give(i, n)); else h.inv[i] = (h.inv[i] || 0) + n; }
+function hostTake(h, i) { if (!(--h.inv[i] > 0) && !isMe(h.id)) delete h.inv[i]; }
 function runSuit(h, moving) {
   const s = h.suit; if (!s) return; if (!s.l.length) { s.fast = s.make = s.q = s.sh = 0; s.eyes = s.firm = false; return; } const cap = eqSum(s, 'buf'), full = eqSum(s, 'hp'), sun = sunlight(); let make = 0; for (const o of s.l) if (EQ[o.i].make) make += EQ[o.i].make * (o.i === 'solar_eq' ? sun : 1);
   s.make = make; s.q += make * DT; const use = kj => { if (s.q < kj) return false; s.q -= kj; return true; };
@@ -55,8 +55,8 @@ function suitLaser(h, s, o, use) {
   o.cd = Math.max(0, (o.cd || 0) - DT); if (o.cd > 0 || !S.foes.length || s.q < 50) return; if ((S.t + o.x) % 3) return; const t = nearestFoe(h.x, h.y, 15); if (!t || t.k in NEST || !use(50)) return;
   const [x, y] = mid(t); o.cd = 2 / 3; events.shot(h.x, h.y - .6, x, y, 'laser'); hitFoe(t, 30 * laserUp(), true);
 }
-const eachHost = f => { const m = meHost(); if (m.suit) f(m, S.me.go); for (const c of S.cars) if (c.suit) f({x: c.x, y: c.y, inv: c.inv, suit: c.suit, id: c.id}, Math.abs(c.v) > .5); };
-function tickSuits() { eachHost(runSuit); for (const c of S.cars) if (c.k === 'spidertron') tickSpider(c); }
+const eachHost = f => { eachMate(() => { const m = meHost(); if (m.suit) f(m, S.me.go); }); for (const c of S.cars) if (c.suit) f({x: c.x, y: c.y, inv: c.inv, suit: c.suit, id: c.id}, Math.abs(c.v) > .5); };
+function tickSuits() { eachHost(runSuit); for (const c of S.cars) if (c.k === 'spidertron') asMate(Math.max(0, driverOf(c)), () => tickSpider(c)); }
 const absorb = (s, d) => { if (!s || !(s.sh > 0)) return d; const q = Math.min(s.sh, d); s.sh -= q; return d - q; };      // щит принимает урон, который прошёл через броню
 const paceUp = s => s ? 1 + .3 * (s.fast || 0) : 1;
 function zap() {
@@ -108,12 +108,12 @@ function spiderFire(c, me) {      // me: стреляет водитель, то
 }
 function tickSpider(c) {
   c.cd = Math.max(0, (c.cd || 0) - DT); if (!c.mute && S.war && (S.foes.length || S.t % 10 === 0)) spiderFire(c); if (S.drive === c.id) return;
-  const to = c.tail ? [S.me.x, S.me.y] : c.go; if (!to) { if (c.v) stride(c, DT, 0, 0); return; } const dx = to[0] - c.x, dy = to[1] - c.y, l = Math.hypot(dx, dy), stop = c.tail ? 5 : .6;
+  const lead = c.tail ? mates && mates[c.tail - 1]?.on ? meOf(c.tail - 1) : nearMan(c.x, c.y).m : null, to = lead ? [lead.x, lead.y] : c.go; if (!to) { if (c.v) stride(c, DT, 0, 0); return; } const dx = to[0] - c.x, dy = to[1] - c.y, l = Math.hypot(dx, dy), stop = c.tail ? 5 : .6;
   if (l < stop) { stride(c, DT, 0, 0); if (!c.tail) c.go = null; return; } const v = Math.min(1, (l - stop + .5) / 6);
   if (stride(c, DT, dx / l * v, dy / l * v)) c.jam = 0; else if ((c.jam = (c.jam || 0) + 1) > 60 && !c.tail) { c.go = null; c.jam = 0; events.lostWay(c); }
 }
 Object.assign(events, {lostWay() {}});
-function sendSpider(id, x, y) { if (!(S.inv.spider_remote > 0)) return 'Нужен пульт паукотрона'; const c = S.cars.find(c => c.id === id); if (!c) return 'Паукотрона больше нет'; if (S.drive === id) return 'Сначала выйдите из паукотрона'; c.go = [x, y]; c.tail = false; c.jam = 0; return null; }
+function sendSpider(id, x, y) { if (!(S.inv.spider_remote > 0)) return 'Нужен пульт паукотрона'; const c = S.cars.find(c => c.id === id); if (!c) return 'Паукотрона больше нет'; if (driverOf(c) >= 0) return S.drive === id ? 'Сначала выйдите из паукотрона' : 'За рулём друг'; c.go = [x, y]; c.tail = false; c.jam = 0; return null; }
 function stripSpider(c) { if (c.suit) for (const o of c.suit.l) c.inv[o.i] = (c.inv[o.i] || 0) + 1; c.suit = newSuit(); }
 
 // ---------- рыба ----------

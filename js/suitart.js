@@ -72,7 +72,7 @@ LOOK.autos.spidertron = (g, aim, me) => {      // значок и призрак
 };
 function drawSpiders(g, x0, y0, x1, y1, now) {
   for (const c of S.cars) {
-    if (c.k !== 'spidertron' || c.x < x0 - 5 || c.x > x1 + 5 || c.y < y0 - 5 || c.y > y1 + 6) continue; const F = spiderFeet(c, now), on = S.drive === c.id, bob = Math.sin(now / 420) * .03 + (c.v > .5 ? Math.sin(now / 90) * .035 : 0);
+    if (c.k !== 'spidertron' || c.x < x0 - 5 || c.x > x1 + 5 || c.y < y0 - 5 || c.y > y1 + 6) continue; const F = spiderFeet(c, now), on = driverOf(c) >= 0, bob = Math.sin(now / 420) * .03 + (c.v > .5 ? Math.sin(now / 90) * .035 : 0);
     g.fillStyle = 'rgba(20,14,8,.3)'; g.beginPath(); g.ellipse(c.x + .3, c.y + .55, 1.1, .62, 0, 0, TAU); g.fill(); for (const f of F) { g.beginPath(); g.ellipse(f.x + .06, f.y + .05, .16, .08, 0, 0, TAU); g.fill(); }
     LEGS.forEach((l, k) => { if (Math.cos(l.a) > 0) drawLeg(g, c, l, F[k], 1); }); g.save(); g.translate(c.x, c.y - 1 + bob); spiderBody(g, c.v > .3 ? c.a : c.aim ?? c.a ?? 1.5, on); g.restore(); LEGS.forEach((l, k) => { if (Math.cos(l.a) <= 0) drawLeg(g, c, l, F[k], 1); });
     if (c.hp < CARS.spidertron.hp) bar2(g, c.x - .8, c.y - 2.4, 1.6, c.hp / CARS.spidertron.hp); if (c.suit) aura(g, c.x, c.y - .8, 2, c.suit, now);

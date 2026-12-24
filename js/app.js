@@ -55,6 +55,7 @@ const farmInfo = (n, t, at) => `построек ${n}, наиграно ${t < 10
 const myFarm = () => playing && !S.creative ? saveData() : shelf[KEY];
 function oldInfo() { try { const o = JSON.parse(myFarm()); return farmInfo(o.ents.length, o.t || 0, o.at || 0); } catch { return ''; } }
 function takeFarm(s) {
+  if (duo.on) throw new Error('Сначала закончите игру вдвоём.');
   const back = playing ? saveData() : null; if (playing) save(true);
   try { loadData(s); } catch (e) { console.error(e); if (back) loadData(back); else { newGame(7); S.war = false; demo(); } throw new Error('Этот завод не открылся. Прежний остался на месте.'); }
   shelf[KEY] = s; enter(false); save(true); toast('Завод перенесён');
@@ -72,7 +73,7 @@ async function offerFarm(t) {
   app.busy = false; showApp(true);
 }
 function appClick(a) {
-  if (a === 'copy') { const done = ok => { app.show = !ok; showApp(true); if (ok) toast('Код завода скопирован'); }; try { navigator.clipboard.writeText(app.code).then(() => done(true), () => done(false)); } catch { done(false); } }
+  if (a.startsWith('duo-')) return duoClick(a.slice(4)); if (a === 'copy') { const done = ok => { app.show = !ok; showApp(true); if (ok) toast('Код завода скопирован'); }; try { navigator.clipboard.writeText(app.code).then(() => done(true), () => done(false)); } catch { done(false); } }
   else if (a === 'paste') navigator.clipboard.readText().then(offerFarm, () => { app.err = 'Не получилось прочитать буфер. Вставьте код в поле сами.'; showApp(true); });
   else if (a === 'read') offerFarm($('fpaste').value);
   else if (a === 'drop') { app.got = null; showApp(true); }
@@ -89,9 +90,9 @@ function closeExtra() { extra = ''; $('extra').hidden = true; $('start').hidden 
 function showApp(force) {
   if (playing) { if (force && ui.sheet) drawSheet(true); return; }
   $('offline').textContent = appNote();
-  if (extra) setHTML($('extra'), `<div class="pagebox">${extra === 'move' ? moveHTML() : homeHTML()}</div><button data-app="back">Назад</button>`);
+  if (extra) setHTML($('extra'), `<div class="pagebox">${extra === 'duo' ? duoHTML() : extra === 'move' ? moveHTML() : homeHTML()}</div><button data-app="back">Назад</button>`);
 }
-const appButtons = () => (newVersion() ? '<button data-app="new" class="go">Обновить игру</button>' : '') + (onSite && !asIcon ? '<button data-app="home">Поставить на экран «Домой»</button>' : '') + '<button data-app="move">Перенести завод</button>';
+const appButtons = () => (onSite || duo.test ? '<button data-app="duo-open">Играть вдвоём</button>' : '') + (newVersion() ? '<button data-app="new" class="go">Обновить игру</button>' : '') + (onSite && !asIcon ? '<button data-app="home">Поставить на экран «Домой»</button>' : '') + '<button data-app="move">Перенести завод</button>';
 $('intro').addEventListener('click', e => { const b = e.target.closest('[data-app]'); if (b) appClick(b.dataset.app); });
 $('tohome').hidden = !onSite || asIcon; $('tomove').hidden = !onSite;
 // iPhone, открыв игру со значка, не сразу знает размер экрана

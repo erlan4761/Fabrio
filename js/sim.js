@@ -5,6 +5,23 @@ let S;              // состояние игры
 let grid, chunks, cells, dirty, nets, steamNets, laneOrder = [], workers = [], gone = false;      // gone — после последней перестройки что-то снесли; workers — постройки, которым есть что делать каждый такт
 const events = {chunk() {}, toast() {}, gain() {}, tech() {}, sfx() {}, bug() {}, coupled() {}, spared() {}};
 
+// ---------- игроки ----------
+// В одиночной игре mates пуст и всё ниже ничего не делает. Вдвоём (js/duo.js) у каждого игрока свой карман:
+// его вещи, здоровье и место. В S всегда лежит карман игрока who, поэтому остальной код про второго не знает.
+let mates = null, who = 0, own = null, myK = 0, inSim = false;      // own: где мой персонаж на экране, он идёт впереди общего мира на время связи
+const MINE = ['me', 'inv', 'queue', 'hp', 'calm', 'mag', 'shell', 'rkt', 'flame', 'gun', 'pick', 'cap', 'wear', 'suits', 'drive', 'ride', 'wants', 'tops', 'pins', 'mode', 'gcd', 'past'];
+function seat(k) {
+  if (!mates || k === who) return; const a = mates[who], b = mates[k];
+  for (const f of MINE) if (f !== 'me' || !own || S.me !== own) a[f] = S[f]; for (const f of MINE) S[f] = b[f];
+  who = k; if (own && !inSim && k === myK) S.me = own;
+}
+function asMate(k, f) { if (!mates || k === who) return f(); const was = who; seat(k); try { return f(); } finally { seat(was); } }
+function eachMate(f) { if (!mates) return f(0); for (let k = 0; k < mates.length; k++) if (mates[k].on) asMate(k, () => f(k)); }
+const meOf = k => !mates || k === who || !mates[k] ? S.me : mates[k].me, isMan = t => mates ? mates.findIndex((m, k) => meOf(k) === t) : t === S.me ? 0 : -1;
+function nearMan(x, y) { let m = S.me, k = who, d = 1e9; if (!mates) return {m, k, d: Math.hypot(m.x - x, m.y - y)}; for (let i = 0; i < mates.length; i++) if (mates[i].on) { const o = meOf(i), l = Math.hypot(o.x - x, o.y - y); if (l < d) { d = l; m = o; k = i; } } return {m, k, d}; }
+const driverOf = c => mates ? mates.findIndex((m, k) => (k === who ? S.drive : m.drive) === c.id) : S.drive === c.id ? 0 : -1;
+const sq = v => v * v;      // вместо ** 2: разные браузеры округляют степень по-разному
+
 const K = (x, y) => (x + 1e6) * 4194304 + (y + 1e6);
 const mod = (a, n) => ((a % n) + n) % n;
 function hash(x, y, s) {
@@ -227,7 +244,7 @@ function place(type, x, y, d) {
   attach(e);
   for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) chop(x + i, y + j);
   S.inv[type]--; S.ents.push(e);
-  if (S.me && stuck(S.me.x, S.me.y)) Object.assign(S.me, freeSpot(S.me.x, S.me.y));
+  if (S.me) eachMate(() => { if (stuck(S.me.x, S.me.y)) Object.assign(S.me, freeSpot(S.me.x, S.me.y)); });
   return null;
 }
 function contents(e) {
@@ -720,8 +737,10 @@ function tick() {
   tickTrains(); tickBots();
   tickWar(); tickArms(); tickStats();
   if (flight) tickFlight();
+  eachMate(() => {
   const q = S.queue[0];
   if (q && (q.left = Math.max(0, q.left - DT)) <= 0 && !(q.wait = !bagFits(q.get))) { S.queue.shift(); for (const i in q.get) give(i, q.get[i]); for (const i in q.mk) { if (S.byHand !== undefined) S.byHand += q.mk[i]; made(i, q.mk[i]); const R = RECIPES[i]; for (const j in R.in) usedUp(j, R.in[j] * q.mk[i] / R.n); } events.sfx('craft'); }
+  });
   if (S.t % 15 === 0) for (const t in TECH) { const m = TECH[t].made; if (m && !S.tech[t] && TECH[t].need.every(q => S.tech[q]) && S.made[m[0]] >= m[1]) learn(t); }
   if (S.t % 15 === 0 && S.goal < GOALS.length && GOALS[S.goal][1]()) S.goal++;
 }
@@ -748,7 +767,13 @@ function saveData() {
   if (steamNets) for (const n of steamNets) for (const e of n.members) e.st = Math.round(n.pool / n.members.length);
   const ents = S.ents.map(packEnt);
   const {seed, t, made, auto, queue, goal, cam, mode, me, wreck, tech, rq, rp, wins, wonAt, sats} = S;
-  return JSON.stringify({...statSave(), lv: S.lv, ground: [...S.ground], ...warSave(), ...armsSave(), ...trainSave(), ...carSave(), ...floorSave(), ...robotSave(), ...logicSave(), ...packSave(), v: 1, at: Date.now(), seed, t, inv: S.creative ? {} : S.inv, creative: S.creative ? 1 : undefined, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, wins, wonAt, sats, rocks: S.rocks, cliffs: S.cliffs, feats: S.feats, slain: S.slain, byHand: S.byHand, deaths: S.deaths, lostN: S.lostN, map: S.map, guide: S.guide, novice: S.novice, tut: S.tut, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, mined: [...S.mined], wells: [...S.wells], ents});
+  return JSON.stringify({...statSave(), lv: S.lv, ground: [...S.ground], ...warSave(), ...armsSave(), ...trainSave(), ...carSave(), ...floorSave(), ...robotSave(), ...logicSave(), ...packSave(), v: 1, at: Date.now(), seed, t, inv: S.creative ? {} : S.inv, creative: S.creative ? 1 : undefined, made, auto, queue, goal, cam, mode, wreck, tech, rq, rp, wins, wonAt, sats, rocks: S.rocks, cliffs: S.cliffs, feats: S.feats, slain: S.slain, byHand: S.byHand, deaths: S.deaths, lostN: S.lostN, map: S.map, guide: S.guide, novice: S.novice, tut: S.tut, me: {x: me.x, y: me.y, fx: me.fx, fy: me.fy}, friend: mates ? packMate(mates[1]) : S.friend, mined: [...S.mined], wells: [...S.wells], ents});
+}
+// Карман второго игрока лежит в сохранении того, у кого завод, и ждёт его возвращения
+const packMate = m => ({id: m.id, me: {x: m.me.x, y: m.me.y, fx: m.me.fx, fy: m.me.fy}, inv: S.creative ? {} : m.inv, queue: m.queue, hp: Math.round(m.hp), mag: m.mag, shell: m.shell, rkt: m.rkt, flame: m.flame, gun: m.gun, pick: m.pick, cap: m.cap, wear: m.wear, suits: Object.fromEntries(Object.entries(m.suits).map(([k, s]) => [k, packSuit(s)])), drive: m.drive, ride: m.ride, wants: m.wants, tops: m.tops, pins: m.pins, mode: m.mode});
+function openMate(o) {      // o нет: игрок здесь впервые
+  const a = o || {inv: {burner_drill: 1, furnace: 1, iron_plate: 8, wood: 2, pistol: 1, mag: 10}, me: {...freeSpot(S.me.x + 1.2, S.me.y), fx: 0, fy: 1}};
+  return {me: a.me, inv: S.creative ? bottomless() : a.inv, queue: S.creative ? [] : a.queue || [], hp: a.hp ?? HP, calm: 99, mag: a.mag || null, shell: a.shell || null, rkt: a.rkt || null, flame: a.flame || null, gun: a.gun || null, pick: a.pick || {}, cap: a.cap || null, wear: a.wear || null, suits: a.suits || {}, drive: a.drive || 0, ride: a.ride || 0, wants: a.wants || {}, tops: a.tops || {}, pins: (a.pins || []).filter(pinnable), mode: a.mode || 1, gcd: 0, past: null, id: a.id, on: false};
 }
 function loadData(str) {
   const o = JSON.parse(str); if (o.v !== 1) throw new Error('version');

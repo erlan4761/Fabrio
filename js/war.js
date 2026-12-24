@@ -21,7 +21,7 @@ let nestGrid = new Map(), alive = [];
 const unK = k => [Math.floor(k / 4194304) - 1e6, k % 4194304 - 1e6];
 
 function warInit(o) {      // поля, которых нет в старых сохранениях, получают начальные значения
-  S.war = o.war ?? true; S.hp = o.hp ?? HP; S.evo = o.evo || 0; S.kills = o.kills || 0; S.hives = o.hives || 0; S.calm = 99;
+  S.war = o.war ?? true; S.hp = o.hp ?? HP; S.evo = o.evo || 0; S.kills = o.kills || 0; S.hives = o.hives || 0; S.calm = 99; S.gcd = 0;
   S.pol = new Map(o.pol || []); S.seen = new Set(o.seen || []); S.ncells = new Set(o.ncells || []);
   S.nests = o.nests || []; S.foes = o.foes || []; S.wait = o.wait || []; S.raid = o.raid || 0; S.corpses = o.corpses || []; S.mag = o.mag || null; S.shell = o.shell || null; S.gun = o.gun || null; S.exp = o.exp ?? 2400;
   if (o.hp === undefined) { S.inv.pistol = 1; S.inv.mag = (S.inv.mag || 0) + 10; }
@@ -37,7 +37,7 @@ const warSave = () => ({war: S.war, hp: Math.round(S.hp), evo: S.evo, kills: S.k
 // ---------- загрязнение ----------
 const polKey = (x, y) => K(Math.floor(x / CH), Math.floor(y / CH));
 function addPol(k, v) { S.pol.set(k, (S.pol.get(k) || 0) + v); }
-const evolve = d => { S.evo += d * (1 - S.evo) ** 2; };
+const evolve = d => { S.evo += d * sq(1 - S.evo); };
 function tickPollution() {        // раз в секунду
   let sum = 0;
   for (const e of S.ents) { const p = POLLUTE[e.type]; if (!p) continue; const w = e.type === 'boiler' ? (e.work || 0) / TPS : e.on ? 1 : 0; e.work = 0; if (w) { const v = p / 60 * w; addPol(polKey(e.x, e.y), v); sum += v; } }
@@ -78,7 +78,7 @@ function settle(a, b) {          // заселить клетку карты, е
 function wormKind(r, d) { const e = S.evo + Math.max(0, d - 400) / 2500; return e > .9 && r < .4 ? 'worm4' : e > .5 && r < .6 ? 'worm3' : e > .3 && r < .8 ? 'worm2' : 'worm'; }
 // Жуки сами основывают новые гнёзда: отряд из 5–20 идёт на 3–5 участков от старого и превращается в гнёзда и червей
 function expand() {
-  if (!gen('grow') || --S.exp > 0) return; S.exp = (10 + 50 * (1 - S.evo) ** 2) * 60 * (.8 + Math.random() * .4);
+  if (!gen('grow') || --S.exp > 0) return; S.exp = (10 + 50 * sq(1 - S.evo)) * 60 * (.8 + Math.random() * .4);
   const hives = S.nests.filter(n => n.k === 'hive'); if (!hives.length || S.foes.length > 80) return;
   for (let q = 0; q < 40; q++) {
     const h = hives[Math.floor(Math.random() * hives.length)], a = Math.random() * 6.283, r = CH * (3 + Math.random() * 2), x = Math.round(h.x + Math.cos(a) * r), y = Math.round(h.y + Math.sin(a) * r);
@@ -95,7 +95,7 @@ function foundNest(f) {      // дошёл до места: становится
   f.m = 'i'; f.hx = x; f.hy = y; delete f.to;
 }
 function scout() {
-  for (const {x, y} of [S.me, ...spiders()]) scoutAt(x, y);
+  eachMate(() => scoutAt(S.me.x, S.me.y)); for (const {x, y} of spiders()) scoutAt(x, y);
   for (const [k, v] of S.pol) if (v > 5) { const [p, q] = unK(k); settle(Math.floor(p / 2), Math.floor(q / 2)); }
 }
 function scoutAt(x, y) {
@@ -188,15 +188,14 @@ const ammoFor = g => { const p = S.pick[g], s = S[slotFor(g)]; return p && S.inv
 const guns = () => Object.keys(GUNS).filter(i => S.inv[i] > 0);
 function gun() { const l = guns(), a = l.includes(S.gun) ? S.gun : l[0]; return a && !ammoFor(a) && l.find(ammoFor) || a; }
 function nextGun() { const l = guns(); if (l.length) S.gun = l[(l.indexOf(gun()) + 1) % l.length]; return S.gun; }
-let gunCd = 0;
 function shoot(dt) {             // вызывается, пока нажата кнопка огня
   if (driven()) return carShoot(dt);
-  gunCd -= dt; const g = gun(); if (!g) return 'Нет оружия'; const G = GUNS[g], m = slotFor(g);
+  S.gcd -= dt; const g = gun(); if (!g) return 'Нет оружия'; const G = GUNS[g], m = slotFor(g);
   const bomb = g === 'launcher' && ammoFor(g) === 'nuke', t = bomb ? nukeTarget() : nearestFoe(S.me.x, S.me.y, G.range); if (!t) return bomb ? 'Бомбе нужно гнездо в 36–54 клетках от вас' : 'Рядом нет врагов';
   const [x, y] = mid(t), l = Math.hypot(x - S.me.x, y - S.me.y) || 1; S.me.fx = (x - S.me.x) / l; S.me.fy = (y - S.me.y) / l;
-  if (gunCd > 0) return null;
+  if (S.gcd > 0) return null;
   if (!S[m] || !S[m].n) { const i = ammoFor(g); if (!i || !(S.inv[i] > 0)) return G.set === ROCKETS && S.inv.nuke > 0 ? 'Остались только атомные бомбы: выберите их в инвентаре' : 'Кончились патроны'; S.inv[i]--; S[m] = {i, n: G.clip || MAGSIZE}; }
-  S[m].n--; gunCd = Math.max(gunCd, -dt) + 1 / G.rate / (g === 'flamer' ? 1 : rateUp());
+  S[m].n--; S.gcd = Math.max(S.gcd, -dt) + 1 / G.rate / (g === 'flamer' ? 1 : rateUp());
   if (G.set) fireSpecial(g, t, S[m].i); else if (G.shot) scatter(Math.atan2(y - S.me.y, x - S.me.x), G, SHELLS[S[m].i]); else { events.shot(S.me.x + S.me.fx * .5, S.me.y - .45, x, y, 'gun'); hitFoe(t, AMMO[S[m].i] * dmgUp()); } return null;
 }
 function scatter(a, G, [n, dmg]) {      // каждая дробина летит по своему лучу до первого врага
@@ -218,7 +217,7 @@ function tickTurret(e) {
   if (!e.rounds) { if (!e.ammo || !e.ammo.n) { e.stat = 'power'; e.rk = null; return; } e.rk = e.ammo.i; e.rounds = MAGSIZE; if (!--e.ammo.n) e.ammo = null; }
   if (!e.tg || e.tg.dead) return;
   const [x, y] = mid(e.tg); e.aim = Math.atan2(y - e.y - 1, x - e.x - 1);
-  if (e.cd <= 0) { e.cd = Math.max(e.cd, -DT) + .1 / rateUp(); e.rounds--; events.shot(e.x + 1 + Math.cos(e.aim) * .9, e.y + .8 + Math.sin(e.aim) * .9, x, y, 'gun'); hitFoe(e.tg, AMMO[e.rk] * dmgUp() ** 2); }      // турелям наука прибавляет дважды, как в Factorio
+  if (e.cd <= 0) { e.cd = Math.max(e.cd, -DT) + .1 / rateUp(); e.rounds--; events.shot(e.x + 1 + Math.cos(e.aim) * .9, e.y + .8 + Math.sin(e.aim) * .9, x, y, 'gun'); hitFoe(e.tg, AMMO[e.rk] * sq(dmgUp())); }      // турелям наука прибавляет дважды, как в Factorio
 }
 function tickLaser(e) {      // 800 кДж на выстрел, без цели почти не ест
   if ((S.t + e.x) % 6 === 0 || (e.tg && e.tg.dead)) e.tg = nearestFoe(e.x + 1, e.y + 1, 24);
@@ -231,9 +230,9 @@ function tickLaser(e) {      // 800 кДж на выстрел, без цели 
 const distEnt = (f, e) => Math.hypot(Math.max(e.x - f.x, 0, f.x - e.x - e.w), Math.max(e.y - f.y, 0, f.y - e.y - e.h));
 function think(f) {              // выбор цели, несколько раз в секунду
   const lure = S.pets.length ? lureFor(f) : null; if (lure) { f.tg = lure; return; }
-  const m = Math.hypot(S.me.x - f.x, S.me.y - f.y), home = Math.hypot(S.me.x - f.hx, S.me.y - f.hy);
-  if (m < (f.mad > 0 ? 40 : 14) && (f.m !== 'i' || home < 45)) { f.tg = S.me; return; }
-  if (f.tg === S.me) f.tg = null;
+  const {m, d: far} = nearMan(f.x, f.y), home = Math.hypot(m.x - f.hx, m.y - f.hy);
+  if (far < (f.mad > 0 ? 40 : 14) && (f.m !== 'i' || home < 45)) { f.tg = m; return; }
+  if (f.tg && isMan(f.tg) >= 0) f.tg = null;
   if (f.m !== 'a') return;
   if (f.tg && !f.tg.dead) return; f.tg = null;
   let b = null, bd = f.path && f.path.length > 1 ? 14 : 30;
@@ -245,12 +244,12 @@ function think(f) {              // выбор цели, несколько ра
 function tickFoe(f) {
   const F = FOES[f.k]; f.cd = (f.cd || 0) - DT; if (f.mad > 0) f.mad--;
   if ((S.t + Math.floor(f.hx + f.hp)) % 10 === 0) think(f);
-  const t = f.tg, me = t === S.me; let gx, gy;
+  const t = f.tg, man = t ? isMan(t) : -1, me = man >= 0; let gx, gy;
   if (t && !t.dead) {
-    const d = me ? Math.hypot(t.x - f.x, t.y - f.y) - .25 - meSize() : distEnt(f, t);
+    const d = me ? Math.hypot(t.x - f.x, t.y - f.y) - .25 - asMate(man, meSize) : distEnt(f, t);
     if (d < (F.range || F.r + .45)) {
       f.go = false; const x = me ? t.x : t.x + t.w / 2, y = me ? t.y : t.y + t.h / 2; f.a = Math.atan2(y - f.y, x - f.x); f.jam = 0;
-      if (f.cd <= 0) { f.cd = F.range ? 1.6 : .6; f.bite = 6; events.bug(F.range ? 'spit' : 'bite', f); if (F.range) events.shot(f.x, f.y, x, y, 'acid'); if (me) hitMe(F.dmg, !!F.range); else hitEnt(t, F.dmg); }
+      if (f.cd <= 0) { f.cd = F.range ? 1.6 : .6; f.bite = 6; events.bug(F.range ? 'spit' : 'bite', f); if (F.range) events.shot(f.x, f.y, x, y, 'acid'); if (me) asMate(man, () => hitMe(F.dmg, !!F.range)); else hitEnt(t, F.dmg); }
       return;
     }
     gx = me ? t.x : Math.max(t.x, Math.min(f.x, t.x + t.w)); gy = me ? t.y : Math.max(t.y, Math.min(f.y, t.y + t.h));
@@ -269,12 +268,12 @@ function tickFoe(f) {
 }
 function tickNests() {
   for (const n of S.nests) {
-    const [x, y] = mid(n), d = Math.hypot(S.me.x - x, S.me.y - y);
+    const [x, y] = mid(n), {m: man, k: mk, d} = nearMan(x, y);
     if (n.hp < NEST[n.k].hp) n.hp = Math.min(NEST[n.k].hp, n.hp + 1.2 / 5);
     if (n.k !== 'hive') {
-      n.cd = (n.cd || 0) - .2; if (n.cd > 0) continue; let t = d < NEST[n.k].range ? S.me : null;
+      n.cd = (n.cd || 0) - .2; if (n.cd > 0) continue; let t = d < NEST[n.k].range ? man : null;
       if (!t) for (const e of S.ents) if (e.type !== 'rail' && e.type !== 'landmine' && distEnt({x, y}, e) < NEST[n.k].range) { t = e; break; }
-      if (t) { const p = t === S.me ? t.x : t.x + t.w / 2, q = t === S.me ? t.y : t.y + t.h / 2; n.a = Math.atan2(q - y, p - x); n.cd = 2; events.bug('spit', n); events.shot(x, y - .8, p, q, 'acid'); if (t === S.me) hitMe(NEST[n.k].dmg, true); else hitEnt(t, NEST[n.k].dmg); }
+      if (t) { const p = t === man ? t.x : t.x + t.w / 2, q = t === man ? t.y : t.y + t.h / 2; n.a = Math.atan2(q - y, p - x); n.cd = 2; events.bug('spit', n); events.shot(x, y - .8, p, q, 'acid'); if (t === man) asMate(mk, () => hitMe(NEST[n.k].dmg, true)); else hitEnt(t, NEST[n.k].dmg); }
     } else if (d < 50) {
       n.cd = (n.cd ?? 1) - .2; if (n.cd > 0) continue; n.cd = 6 - 3.5 * S.evo;
       if (S.foes.length < 120 && S.foes.filter(f => f.m === 'i' && f.hx === x && f.hy === y).length < 5) spawn(pickFoe(), n, 'i');
@@ -285,8 +284,10 @@ function tickWar() {
   if (S.t % 30 === 0) { tickPollution(); scout(); }
   if (S.t % 32 === 0) spreadPollution();
   for (const e of S.ents) if (e.type === 'turret') tickTurret(e); else if (e.type === 'laser') tickLaser(e);
+  eachMate(() => {
   S.calm += DT; if (S.calm > 10 && S.hp < HP) S.hp = Math.min(HP, S.hp + 9 * DT);
   for (let i = S.corpses.length - 1; i >= 0; i--) { const c = S.corpses[i]; if (Math.hypot(c.x - S.me.x, c.y - S.me.y) < 1.6) { let got = 0; for (const q of Object.keys(c.inv).sort((a, b) => !!ARMOR[b] - !!ARMOR[a])) { const n = Math.min(c.inv[q], bagRoom(q)); if (n > 0) { give(q, n); got = 1; if (!(c.inv[q] -= n)) delete c.inv[q]; } } if (!Object.keys(c.inv).length) S.corpses.splice(i, 1); if (got) events.found(); } }
+  });
   if (!S.war) return;
   if (S.t % 30 === 0) expand();
   if (S.t % 32 === 0 && !sheltered()) feedNests();
@@ -297,6 +298,6 @@ function tickWar() {
     const a = S.foes[i], b = S.foes[j], dx = a.x - b.x, dy = a.y - b.y, r = (FOES[a.k].r + FOES[b.k].r) * .9; if (Math.abs(dx) > r || Math.abs(dy) > r) continue;
     const d = Math.hypot(dx, dy); if (d < r && d > .001) { const p = (r - d) * .12 / d; a.x += dx * p; a.y += dy * p; b.x -= dx * p; b.y -= dy * p; }
   }
-  S.foes = S.foes.filter(f => !f.dead && !(f.m === 'i' && Math.hypot(f.x - S.me.x, f.y - S.me.y) > 90));
+  S.foes = S.foes.filter(f => !f.dead && !(f.m === 'i' && nearMan(f.x, f.y).d > 90));
 }
 function setWar(on) { S.war = on; if (!on) { S.foes = []; S.wait = []; S.raid = 0; } }

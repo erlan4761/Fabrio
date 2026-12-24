@@ -24,7 +24,7 @@ function getOut() { const c = driven(); S.drive = 0; if (!c) return; c.v = 0; co
 const bulk = o => Object.keys(o).reduce((a, i) => a + Math.ceil(o[i] / ITEMS[i].stack), 0);
 function trunkRoom(c, i) { const st = ITEMS[i].stack, n = c.inv[i] || 0; return Math.max(0, CARS[c.k].slots - bulk(c.inv)) * st + Math.ceil(n / st) * st - n; }
 // Убрать машину в инвентарь вместе со всем, что в ней лежит
-function packCar(c) { if (S.drive === c.id) getOut(); S.cars.splice(S.cars.indexOf(c), 1); stripSpider(c); give(c.k, 1); if (c.fuel) give(c.fuel.i, c.fuel.n); for (const i in c.inv) give(i, c.inv[i]); }
+function packCar(c) { const k = driverOf(c); if (k >= 0) asMate(k, getOut); S.cars.splice(S.cars.indexOf(c), 1); stripSpider(c); give(c.k, 1); if (c.fuel) give(c.fuel.i, c.fuel.n); for (const i in c.inv) give(i, c.inv[i]); }
 
 // ---------- езда ----------
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -74,9 +74,9 @@ function ramFoes(c) {
 
 // ---------- урон и оружие ----------
 function hurtCar(c, d) {
-  if (c.dead || (S.creative && !S.frail && S.drive === c.id) || (c.hp -= absorb(c.suit, d)) > 0) return; c.dead = true; S.cars.splice(S.cars.indexOf(c), 1); stripSpider(c);
+  if (c.dead || (S.creative && !S.frail && driverOf(c) >= 0) || (c.hp -= absorb(c.suit, d)) > 0) return; c.dead = true; S.cars.splice(S.cars.indexOf(c), 1); stripSpider(c);
   const inv = {...c.inv}; if (c.fuel) inv[c.fuel.i] = (inv[c.fuel.i] || 0) + c.fuel.n; if (Object.keys(inv).length) S.corpses.push({x: c.x, y: c.y, inv});      // груз остаётся на месте
-  events.boom(c.x, c.y, 2.2, 'fire'); events.sfx('boom', c.x, c.y); const mine = S.drive === c.id; if (mine) { S.drive = 0; Object.assign(S.me, freeSpot(c.x + 2, c.y + 1)); } events.wreck(c); if (mine) hitMe(60);
+  events.boom(c.x, c.y, 2.2, 'fire'); events.sfx('boom', c.x, c.y); const k = driverOf(c); if (k >= 0) asMate(k, () => { S.drive = 0; Object.assign(S.me, freeSpot(c.x + 2, c.y + 1)); }); events.wreck(c); if (k >= 0) asMate(k, () => hitMe(60));
 }
 function hitDriver(d, acid) { const c = driven(); if (!c) return false; S.calm = 0; events.sfx('hit', c.x, c.y); hurtCar(c, soak(d, CARS[c.k][acid ? 'acid' : 'phys'])); return true; }
 const meSize = () => { const c = driven(); return c ? CARS[c.k].r * .8 : 0; };
@@ -89,10 +89,10 @@ const cannonOn = c => c.k === 'tank_car' && (!c.gun || c.gun === 'cannon') && ha
 // У снарядов свои усиления: они начинаются только с пятого уровня науки, как в Factorio
 const shellUp = () => gain('damage', [0, 0, 0, 0, .9, 1.3]) + levelOf('damage_inf'), shellRate = () => gain('rate', [0, 0, 0, 0, .8, 1.5]);
 function carShoot(dt) {
-  const c = driven(); if (c.k === 'spidertron') return spiderFire(c, true); gunCd -= dt; const big = cannonOn(c), t = nearestFoe(c.x, c.y, carRange(c)), ahead = big ? 22 : fireOn(c) ? 9 : 16;      // врагов нет: выстрел вперёд, куда смотрит нос
-  const [x, y] = t ? mid(t) : [c.x + Math.cos(c.a) * ahead, c.y + Math.sin(c.a) * ahead], a = c.aim = Math.atan2(y - c.y, x - c.x); if (gunCd > 0) return null; const jet = fireOn(c), slot = big ? 'shell' : jet ? 'tank' : 'mag', set = big ? CANNON : jet ? FLAMES : AMMO;
+  const c = driven(); if (c.k === 'spidertron') return spiderFire(c, true); S.gcd -= dt; const big = cannonOn(c), t = nearestFoe(c.x, c.y, carRange(c)), ahead = big ? 22 : fireOn(c) ? 9 : 16;      // врагов нет: выстрел вперёд, куда смотрит нос
+  const [x, y] = t ? mid(t) : [c.x + Math.cos(c.a) * ahead, c.y + Math.sin(c.a) * ahead], a = c.aim = Math.atan2(y - c.y, x - c.x); if (S.gcd > 0) return null; const jet = fireOn(c), slot = big ? 'shell' : jet ? 'tank' : 'mag', set = big ? CANNON : jet ? FLAMES : AMMO;
   if (!c[slot] || !c[slot].n) { const i = carStock(c, set); if (!i) return c.k === 'tank_car' ? 'Стрелять нечем: положите снаряды или магазины в танк' : 'Стрелять нечем: положите магазины в машину'; carTake(c, i); c[slot] = {i, n: big ? 1 : jet ? 50 : MAGSIZE}; }
-  const i = c[slot].i; c[slot].n--; gunCd = Math.max(gunCd, -dt) + 1 / (big ? .67 * shellRate() : jet ? 10 : 15 * rateUp());
+  const i = c[slot].i; c[slot].n--; S.gcd = Math.max(S.gcd, -dt) + 1 / (big ? .67 * shellRate() : jet ? 10 : 15 * rateUp());
   if (jet && !t) { events.shot(c.x + Math.cos(a) * 1.4, c.y - .3 + Math.sin(a) * 1.4, x, y, 'flame'); return null; }
   if (jet) { spray(c.x + Math.cos(a) * 1.4, c.y - .3 + Math.sin(a) * 1.4, t, FLAMES[i] * flameUp()); return null; }
   if (!big) { events.shot(c.x + Math.cos(a), c.y - .3 + Math.sin(a), x, y, 'gun'); if (t) hitFoe(t, AMMO[i] * dmgUp()); return null; }

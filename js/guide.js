@@ -2,7 +2,7 @@
 // Обучение: подсказка каждый раз выводится заново из состояния мира, поэтому не ломается, если игрок сделал шаг по-своему.
 // Первые LESSONS целей ведёт стрелка, дальше окно цели словами объясняет, что и зачем делать.
 const LESSONS = ['Первый уголь', 'Бур на железе', 'Первая печь', 'Ещё одна печь', 'Конвейер', 'Медь', 'Зелёные схемы', 'Паровая электростанция', 'Ток', 'Колбы для науки', 'Первое исследование', 'Сборочный автомат'];
-const learning = () => !!S.guide && !S.creative && S.goal < LESSONS.length;
+const learning = () => !mates && !!S.guide && !S.creative && S.goal < LESSONS.length;
 const memo = {}, remember = (k, sig, f) => { const o = memo[k]; if (o && o.s === S && o.sig === sig) return o.v; const v = f(); memo[k] = {s: S, sig, v}; return v; };
 const oneOf = (n, a, b, c) => { const q = n % 100, d = n % 10; return q > 10 && q < 15 ? c : d === 1 ? a : d > 1 && d < 5 ? b : c; };
 const HAVE = i => Math.floor(S.inv[i] || 0), low = i => ITEMS[i].n.toLowerCase();
